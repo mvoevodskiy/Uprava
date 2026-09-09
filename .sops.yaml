@@ -1,0 +1,7 @@
+# SOPS age keys — create secrets/*.enc.yaml after generating age keypair.
+# Never commit age private keys or plaintext prod secrets.
+creation_rules:
+  - path_regex: secrets/.*\.enc\.yaml$
+    # Replace with real age public key before encrypting:
+    # age: age1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+    encrypted_regex: "^(data|stringData)$"

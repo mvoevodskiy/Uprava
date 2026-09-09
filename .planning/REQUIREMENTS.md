@@ -1,0 +1,54 @@
+# Requirements — Company OS
+
+## v1 / Active milestone scope
+
+Requirements below include locked domain decisions (modes, CLIENT_DELIVERY, coding kernel, costs) and delivery milestones after M0.
+
+### Initiative & economics
+
+- [ ] **INIT-01** Domain supports product modes 1–4 (autonomous business, Owner/trusted, external client delivery, mixed)
+- [ ] **INIT-02** `initiative_type` includes `CLIENT_DELIVERY` alongside existing types
+- [ ] **INIT-03** `client_source` ∈ {owner_provided, trusted_referral, inbound, autonomous_pipeline}
+- [ ] **INIT-04** Mixed work via `parent_initiative_id` and/or PipelineProfile — no silent P&L blend
+- [ ] **COST-01** Development cost (model + worker + infra) attributed on every Task/TaskRun for all types
+- [ ] **COST-02** Owner-directed spend excluded from autonomous commercial AI Cost Ratio kill/scale signals
+- [ ] **COST-03** CLIENT_DELIVERY tracks order margin / acceptance / rework cost
+
+### Shared coding kernel
+
+- [ ] **CODE-01** Single IMPLEMENTATION→QA→[PREVIEW]→ACCEPTANCE/DELIVERY kernel for all modes
+- [ ] **CODE-02** Runtime is replaceable (OpenHands and/or coding-orch sidecar); Core owns Task status
+- [ ] **CODE-03** Port pathGuard + port allocator + live TTL/quotas onto staging/workers trust zone
+- [ ] **CODE-04** Human merge/acceptance gates map to Core Approvals (not messenger-only truth)
+- [ ] **CODE-05** Group/project onboarding & repo credentials via integrations + Secret refs
+
+### Channels
+
+- [ ] **CHAT-01** Telegram (then VK) for Owner approvals
+- [ ] **CHAT-02** Shop-style intake commands for OWNER_DIRECTED / CLIENT_DELIVERY through Gateway
+- [ ] **CHAT-03** No Agent→messenger side effects bypassing Tool Gateway
+
+### Platform (from existing plan)
+
+- [ ] **PLT-01** Variant A deploy (core + data)
+- [ ] **PLT-02** OPA default-deny wired (M1)
+- [ ] **PLT-03** Tool Gateway mandatory boundary (M3)
+- [ ] **PLT-04** Workers untrusted, no Data plane access (M4)
+
+## Out of scope (explicit)
+
+- Messenger/SQLite orchestrator as company SoT
+- Skipping cost attribution for Owner-directed tasks
+- Separate incompatible coding stacks per initiative type without strong justification
+
+## Traceability
+
+| Req | Spec / ADR |
+|-----|------------|
+| INIT-*, COST-* | Bootstrap §1, §8, §10, §15, §44; ADR-021 |
+| CODE-* | Technical Spec §13A, §69; ADR-021 |
+| CHAT-* | Technical Spec §47; Bootstrap Constitution |
+| PLT-* | ADR-001..013; implementation-plan.md |
+
+---
+*Last updated: 2026-09-09*
