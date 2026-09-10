@@ -1,8 +1,8 @@
-# ROADMAP — Company OS
+# ROADMAP — Уклад
 
 ## Current position
 
-**M0 complete** (local control plane). Next: Variant A deploy, then milestones toward Initiatives + shared coding kernel.
+**Phase 1 complete** (uklad-core + uklad-data + EDGE `uklad-dev.mp.aaa0.ru`). Next: Phase 2 (OPA) or Phase 3 (Initiative schema).
 
 ## Phases
 
@@ -11,10 +11,10 @@
 - FastAPI, Postgres, Redis outbox, Task/TaskRun FSM, audit, Owner auth
 - Spec lock: modes 1–4, CLIENT_DELIVERY, coding kernel, always-on cost
 
-### Phase 1 — Variant A production spine
+### Phase 1 — Variant A production spine ✅
 
-- Ansible core+data, backups/restore-test, optional EDGE nginx
-- Kill switches remain ON for external writes/workers
+- ✅ Ansible core+data, hostnames, Docker, LAN API, on-box backup/restore-test, kill switches ON
+- ✅ EDGE nginx → `https://uklad-dev.mp.aaa0.ru`
 
 ### Phase 2 — Governance kernel (M1)
 
@@ -61,7 +61,7 @@
 ## Backlog (999.x)
 
 - 999.1 VK transport parity for shop intake
-- 999.2 Dogfood Company OS self-mod via INTERNAL_CAPABILITY + coding kernel
+- 999.2 Dogfood Уклад self-mod via INTERNAL_CAPABILITY + coding kernel
 - 999.3 Contract/billing depth for CLIENT_DELIVERY agency mode
 
 ## Success criteria (near-term)

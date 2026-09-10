@@ -1,0 +1,60 @@
+---
+- name: Load Variant A secrets
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/../../../secrets/variant-a/secrets.yml"
+
+- name: Ensure compose directory on data host
+  ansible.builtin.file:
+    path: "{{ uklad_deploy_root }}/infra/compose"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0755"
+
+- name: Install data compose file
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../compose/compose.prod.data.yml"
+    dest: "{{ uklad_deploy_root }}/infra/compose/compose.prod.data.yml"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0644"
+
+- name: Render data plane env
+  ansible.builtin.template:
+    src: data.env.j2
+    dest: "{{ uklad_deploy_root }}/infra/compose/.env"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0600"
+
+- name: Pull and start Postgres + Redis
+  ansible.builtin.command:
+    cmd: docker compose -f compose.prod.data.yml --env-file .env up -d
+    chdir: "{{ uklad_deploy_root }}/infra/compose"
+  register: data_up
+  changed_when: "'Started' in data_up.stdout or 'Created' in data_up.stdout or 'Recreate' in data_up.stdout or data_up.rc == 0"
+
+- name: Wait for Postgres readiness
+  ansible.builtin.command:
+    cmd: >-
+      docker compose -f compose.prod.data.yml --env-file .env
+      exec -T postgres pg_isready -U {{ uklad_postgres_user }} -d {{ uklad_postgres_db }}
+    chdir: "{{ uklad_deploy_root }}/infra/compose"
+  register: pg_ready
+  retries: 30
+  delay: 2
+  until: pg_ready.rc == 0
+  changed_when: false
+
+- name: Wait for Redis readiness
+  ansible.builtin.command:
+    cmd: >-
+      docker compose -f compose.prod.data.yml --env-file .env
+      exec -T -e REDISCLI_AUTH={{ redis_password }} redis redis-cli ping
+    chdir: "{{ uklad_deploy_root }}/infra/compose"
+  register: redis_ready
+  retries: 30
+  delay: 2
+  until: redis_ready.rc == 0 and ('PONG' in redis_ready.stdout)
+  changed_when: false
+  no_log: true

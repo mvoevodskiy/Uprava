@@ -1,0 +1,3 @@
+---
+uklad_hostname: uklad-core
+uklad_api_bind_ip: "{{ uklad_core_ip }}"

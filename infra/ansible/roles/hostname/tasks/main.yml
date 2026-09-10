@@ -1,0 +1,19 @@
+---
+- name: Set system hostname
+  ansible.builtin.hostname:
+    name: "{{ uklad_hostname }}"
+
+- name: Persist hostname in /etc/hostname
+  ansible.builtin.copy:
+    content: "{{ uklad_hostname }}\n"
+    dest: /etc/hostname
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Ensure hostname in /etc/hosts (127.0.1.1)
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.1\.1\s+'
+    line: "127.0.1.1 {{ uklad_hostname }}"
+    state: present

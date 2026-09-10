@@ -1,4 +1,4 @@
-# Requirements — Company OS
+# Requirements — Уклад
 
 ## v1 / Active milestone scope
 
@@ -30,7 +30,7 @@ Requirements below include locked domain decisions (modes, CLIENT_DELIVERY, codi
 
 ### Platform (from existing plan)
 
-- [ ] **PLT-01** Variant A deploy (core + data)
+- [x] **PLT-01** Variant A deploy (core + data) — LAN done; EDGE nginx deferred
 - [ ] **PLT-02** OPA default-deny wired (M1)
 - [ ] **PLT-03** Tool Gateway mandatory boundary (M3)
 - [ ] **PLT-04** Workers untrusted, no Data plane access (M4)

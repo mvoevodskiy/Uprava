@@ -1,27 +1,20 @@
-# Backups (STUB)
+# Backups
 
-**Status: STUB — not production-ready.**
+## Local DEV (stub)
 
-Local hooks exist so deploy/runbooks can call a stable path early:
-
-- [`infra/scripts/db-backup.sh`](../scripts/db-backup.sh) — writes a dump or placeholder under `var/backups/stub-<timestamp>/`
-- [`infra/scripts/db-restore-test.sh`](../scripts/db-restore-test.sh) — only checks that a stub artifact exists; always reports `verified_restore=false`
-
-## Required later (do not skip before real prod data)
-
-Per Technical Spec §§93–94:
-
-1. Encrypted full + WAL/incremental backups
-2. Off-box external storage (outside `company-data`)
-3. Retention + rotation
-4. Scheduled restore tests (temp DB → restore → integrity → record → destroy)
-5. Alerts on backup or restore-test failure
-
-Until that exists, treat every backup as **unverified** and unsuitable as a recovery guarantee.
-
-## Local usage
+- [`infra/scripts/db-backup.sh`](../scripts/db-backup.sh) — stub under `var/backups/`
+- [`infra/scripts/db-restore-test.sh`](../scripts/db-restore-test.sh) — checks stub artifact only
 
 ```bash
-make backup          # STUB
-make restore-test    # STUB — exits 0 only if a stub artifact exists; still unverified
+make backup
+make restore-test
 ```
+
+## Variant A (uklad-data)
+
+Installed by Ansible on the data host:
+
+- `/opt/uklad/infra/scripts/db-backup-prod.sh` → `/var/backups/uklad/prod-<utc>/uklad.dump`
+- `/opt/uklad/infra/scripts/db-restore-test-prod.sh` → temp Postgres → restore → `verified_restore=true`
+
+Still **not** full production (§93): no off-box encrypted retention/alerting yet. Copy dumps off `uklad-data` before treating recovery as guaranteed.

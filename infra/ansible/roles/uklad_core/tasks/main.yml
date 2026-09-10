@@ -1,0 +1,96 @@
+---
+- name: Load Variant A secrets
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/../../../secrets/variant-a/secrets.yml"
+
+- name: Resolve git SHA for release metadata
+  ansible.builtin.command:
+    cmd: git -C {{ playbook_dir }}/../../.. rev-parse --short HEAD
+  register: git_sha_cmd
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  failed_when: false
+
+- name: Set git_sha fact
+  ansible.builtin.set_fact:
+    git_sha: "{{ git_sha_cmd.stdout | default('unknown') }}"
+
+- name: Ensure deploy tree directories on core
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0755"
+  loop:
+    - "{{ uklad_deploy_root }}"
+    - "{{ uklad_deploy_root }}/infra/compose"
+    - "{{ uklad_deploy_root }}/infra/docker"
+
+- name: Sync application source to core
+  ansible.builtin.command:
+    argv:
+      - rsync
+      - -az
+      - --delete
+      - --exclude=.venv
+      - --exclude=.venv-ansible
+      - --exclude=.git
+      - --exclude=var
+      - --exclude=.pytest_cache
+      - --exclude=__pycache__
+      - --exclude=secrets/variant-a
+      - --exclude=*.pyc
+      - "{{ playbook_dir }}/../../../"
+      - "{{ ansible_user }}@{{ ansible_host }}:{{ uklad_deploy_root }}/"
+  delegate_to: localhost
+  become: false
+  changed_when: true
+
+- name: Install core compose file
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../compose/compose.prod.core.yml"
+    dest: "{{ uklad_deploy_root }}/infra/compose/compose.prod.core.yml"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0644"
+
+- name: Render core env
+  ansible.builtin.template:
+    src: core.env.j2
+    dest: "{{ uklad_deploy_root }}/infra/compose/.env"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0600"
+
+- name: Build API image
+  ansible.builtin.command:
+    cmd: docker compose -f compose.prod.core.yml --env-file .env build api
+    chdir: "{{ uklad_deploy_root }}/infra/compose"
+  register: api_build
+  changed_when: true
+
+- name: Run database migrations
+  ansible.builtin.command:
+    cmd: docker compose -f compose.prod.core.yml --env-file .env --profile migrate run --rm migrate
+    chdir: "{{ uklad_deploy_root }}/infra/compose"
+  register: migrate_out
+  changed_when: true
+
+- name: Start API
+  ansible.builtin.command:
+    cmd: docker compose -f compose.prod.core.yml --env-file .env up -d api
+    chdir: "{{ uklad_deploy_root }}/infra/compose"
+  register: api_up
+  changed_when: true
+
+- name: Wait for API readiness on core host
+  ansible.builtin.uri:
+    url: "http://{{ uklad_core_ip }}:{{ uklad_api_port }}/health/ready"
+    method: GET
+    status_code: 200
+  register: ready
+  retries: 30
+  delay: 3
+  until: ready.status == 200

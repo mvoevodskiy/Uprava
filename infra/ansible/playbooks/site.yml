@@ -1,0 +1,24 @@
+---
+- name: Variant A — host prep (hostname, hosts, docker)
+  hosts: uklad
+  gather_facts: true
+  tags: [prep]
+  roles:
+    - role: hostname
+    - role: common
+    - role: docker
+
+- name: Variant A — data plane
+  hosts: uklad_data
+  gather_facts: true
+  tags: [data, deploy]
+  roles:
+    - role: uklad_data
+    - role: backup
+
+- name: Variant A — core plane
+  hosts: uklad_core
+  gather_facts: true
+  tags: [core, deploy]
+  roles:
+    - role: uklad_core

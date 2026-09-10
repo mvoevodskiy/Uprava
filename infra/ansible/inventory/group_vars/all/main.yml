@@ -1,0 +1,25 @@
+---
+# Shared Variant A defaults (non-secret)
+uklad_app_env: prod
+uklad_release_id: m0-variant-a
+uklad_schema_version: "1"
+
+# Kill switches ON (Variant A)
+uklad_disable_all_external_writes: "true"
+uklad_disable_financial_actions: "true"
+uklad_disable_workers: "true"
+uklad_disable_self_modification: "true"
+uklad_disable_production_deploy: "true"
+uklad_disable_outbound_network: "true"
+
+uklad_enable_self_modification: "false"
+uklad_enable_external_writes: "false"
+uklad_enable_autonomous_deploy: "false"
+uklad_enable_browser: "false"
+uklad_enable_coding_workers: "false"
+
+uklad_postgres_db: uklad
+uklad_postgres_user: uklad
+uklad_postgres_port: 5432
+uklad_redis_port: 6379
+uklad_backup_dir: /var/backups/uklad

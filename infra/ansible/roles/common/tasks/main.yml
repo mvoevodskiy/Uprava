@@ -1,0 +1,33 @@
+---
+- name: Install base packages for deploy
+  ansible.builtin.apt:
+    name:
+      - rsync
+      - curl
+      - ca-certificates
+    state: present
+    update_cache: true
+
+- name: Private name resolution for Variant A
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} UKLAD VARIANT A"
+    block: |
+      {{ uklad_core_ip }} uklad-core
+      {{ uklad_data_ip }} uklad-data
+
+- name: Ensure deploy root exists
+  ansible.builtin.file:
+    path: "{{ uklad_deploy_root }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0755"
+
+- name: Ensure backup directory exists
+  ansible.builtin.file:
+    path: "{{ uklad_backup_dir }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0750"

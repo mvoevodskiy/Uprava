@@ -1,19 +1,24 @@
 # Implementation plan — Variant A / Phases 0–1 (M0)
 
-## Done in this milestone
+## Done
 
 - Repository layout per Technical Spec §8
 - Local DEV: `compose.dev.yml` (PostgreSQL + Redis)
 - M0 core: FastAPI, Alembic migrations, Task/TaskRun FSM, audit, transactional outbox
 - Minimal Owner Bearer auth
 - Kill switches default ON / feature flags OFF
-- Spec lock: work modes 1–4, `CLIENT_DELIVERY`, shared coding kernel, always-on development cost ([ADR-021](adr/021-initiative-modes-coding-kernel.md))
+- Spec lock: work modes 1–4, `CLIENT_DELIVERY`, shared coding kernel, always-on cost ([ADR-021](adr/021-initiative-modes-coding-kernel.md))
+- **Variant A internal spine (2026-09-10):**
+  - `uklad-core` = former vm210 / 192.168.33.210
+  - `uklad-data` = former vm211 / 192.168.33.211
+  - Ansible under `infra/ansible/`
+  - API: `http://192.168.33.210:8000` (LAN)
+  - On-box backup + restore-test on data
 
-## Next (needs Owner SSH)
+## Next (Owner EDGE)
 
-- Ansible roles for `company-core` + `company-data`
-- Deploy M0 image, backups + restore test
-- Optional nginx EDGE route
+- Nginx reverse-proxy: `dev.mp.aaa0.ru` → `http://192.168.33.210:8000`
+- Optional: add SSH Host aliases `uklad-core` / `uklad-data`
 
 ## Later (after A)
 
@@ -23,8 +28,8 @@
 | — | 5 VPS topology |
 | M2 | LLM + LangGraph runtime |
 | M3 | Tool Gateway |
-| M4 | Workers + **shared coding kernel** (OpenHands and/or orch-sidecar: worktrees, preview, ports) |
-| M5 | Writes / Telegram (approvals + shop intake for OWNER_DIRECTED / CLIENT_DELIVERY) |
-| M6–M7 | Initiatives schema (`initiative_type`, `client_source`, cost_attributions), PipelineProfile, portfolio isolation reports |
+| M4 | Workers + **shared coding kernel** |
+| M5 | Writes / Telegram |
+| M6–M7 | Initiatives schema + portfolio isolation |
 
 GSD roadmap: `.planning/ROADMAP.md`.

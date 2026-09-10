@@ -1,4 +1,4 @@
-# Company OS
+# Уклад
 
 ## What This Is
 
@@ -18,7 +18,7 @@ Authority must be deterministic; intelligence may be probabilistic. Один ц�
 
 ### Active
 
-- [ ] Deploy Variant A (core + data VPS)
+- [x] Deploy Variant A (core + data VPS) — internal LAN; EDGE pending
 - [ ] Schema: Initiative / PipelineProfile / client_source / cost_attributions
 - [ ] Shared coding kernel on workers (OpenHands and/or orch mechanics: worktrees, MR gates, preview, ports)
 - [ ] Messenger intake for OWNER_DIRECTED + CLIENT_DELIVERY (через Tool Gateway)
@@ -34,7 +34,7 @@ Authority must be deterministic; intelligence may be probabilistic. Один ц�
 ## Context
 
 - Код: M0 modular monolith (`apps/api`, `domain`, `storage`).
-- Спеки: `spec/Company_OS_v0.2_Bootstrap_Specification.md`, `spec/Company_OS_TECHNICAL_SPEC_v0.2.md`, `spec/CompanyOS — настройки проекта.md`.
+- Спеки: `spec/Uklad_v0.2_Bootstrap_Specification.md`, `spec/Uklad_TECHNICAL_SPEC_v0.2.md`, `spec/Уклад — настройки проекта.md`.
 - ADR-021 фиксирует таксономию и coding kernel.
 - Донор механик разработки: mature coding orchestrator (группы/проекты, боты, live, порты) — как worker/integration layer.
 
