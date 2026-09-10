@@ -1,4 +1,4 @@
-# Company OS — техническая спецификация
+# Уклад — техническая спецификация
 ## Версия 0.2 / Technical Bootstrap
 ### Основной инженерный документ для продолжения в Codex Desktop
 
@@ -6,7 +6,7 @@
 
 ## 0. Назначение и границы документа
 
-Эта версия заменяет `Company_OS_SPEC_v0.1.md` именно как **техническое ТЗ**. Бизнес-логика, стратегия поиска направлений, продажи, экономика продуктов и организационная философия здесь сведены к минимуму. Они должны подключаться к платформе как конфигурация, policies и workflows, а не определять её архитектуру.
+Эта версия заменяет `Uklad_SPEC_v0.1.md` именно как **техническое ТЗ**. Бизнес-логика, стратегия поиска направлений, продажи, экономика продуктов и организационная философия здесь сведены к минимуму. Они должны подключаться к платформе как конфигурация, policies и workflows, а не определять её архитектуру.
 
 Цель документа — дать Codex достаточно конкретики, чтобы он мог:
 
@@ -23,7 +23,7 @@
 - реализовать безопасный цикл self-modification;
 - автоматически выкатывать staging и контролируемо production.
 
-Ключевой принцип: **Company OS — это control plane. Агенты — заменяемые интеллектуальные исполнители.**
+Ключевой принцип: **Уклад — это control plane. Агенты — заменяемые интеллектуальные исполнители.**
 
 ---
 
@@ -128,11 +128,11 @@ OTel / Langfuse / Prometheus / Loki / Grafana
 
 | VPS | Назначение | CPU | RAM | Disk |
 |---|---|---:|---:|---:|
-| `company-core` | production control plane | 6 | 8 GB | 50 GB |
-| `company-data` | prod PostgreSQL/Redis/audit | 4 | 10 GB | 120 GB |
-| `company-staging` | staging + integration | 6 | 8 GB | 50 GB |
-| `company-workers` | sandbox/build/browser/coding | 14 | 16 GB | 160 GB |
-| `company-observe` | Langfuse/Grafana/Loki/Prometheus | 4 | 6 GB | 50 GB |
+| `uklad-core` | production control plane | 6 | 8 GB | 50 GB |
+| `uklad-data` | prod PostgreSQL/Redis/audit | 4 | 10 GB | 120 GB |
+| `uklad-staging` | staging + integration | 6 | 8 GB | 50 GB |
+| `uklad-workers` | sandbox/build/browser/coding | 14 | 16 GB | 160 GB |
+| `uklad-observe` | Langfuse/Grafana/Loki/Prometheus | 4 | 6 GB | 50 GB |
 
 Ресурсы считаются стартовыми и впоследствии корректируются по метрикам.
 
@@ -145,13 +145,13 @@ OTel / Langfuse / Prometheus / Loki / Grafana
 Пример маршрутов:
 
 ```text
-company.example.tld         → company-core
-api.company.example.tld     → company-core
-staging.company.example.tld → company-staging
-observe.company.example.tld → company-observe
+uklad.example.tld         → uklad-core
+api.uklad.example.tld     → uklad-core
+staging.uklad.example.tld → uklad-staging
+observe.uklad.example.tld → uklad-observe
 ```
 
-Company OS не получает unrestricted root на EDGE. Изменения nginx — через отдельный controlled deployment mechanism.
+Уклад не получает unrestricted root на EDGE. Изменения nginx — через отдельный controlled deployment mechanism.
 
 ---
 
@@ -254,7 +254,7 @@ Playwright
 # 8. Repository layout
 
 ```text
-company-os/
+uklad/
 ├── apps/
 │   ├── api/
 │   ├── web/
@@ -1148,7 +1148,7 @@ MCP использовать только как transport/adapter protocol.
 Agent → Tool Gateway → OPA → MCP Client → MCP Server
 ```
 
-MCP server не получает право обходить Company OS policy.
+MCP server не получает право обходить Уклад policy.
 
 ---
 
@@ -1682,7 +1682,7 @@ Rollback — отдельная atomic control-plane operation.
 
 # 69. Coding agents
 
-OpenHands (или эквивалент / coding-orchestrator sidecar) подключается как **shared coding kernel** — worker capability, а не фундамент Company OS и не второй control plane.
+OpenHands (или эквивалент / coding-orchestrator sidecar) подключается как **shared coding kernel** — worker capability, а не фундамент Уклад и не второй control plane.
 
 ```text
 Developer task (любой initiative_type на стадии IMPLEMENTATION)
@@ -1702,7 +1702,7 @@ result → Core commit (не «runtime completed» = Task SUCCEEDED)
 
 Одно ядро используется для OWNER_DIRECTED, CLIENT_DELIVERY, INTERNAL_CAPABILITY и стадий DELIVERY автономных юнитов.
 
-Company OS должна позволять заменить OpenHands другим coding runtime (в т.ч. адаптер зрелых механик: worktrees, gates↔approvals, live preview, port allocator).
+Уклад должна позволять заменить OpenHands другим coding runtime (в т.ч. адаптер зрелых механик: worktrees, gates↔approvals, live preview, port allocator).
 
 ---
 
@@ -2867,10 +2867,10 @@ Codex должен запрашивать каждый секрет отдель
 # 128. Стартовый prompt для Codex Desktop
 
 ```text
-Ты продолжаешь разработку Company OS.
+Ты продолжаешь разработку Уклад.
 
 Главная техническая спецификация:
-Company_OS_TECHNICAL_SPEC_v0.2.md
+Uklad_TECHNICAL_SPEC_v0.2.md
 
 Это инженерный control-plane проект. Бизнес-логику не расширяй без необходимости.
 
@@ -2957,12 +2957,12 @@ Hard constraints:
 - promoted;
 - rollback;
 
-без переделки фундаментальной архитектуры Company OS.
+без переделки фундаментальной архитектуры Уклад.
 
 Итоговая формула:
 
 ```text
-Company OS = control plane
+Уклад = control plane
 Agents = replaceable intelligence
 PostgreSQL = truth
 OPA = authority

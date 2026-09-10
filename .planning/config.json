@@ -6,7 +6,7 @@
     "verifier": true
   },
   "project": {
-    "name": "company-os",
+    "name": "uklad",
     "mode": "existing_codebase"
   }
 }

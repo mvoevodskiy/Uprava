@@ -6,7 +6,7 @@ Accepted
 
 ## Decision
 
-TLS termination and public routing stay on the existing nginx VPS. Company OS does not take unrestricted root on EDGE.
+TLS termination and public routing stay on the existing nginx VPS. Uklad does not take unrestricted root on EDGE.
 
 ## Consequences
 

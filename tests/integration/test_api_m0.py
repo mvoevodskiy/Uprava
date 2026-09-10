@@ -9,11 +9,11 @@ from sqlalchemy import select, text
 # Ensure settings load before app import
 os.environ.setdefault("OWNER_API_TOKEN", "dev-owner-token")
 os.environ.setdefault(
-    "DATABASE_URL", "postgresql+asyncpg://company:company@127.0.0.1:5434/company_os"
+    "DATABASE_URL", "postgresql+asyncpg://uklad:uklad@127.0.0.1:5434/uklad"
 )
 os.environ.setdefault(
     "DATABASE_URL_SYNC",
-    "postgresql+psycopg://company:company@127.0.0.1:5434/company_os",
+    "postgresql+psycopg://uklad:uklad@127.0.0.1:5434/uklad",
 )
 os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:6381/0")
 
@@ -47,7 +47,7 @@ async def test_health_and_version(client: AsyncClient):
     ver = await client.get("/version")
     assert ver.status_code == 200
     body = ver.json()
-    assert body["service"] == "company-os"
+    assert body["service"] == "uklad"
     assert "schema_version" in body
 
 

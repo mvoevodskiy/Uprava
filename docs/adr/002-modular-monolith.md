@@ -6,7 +6,7 @@ Accepted
 
 ## Decision
 
-Company OS Core deploys as one FastAPI process with internal packages (`domain`, `storage`, `governance`, …). Separate deploy units: PostgreSQL/Redis, later OPA/LiteLLM/workers.
+Uklad Core deploys as one FastAPI process with internal packages (`domain`, `storage`, `governance`, …). Separate deploy units: PostgreSQL/Redis, later OPA/LiteLLM/workers.
 
 ## Consequences
 

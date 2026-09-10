@@ -1,4 +1,4 @@
-# Company OS v0.2 --- Bootstrap Specification
+# Uklad v0.2 --- Bootstrap Specification
 
 Полная техническая спецификация автономной мультиагентной IT-компании.
 
@@ -7,7 +7,7 @@
 
 ## 0. Назначение
 
-Company OS --- платформа автономной мультиагентной IT-компании, которая
+Уклад --- платформа автономной мультиагентной IT-компании, которая
 должна исследовать направления, запускать проекты, создавать
 IT-продукты, искать и обслуживать клиентов, принимать оплату, исполнять
 заказы, вести экономику и контролируемо самосовершенствоваться.
@@ -77,7 +77,7 @@ IT-продукты, искать и обслуживать клиентов, п
 
 **Компания не существует внутри prompt, LLM или agent framework.**
 
-Компания существует в Company OS: - в PostgreSQL; - доменных
+Компания существует в Уклад: - в PostgreSQL; - доменных
 сущностях; - иерархии; - полномочиях; - бюджетах; - журнале; -
 знаниях; - решениях; - политиках.
 
@@ -116,7 +116,7 @@ OWNER
 Agent runtime:
 
 ``` text
-Company OS
+Уклад
   │
 Runtime Adapter
   ├── LangGraph
@@ -157,7 +157,7 @@ tracking, budgets, rate limits.
 
 ### Open Policy Agent --- USE
 
-Policy Decision Point. Company OS/Tool Gateway являются Policy
+Policy Decision Point. Уклад/Tool Gateway являются Policy
 Enforcement Point.
 
 ### Langfuse --- USE
@@ -296,7 +296,7 @@ Production AgentVersion не редактируется in-place.
 - `OWNER_SPONSORED_COMMERCIAL` — Owner предписывает проверить/развивать коммерческую гипотезу; opportunity-selection можно пропустить, но после запуска действуют коммерческие validation/economics.
 - `AUTONOMOUS_COMMERCIAL` — идея/лид найдены системой; полный opportunity/research/validation/business pipeline; исполнение заказа использует **то же coding kernel**, что и `CLIENT_DELIVERY`.
 - `CLIENT_DELIVERY` — коммерческая разработка / поставка для внешнего клиента (договор, SLA, приёмка, маржа). Клиент может быть `owner_provided` / `trusted_referral` / `inbound` / `autonomous_pipeline` (см. `client_source`).
-- `INTERNAL_CAPABILITY` — развитие самой Company OS, tools, agents, инфраструктуры или процессов; экономика через capability ROI / экономию / качество (частный случай режима 2 на уровне платформы).
+- `INTERNAL_CAPABILITY` — развитие самой Уклад, tools, agents, инфраструктуры или процессов; экономика через capability ROI / экономию / качество (частный случай режима 2 на уровне платформы).
 
 `client_source` (для инициатив с внешним заказчиком, иначе null):
 `owner_provided` | `trusted_referral` | `inbound` | `autonomous_pipeline`.
@@ -394,7 +394,7 @@ replacement прошёл eval и это не меняет фундаментал
 
 ## 10. Initiative pipelines и lifecycle
 
-Company OS не предполагает один универсальный коммерческий конвейер. Каждая Initiative получает `InitiativeType` и `PipelineProfile`.
+Уклад не предполагает один универсальный коммерческий конвейер. Каждая Initiative получает `InitiativeType` и `PipelineProfile`.
 
 ### 10.0. Единое ядро разработки (Coding Kernel)
 
@@ -463,7 +463,7 @@ Owner говорит: «эту коммерческую гипотезу про�
 
 ### 10.5. INTERNAL_CAPABILITY
 
-Внутренние проекты Company OS: новый tool, browser adapter, CRM integration, улучшение агента, Model Router и т. п.
+Внутренние проекты Уклад: новый tool, browser adapter, CRM integration, улучшение агента, Model Router и т. п.
 
 Оцениваются по:
 - стоимости создания и эксплуатации;
@@ -869,7 +869,7 @@ Bootstrap: PostgreSQL outbox + worker. Kafka не нужен.
 
 ## 27. Observability
 
-Три слоя: - Company OS business observability; - Langfuse AI
+Три слоя: - Уклад business observability; - Langfuse AI
 observability; - infrastructure observability.
 
 Langfuse не заменяет business audit.
@@ -936,7 +936,7 @@ SECRET - MODEL BUDGET = 0
 ## 33. Repository layout
 
 ``` text
-company-os/
+uklad/
 ├── README.md
 ├── AGENTS.md
 ├── pyproject.toml
@@ -948,7 +948,7 @@ company-os/
 │   ├── workflows/
 │   ├── security/
 │   └── operations/
-├── src/company_os/
+├── apps/
 │   ├── core/
 │   ├── economics/
 │   ├── governance/
@@ -1168,12 +1168,12 @@ Sales v8 заменил v7 после canary.
 Остальная операционная деятельность выполнена системой.
 ```
 
-Это и есть конечная модель Company OS.
+Это и есть конечная модель Уклад.
 
 
 ## 44. Дополнение v0.2 — принцип разделённых экономик и общего ядра
 
-Company OS обязана поддерживать параллельную работу:
+Уклад обязана поддерживать параллельную работу:
 
 1. автономных коммерческих бизнесов;
 2. личных/директивных задач Owner и доверенных;

@@ -6,7 +6,7 @@ Accepted
 
 ## Context
 
-Company OS must run several kinds of work in parallel without duplicating the engineering stack or corrupting portfolio economics:
+Uklad must run several kinds of work in parallel without duplicating the engineering stack or corrupting portfolio economics:
 
 1. Autonomous business pipeline  
 2. Development for Owner / trusted persons  

@@ -13,7 +13,7 @@ async def lifespan(_app: FastAPI):
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    app = FastAPI(title="Company OS", version=settings.release_id, lifespan=lifespan)
+    app = FastAPI(title="Uklad", version=settings.release_id, lifespan=lifespan)
     app.include_router(router)
     return app
 

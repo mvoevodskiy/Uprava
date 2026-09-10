@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     app_env: str = "dev"
-    app_name: str = "company-os"
+    app_name: str = "uklad"
     api_host: str = "0.0.0.0"
     api_port: int = 8000
     owner_api_token: str = "dev-owner-token"
@@ -15,10 +15,10 @@ class Settings(BaseSettings):
     release_id: str = "m0-dev"
     schema_version: str = "1"
 
-    database_url: str = "postgresql+asyncpg://company:company@127.0.0.1:5434/company_os"
-    database_url_sync: str = "postgresql+psycopg://company:company@127.0.0.1:5434/company_os"
+    database_url: str = "postgresql+asyncpg://uklad:uklad@127.0.0.1:5434/uklad"
+    database_url_sync: str = "postgresql+psycopg://uklad:uklad@127.0.0.1:5434/uklad"
     redis_url: str = "redis://127.0.0.1:6381/0"
-    outbox_stream: str = "company_os:outbox"
+    outbox_stream: str = "uklad:outbox"
 
     disable_all_external_writes: bool = True
     disable_financial_actions: bool = True
