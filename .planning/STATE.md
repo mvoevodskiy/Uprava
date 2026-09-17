@@ -1,23 +1,26 @@
-# STATE — Уклад
+# STATE — Управа
 
 ## Status
 
-Phase 1 Variant A **deployed including EDGE** (2026-09-11): `https://uklad-dev.mp.aaa0.ru` → uklad-core LAN `:8000`. Health/ready/version return 200.
+Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): LAN hosts `uprava-core` / `uprava-data`. Public HTTPS still via legacy `https://uklad-dev.mp.aaa0.ru` until Owner applies [`infra/edge/CUTOVER.md`](../infra/edge/CUTOVER.md) (`uprava-dev.mp.aaa0.ru`). `/version` → `"service":"uprava"`.
 
 ## Now
 
+- Owner: apply EDGE DNS + nginx cutover (`infra/edge/CUTOVER.md`)
 - Close Phase 1 / proceed to Phase 2 (OPA) or Phase 3 (Initiative schema)
 - Optional: off-box encrypted backup destination (still TODO)
+- Optional: rename local folder `Projects/uklad` → `uprava`; archive old GitFlic `mvoevodskiy/uklad`
 
 ## Blocked
 
-- (none for Variant A ingress)
+- EDGE shell/DNS: jump-only access to `mp.aaa0.ru` — Owner must create `uprava-dev.mp.aaa0.ru` + TLS (SpaceWeb DNS)
 
 ## Decisions log (recent)
 
 | Date | Decision |
 |------|----------|
-| 2026-09-10 | vm210→uklad-core (192.168.33.210), vm211→uklad-data (192.168.33.211) |
+| 2026-09-17 | Full rename Уклад→Управа: hosts, `/opt/uprava`, DB, GitFlic `mvoevodskiy/uprava` |
+| 2026-09-10 | vm210→uprava-core (192.168.33.210), vm211→uprava-data (192.168.33.211) |
 | 2026-09-10 | API LAN-only `:8000`; no EDGE in this pass |
 | 2026-09-10 | On-box backup+restore-test on data; off-box encrypted storage still TODO |
 | 2026-09-09 | Four product modes; external clients own or pipeline-found; one coding kernel; always track dev cost; P&L isolation kept |
@@ -27,12 +30,3 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11): `https://uklad-dev.m
 
 - Prefer OpenHands-first vs Node orch-sidecar-first for CODE-02 (decide at Phase 5 plan)
 - Whether CLIENT_DELIVERY is always separate Initiative vs stage-only under AUTONOMOUS (both allowed; default TBD per case)
-
-## References
-
-- `infra/ansible/README.md`
-- `.planning/phases/01-variant-a-production-spine/CONTEXT.md`
-- `.planning/PROJECT.md`, `REQUIREMENTS.md`, `ROADMAP.md`
-
----
-*Last updated: 2026-09-10*

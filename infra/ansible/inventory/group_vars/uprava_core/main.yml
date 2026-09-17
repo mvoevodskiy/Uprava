@@ -1,0 +1,3 @@
+---
+uprava_hostname: uprava-core
+uprava_api_bind_ip: "{{ uprava_core_ip }}"

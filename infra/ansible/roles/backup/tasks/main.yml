@@ -5,7 +5,7 @@
 
 - name: Ensure scripts directory exists
   ansible.builtin.file:
-    path: "{{ uklad_deploy_root }}/infra/scripts"
+    path: "{{ uprava_deploy_root }}/infra/scripts"
     state: directory
     owner: "{{ ansible_user }}"
     group: "{{ ansible_user }}"
@@ -14,7 +14,7 @@
 - name: Install prod backup script
   ansible.builtin.template:
     src: db-backup-prod.sh.j2
-    dest: "{{ uklad_deploy_root }}/infra/scripts/db-backup-prod.sh"
+    dest: "{{ uprava_deploy_root }}/infra/scripts/db-backup-prod.sh"
     owner: "{{ ansible_user }}"
     group: "{{ ansible_user }}"
     mode: "0755"
@@ -22,20 +22,20 @@
 - name: Install prod restore-test script
   ansible.builtin.template:
     src: db-restore-test-prod.sh.j2
-    dest: "{{ uklad_deploy_root }}/infra/scripts/db-restore-test-prod.sh"
+    dest: "{{ uprava_deploy_root }}/infra/scripts/db-restore-test-prod.sh"
     owner: "{{ ansible_user }}"
     group: "{{ ansible_user }}"
     mode: "0755"
 
 - name: Run initial backup
   ansible.builtin.command:
-    cmd: "{{ uklad_deploy_root }}/infra/scripts/db-backup-prod.sh"
+    cmd: "{{ uprava_deploy_root }}/infra/scripts/db-backup-prod.sh"
   register: backup_run
   changed_when: true
 
 - name: Run restore-test against latest backup
   ansible.builtin.command:
-    cmd: "{{ uklad_deploy_root }}/infra/scripts/db-restore-test-prod.sh"
+    cmd: "{{ uprava_deploy_root }}/infra/scripts/db-restore-test-prod.sh"
   register: restore_test
   changed_when: false
   failed_when: "'verified_restore=true' not in restore_test.stdout"

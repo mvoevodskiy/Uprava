@@ -2,17 +2,17 @@
 # Restore test: temp Postgres container ← latest prod-* dump → integrity → destroy.
 set -euo pipefail
 
-COMPOSE_DIR="{{ uklad_deploy_root }}/infra/compose"
-BACKUP_DIR="{{ uklad_backup_dir }}"
+COMPOSE_DIR="{{ uprava_deploy_root }}/infra/compose"
+BACKUP_DIR="{{ uprava_backup_dir }}"
 LATEST="$(find "${BACKUP_DIR}" -mindepth 1 -maxdepth 1 -type d -name 'prod-*' | sort | tail -n 1 || true)"
 
-if [[ -z "${LATEST}" || ! -f "${LATEST}/uklad.dump" ]]; then
+if [[ -z "${LATEST}" || ! -f "${LATEST}/uprava.dump" ]]; then
   echo "FAIL: no prod-* dump under ${BACKUP_DIR}" >&2
   echo "verified_restore=false"
   exit 1
 fi
 
-TMP_NAME="uklad-restore-test-$$"
+TMP_NAME="uprava-restore-test-$$"
 cleanup() {
   docker rm -f "${TMP_NAME}" >/dev/null 2>&1 || true
 }
@@ -50,10 +50,10 @@ if [[ "${ready}" -ne 1 ]]; then
 fi
 
 restore_ok=0
-ERR_FILE="$(mktemp /var/tmp/uklad-pg-restore.XXXXXX)"
+ERR_FILE="$(mktemp /var/tmp/uprava-pg-restore.XXXXXX)"
 for attempt in 1 2 3; do
   if docker exec -i "${TMP_NAME}" pg_restore -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" --no-owner \
-    < "${LATEST}/uklad.dump" 2>"${ERR_FILE}"; then
+    < "${LATEST}/uprava.dump" 2>"${ERR_FILE}"; then
     restore_ok=1
     break
   fi
@@ -80,7 +80,7 @@ fi
 
 if [[ "${restore_ok}" -ne 1 ]]; then
   # pg_restore returns 1 on warnings; if DB is queryable and dump was applied, accept
-  if [[ ! -s "${LATEST}/uklad.dump" ]]; then
+  if [[ ! -s "${LATEST}/uprava.dump" ]]; then
     echo "FAIL: empty dump file" >&2
     echo "verified_restore=false"
     exit 1

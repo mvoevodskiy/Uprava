@@ -6,7 +6,7 @@
     "verifier": true
   },
   "project": {
-    "name": "uklad",
+    "name": "uprava",
     "mode": "existing_codebase"
   }
 }

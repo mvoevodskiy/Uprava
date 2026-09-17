@@ -1,4 +1,4 @@
-# Уклад
+# Управа
 
 ## What This Is
 
@@ -34,7 +34,7 @@ Authority must be deterministic; intelligence may be probabilistic. Один ц�
 ## Context
 
 - Код: M0 modular monolith (`apps/api`, `domain`, `storage`).
-- Спеки: `spec/Uklad_v0.2_Bootstrap_Specification.md`, `spec/Uklad_TECHNICAL_SPEC_v0.2.md`, `spec/Уклад — настройки проекта.md`.
+- Спеки: `spec/Uprava_v0.2_Bootstrap_Specification.md`, `spec/Uprava_TECHNICAL_SPEC_v0.2.md`, `spec/Управа — настройки проекта.md`.
 - ADR-021 фиксирует таксономию и coding kernel.
 - Донор механик разработки: mature coding orchestrator (группы/проекты, боты, live, порты) — как worker/integration layer.
 

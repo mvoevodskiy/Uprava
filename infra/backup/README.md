@@ -10,11 +10,11 @@ make backup
 make restore-test
 ```
 
-## Variant A (uklad-data)
+## Variant A (uprava-data)
 
 Installed by Ansible on the data host:
 
-- `/opt/uklad/infra/scripts/db-backup-prod.sh` → `/var/backups/uklad/prod-<utc>/uklad.dump`
-- `/opt/uklad/infra/scripts/db-restore-test-prod.sh` → temp Postgres → restore → `verified_restore=true`
+- `/opt/uprava/infra/scripts/db-backup-prod.sh` → `/var/backups/uprava/prod-<utc>/uprava.dump`
+- `/opt/uprava/infra/scripts/db-restore-test-prod.sh` → temp Postgres → restore → `verified_restore=true`
 
-Still **not** full production (§93): no off-box encrypted retention/alerting yet. Copy dumps off `uklad-data` before treating recovery as guaranteed.
+Still **not** full production (§93): no off-box encrypted retention/alerting yet. Copy dumps off `uprava-data` before treating recovery as guaranteed.

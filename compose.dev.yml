@@ -2,15 +2,15 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: uklad
-      POSTGRES_PASSWORD: uklad
-      POSTGRES_DB: uklad
+      POSTGRES_USER: uprava
+      POSTGRES_PASSWORD: uprava
+      POSTGRES_DB: uprava
     ports:
       - "5434:5432"
     volumes:
-      - uklad_pg:/var/lib/postgresql/data
+      - uprava_pg:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U uklad -d uklad"]
+      test: ["CMD-SHELL", "pg_isready -U uprava -d uprava"]
       interval: 3s
       timeout: 5s
       retries: 20
@@ -26,4 +26,4 @@ services:
       retries: 20
 
 volumes:
-  uklad_pg:
+  uprava_pg:

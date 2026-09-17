@@ -4,10 +4,10 @@
 
 | Inventory | SSH alias | Private IP | Role |
 |-----------|-----------|------------|------|
-| `uklad-core` | `vm210` | 192.168.33.210 | API (M0) |
-| `uklad-data` | `vm211` | 192.168.33.211 | Postgres + Redis |
+| `uprava-core` | `vm210` | 192.168.33.210 | API (M0) |
+| `uprava-data` | `vm211` | 192.168.33.211 | Postgres + Redis |
 
-External DNS (EDGE): `uklad-dev.mp.aaa0.ru` → proxy to `http://192.168.33.210:8000`.
+External DNS (EDGE): `uprava-dev.mp.aaa0.ru` → proxy to `http://192.168.33.210:8000`.
 
 ## Prerequisites
 
@@ -27,7 +27,9 @@ Tags: `prep` | `data` | `core` | `deploy` (= data+core).
 
 ## EDGE nginx
 
-Upstream for `uklad-dev.mp.aaa0.ru`:
+Full cutover (DNS + TLS + 301 from legacy name): see [`infra/edge/CUTOVER.md`](../edge/CUTOVER.md).
+
+Upstream for `uprava-dev.mp.aaa0.ru` (must stay LAN HTTP):
 
 ```nginx
 location / {

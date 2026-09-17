@@ -1,4 +1,4 @@
-# Uklad
+# Uprava
 
 Control plane for an autonomous multi-agent company. Agents are replaceable; authority is deterministic.
 

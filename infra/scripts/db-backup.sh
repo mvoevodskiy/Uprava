@@ -4,7 +4,7 @@
 # TODO(OWNER/OPS): Replace with a real backup system before relying on this
 # for any data you care about. Required for production (Technical Spec §93–94):
 #   - encrypted full + WAL/incremental dumps
-#   - off-box external storage (not on uklad-data disk alone)
+#   - off-box external storage (not on uprava-data disk alone)
 #   - retention policy
 #   - scheduled restore tests with recorded results
 #   - alerting on backup/restore failure
@@ -26,13 +26,13 @@ echo "STUB backup starting → ${DEST}" >&2
 if command -v docker >/dev/null 2>&1 && docker compose -f "${ROOT_DIR}/compose.dev.yml" ps --status running 2>/dev/null | grep -q postgres; then
   # Best-effort local dump when DEV compose is up. Still a stub: no encryption, no off-box copy.
   docker compose -f "${ROOT_DIR}/compose.dev.yml" exec -T postgres \
-    pg_dump -U uklad -d uklad --no-owner --format=custom \
-    > "${DEST}/uklad.dump" || {
+    pg_dump -U uprava -d uprava --no-owner --format=custom \
+    > "${DEST}/uprava.dump" || {
       echo "WARN: pg_dump failed; writing placeholder only" >&2
       echo "pg_dump unavailable at ${STAMP}" > "${DEST}/PLACEHOLDER.txt"
     }
 else
-  echo "No running uklad postgres container; writing placeholder only" >&2
+  echo "No running uprava postgres container; writing placeholder only" >&2
   echo "STUB backup — no database dump taken at ${STAMP}" > "${DEST}/PLACEHOLDER.txt"
 fi
 

@@ -1,6 +1,6 @@
 services:
   api:
-    image: ${UKLAD_API_IMAGE:-uklad-api:m0}
+    image: ${UPRAVA_API_IMAGE:-uprava-api:m0}
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile
@@ -16,18 +16,18 @@ services:
       retries: 12
       start_period: 20s
     networks:
-      - uklad_core
+      - uprava_core
 
   migrate:
-    image: ${UKLAD_API_IMAGE:-uklad-api:m0}
+    image: ${UPRAVA_API_IMAGE:-uprava-api:m0}
     profiles: ["migrate"]
     env_file:
       - .env
     working_dir: /app
     command: ["alembic", "upgrade", "head"]
     networks:
-      - uklad_core
+      - uprava_core
 
 networks:
-  uklad_core:
+  uprava_core:
     driver: bridge

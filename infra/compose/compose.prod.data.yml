@@ -9,14 +9,14 @@ services:
     ports:
       - "${DATA_BIND_IP}:5432:5432"
     volumes:
-      - uklad_pg:/var/lib/postgresql/data
+      - uprava_pg:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 20
     networks:
-      - uklad_data
+      - uprava_data
 
   redis:
     image: redis:7-alpine
@@ -25,19 +25,19 @@ services:
     ports:
       - "${DATA_BIND_IP}:6379:6379"
     volumes:
-      - uklad_redis:/data
+      - uprava_redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 5s
       timeout: 5s
       retries: 20
     networks:
-      - uklad_data
+      - uprava_data
 
 volumes:
-  uklad_pg:
-  uklad_redis:
+  uprava_pg:
+  uprava_redis:
 
 networks:
-  uklad_data:
+  uprava_data:
     driver: bridge

@@ -2,8 +2,8 @@
 
 Completed internal Variant A deploy (no EDGE):
 
-- Postgres+Redis on uklad-data (LAN bind)
-- API+migrations on uklad-core (`192.168.33.210:8000`)
+- Postgres+Redis on uprava-data (LAN bind)
+- API+migrations on uprava-core (`192.168.33.210:8000`)
 - Kill switches ON
 - On-box backup + restore-test `verified_restore=true`
 

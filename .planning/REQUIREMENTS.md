@@ -1,4 +1,4 @@
-# Requirements — Уклад
+# Requirements — Управа
 
 ## v1 / Active milestone scope
 

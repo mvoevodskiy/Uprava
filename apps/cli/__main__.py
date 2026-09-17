@@ -2,7 +2,7 @@
 
 
 def main() -> None:
-    print("uklad cli: not implemented in M0")
+    print("uprava cli: not implemented in M0")
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@
 
 - name: Ensure compose directory on data host
   ansible.builtin.file:
-    path: "{{ uklad_deploy_root }}/infra/compose"
+    path: "{{ uprava_deploy_root }}/infra/compose"
     state: directory
     owner: "{{ ansible_user }}"
     group: "{{ ansible_user }}"
@@ -14,7 +14,7 @@
 - name: Install data compose file
   ansible.builtin.copy:
     src: "{{ playbook_dir }}/../../compose/compose.prod.data.yml"
-    dest: "{{ uklad_deploy_root }}/infra/compose/compose.prod.data.yml"
+    dest: "{{ uprava_deploy_root }}/infra/compose/compose.prod.data.yml"
     owner: "{{ ansible_user }}"
     group: "{{ ansible_user }}"
     mode: "0644"
@@ -22,7 +22,7 @@
 - name: Render data plane env
   ansible.builtin.template:
     src: data.env.j2
-    dest: "{{ uklad_deploy_root }}/infra/compose/.env"
+    dest: "{{ uprava_deploy_root }}/infra/compose/.env"
     owner: "{{ ansible_user }}"
     group: "{{ ansible_user }}"
     mode: "0600"
@@ -30,7 +30,7 @@
 - name: Pull and start Postgres + Redis
   ansible.builtin.command:
     cmd: docker compose -f compose.prod.data.yml --env-file .env up -d
-    chdir: "{{ uklad_deploy_root }}/infra/compose"
+    chdir: "{{ uprava_deploy_root }}/infra/compose"
   register: data_up
   changed_when: "'Started' in data_up.stdout or 'Created' in data_up.stdout or 'Recreate' in data_up.stdout or data_up.rc == 0"
 
@@ -38,8 +38,8 @@
   ansible.builtin.command:
     cmd: >-
       docker compose -f compose.prod.data.yml --env-file .env
-      exec -T postgres pg_isready -U {{ uklad_postgres_user }} -d {{ uklad_postgres_db }}
-    chdir: "{{ uklad_deploy_root }}/infra/compose"
+      exec -T postgres pg_isready -U {{ uprava_postgres_user }} -d {{ uprava_postgres_db }}
+    chdir: "{{ uprava_deploy_root }}/infra/compose"
   register: pg_ready
   retries: 30
   delay: 2
@@ -51,7 +51,7 @@
     cmd: >-
       docker compose -f compose.prod.data.yml --env-file .env
       exec -T -e REDISCLI_AUTH={{ redis_password }} redis redis-cli ping
-    chdir: "{{ uklad_deploy_root }}/infra/compose"
+    chdir: "{{ uprava_deploy_root }}/infra/compose"
   register: redis_ready
   retries: 30
   delay: 2

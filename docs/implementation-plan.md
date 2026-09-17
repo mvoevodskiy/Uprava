@@ -9,16 +9,16 @@
 - Kill switches default ON / feature flags OFF
 - Spec lock: work modes 1–4, `CLIENT_DELIVERY`, shared coding kernel, always-on cost ([ADR-021](adr/021-initiative-modes-coding-kernel.md))
 - **Variant A internal spine (2026-09-10):**
-  - `uklad-core` = former vm210 / 192.168.33.210
-  - `uklad-data` = former vm211 / 192.168.33.211
+  - `uprava-core` = former vm210 / 192.168.33.210
+  - `uprava-data` = former vm211 / 192.168.33.211
   - Ansible under `infra/ansible/`
   - API: `http://192.168.33.210:8000` (LAN)
   - On-box backup + restore-test on data
 
 ## Next (Owner EDGE)
 
-- Nginx reverse-proxy: `dev.mp.aaa0.ru` → `http://192.168.33.210:8000`
-- Optional: add SSH Host aliases `uklad-core` / `uklad-data`
+- Apply [`infra/edge/CUTOVER.md`](../infra/edge/CUTOVER.md): DNS `uprava-dev.mp.aaa0.ru`, TLS, nginx + 301 from `uklad-dev`
+- Optional: add SSH Host aliases `uprava-core` / `uprava-data`
 
 ## Later (after A)
 

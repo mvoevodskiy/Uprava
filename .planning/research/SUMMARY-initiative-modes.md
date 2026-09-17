@@ -4,7 +4,7 @@ Captured 2026-09-09 from Owner review of mvOrchestration applicability.
 
 ## Summary
 
-Port **execution mechanics** (dev management, group/project onboarding, bots, containers, ports) into Уклад as a shared coding kernel under Core + Tool Gateway. Do **not** adopt orchestrator as company brain.
+Port **execution mechanics** (dev management, group/project onboarding, bots, containers, ports) into Управа as a shared coding kernel under Core + Tool Gateway. Do **not** adopt orchestrator as company brain.
 
 ## Modes
 

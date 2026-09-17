@@ -24,9 +24,9 @@
     group: "{{ ansible_user }}"
     mode: "0755"
   loop:
-    - "{{ uklad_deploy_root }}"
-    - "{{ uklad_deploy_root }}/infra/compose"
-    - "{{ uklad_deploy_root }}/infra/docker"
+    - "{{ uprava_deploy_root }}"
+    - "{{ uprava_deploy_root }}/infra/compose"
+    - "{{ uprava_deploy_root }}/infra/docker"
 
 - name: Sync application source to core
   ansible.builtin.command:
@@ -43,7 +43,7 @@
       - --exclude=secrets/variant-a
       - --exclude=*.pyc
       - "{{ playbook_dir }}/../../../"
-      - "{{ ansible_user }}@{{ ansible_host }}:{{ uklad_deploy_root }}/"
+      - "{{ ansible_user }}@{{ ansible_host }}:{{ uprava_deploy_root }}/"
   delegate_to: localhost
   become: false
   changed_when: true
@@ -51,7 +51,7 @@
 - name: Install core compose file
   ansible.builtin.copy:
     src: "{{ playbook_dir }}/../../compose/compose.prod.core.yml"
-    dest: "{{ uklad_deploy_root }}/infra/compose/compose.prod.core.yml"
+    dest: "{{ uprava_deploy_root }}/infra/compose/compose.prod.core.yml"
     owner: "{{ ansible_user }}"
     group: "{{ ansible_user }}"
     mode: "0644"
@@ -59,7 +59,7 @@
 - name: Render core env
   ansible.builtin.template:
     src: core.env.j2
-    dest: "{{ uklad_deploy_root }}/infra/compose/.env"
+    dest: "{{ uprava_deploy_root }}/infra/compose/.env"
     owner: "{{ ansible_user }}"
     group: "{{ ansible_user }}"
     mode: "0600"
@@ -67,27 +67,27 @@
 - name: Build API image
   ansible.builtin.command:
     cmd: docker compose -f compose.prod.core.yml --env-file .env build api
-    chdir: "{{ uklad_deploy_root }}/infra/compose"
+    chdir: "{{ uprava_deploy_root }}/infra/compose"
   register: api_build
   changed_when: true
 
 - name: Run database migrations
   ansible.builtin.command:
     cmd: docker compose -f compose.prod.core.yml --env-file .env --profile migrate run --rm migrate
-    chdir: "{{ uklad_deploy_root }}/infra/compose"
+    chdir: "{{ uprava_deploy_root }}/infra/compose"
   register: migrate_out
   changed_when: true
 
 - name: Start API
   ansible.builtin.command:
     cmd: docker compose -f compose.prod.core.yml --env-file .env up -d api
-    chdir: "{{ uklad_deploy_root }}/infra/compose"
+    chdir: "{{ uprava_deploy_root }}/infra/compose"
   register: api_up
   changed_when: true
 
 - name: Wait for API readiness on core host
   ansible.builtin.uri:
-    url: "http://{{ uklad_core_ip }}:{{ uklad_api_port }}/health/ready"
+    url: "http://{{ uprava_core_ip }}:{{ uprava_api_port }}/health/ready"
     method: GET
     status_code: 200
   register: ready

@@ -1,8 +1,8 @@
-# ROADMAP — Уклад
+# ROADMAP — Управа
 
 ## Current position
 
-**Phase 1 complete** (uklad-core + uklad-data + EDGE `uklad-dev.mp.aaa0.ru`). Next: Phase 2 (OPA) or Phase 3 (Initiative schema).
+**Phase 1 complete** (uprava-core + uprava-data; EDGE still on legacy `uklad-dev.mp.aaa0.ru` until Owner applies `infra/edge/CUTOVER.md` → `uprava-dev`). Next: Phase 2 (OPA) or Phase 3 (Initiative schema).
 
 ## Phases
 
@@ -14,7 +14,7 @@
 ### Phase 1 — Variant A production spine ✅
 
 - ✅ Ansible core+data, hostnames, Docker, LAN API, on-box backup/restore-test, kill switches ON
-- ✅ EDGE nginx → `https://uklad-dev.mp.aaa0.ru`
+- ✅ EDGE nginx → `https://uprava-dev.mp.aaa0.ru`
 
 ### Phase 2 — Governance kernel (M1)
 
@@ -61,7 +61,7 @@
 ## Backlog (999.x)
 
 - 999.1 VK transport parity for shop intake
-- 999.2 Dogfood Уклад self-mod via INTERNAL_CAPABILITY + coding kernel
+- 999.2 Dogfood Управа self-mod via INTERNAL_CAPABILITY + coding kernel
 - 999.3 Contract/billing depth for CLIENT_DELIVERY agency mode
 
 ## Success criteria (near-term)

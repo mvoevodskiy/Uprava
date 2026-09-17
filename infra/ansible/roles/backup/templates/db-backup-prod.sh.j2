@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Production-ish on-box backup for Variant A (uklad-data).
+# Production-ish on-box backup for Variant A (uprava-data).
 # Still missing off-box encrypted retention (spec §93) — copy DEST off-host separately.
 set -euo pipefail
 
-COMPOSE_DIR="{{ uklad_deploy_root }}/infra/compose"
-BACKUP_DIR="{{ uklad_backup_dir }}"
+COMPOSE_DIR="{{ uprava_deploy_root }}/infra/compose"
+BACKUP_DIR="{{ uprava_backup_dir }}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DEST="${BACKUP_DIR}/prod-${STAMP}"
 
@@ -14,10 +14,10 @@ echo "Backup starting → ${DEST}" >&2
 cd "${COMPOSE_DIR}"
 
 docker compose -f compose.prod.data.yml --env-file .env exec -T postgres \
-  pg_dump -U "{{ uklad_postgres_user }}" -d "{{ uklad_postgres_db }}" --no-owner --format=custom \
-  > "${DEST}/uklad.dump"
+  pg_dump -U "{{ uprava_postgres_user }}" -d "{{ uprava_postgres_db }}" --no-owner --format=custom \
+  > "${DEST}/uprava.dump"
 
-sha256sum "${DEST}/uklad.dump" > "${DEST}/uklad.dump.sha256"
+sha256sum "${DEST}/uprava.dump" > "${DEST}/uprava.dump.sha256"
 
 cat > "${DEST}/MANIFEST.txt" <<EOF
 status: ON_BOX

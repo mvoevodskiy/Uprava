@@ -1,3 +1,0 @@
----
-uklad_hostname: uklad-data
-uklad_data_bind_ip: "{{ uklad_data_ip }}"
