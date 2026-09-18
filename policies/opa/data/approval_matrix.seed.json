@@ -1,0 +1,115 @@
+{
+  "_comment": "Bootstrap §22 approval matrix seed/reference shape only. Runtime SoT is DB governance.approval_matrix (D-14). OPA consumes the document via PUT /v1/data/uprava/approval_matrix keyed by action_type. required_actor_type is owner|manager|cfo; Core maps manager/cfo→Owner at resolve (D-07).",
+  "research_inside_task_budget": {
+    "enabled": true,
+    "autonomous": true,
+    "approval_required": false,
+    "required_actor_type": null,
+    "scope": {}
+  },
+  "create_temporary_subagent": {
+    "enabled": true,
+    "autonomous": true,
+    "approval_required": false,
+    "required_actor_type": "manager",
+    "scope": {}
+  },
+  "replace_weak_subordinate": {
+    "enabled": true,
+    "autonomous": true,
+    "approval_required": false,
+    "required_actor_type": "manager",
+    "scope": {}
+  },
+  "outbound_inside_limit": {
+    "enabled": true,
+    "autonomous": true,
+    "approval_required": false,
+    "required_actor_type": null,
+    "scope": {}
+  },
+  "pricing_test": {
+    "enabled": true,
+    "autonomous": true,
+    "approval_required": false,
+    "required_actor_type": null,
+    "scope": {}
+  },
+  "discount_inside_limit": {
+    "enabled": true,
+    "autonomous": true,
+    "approval_required": false,
+    "required_actor_type": null,
+    "scope": {}
+  },
+  "refund_inside_limit": {
+    "enabled": true,
+    "autonomous": true,
+    "approval_required": false,
+    "required_actor_type": null,
+    "scope": {}
+  },
+  "spend_inside_limit": {
+    "enabled": true,
+    "autonomous": true,
+    "approval_required": false,
+    "required_actor_type": null,
+    "scope": {}
+  },
+  "spend_above_limit": {
+    "enabled": true,
+    "autonomous": false,
+    "approval_required": true,
+    "required_actor_type": "cfo",
+    "scope": {}
+  },
+  "launch_new_commercial_project": {
+    "enabled": true,
+    "autonomous": false,
+    "approval_required": true,
+    "required_actor_type": "owner",
+    "scope": {}
+  },
+  "close_project": {
+    "enabled": true,
+    "autonomous": false,
+    "approval_required": true,
+    "required_actor_type": "owner",
+    "scope": {}
+  },
+  "reallocate_capital": {
+    "enabled": true,
+    "autonomous": false,
+    "approval_required": true,
+    "required_actor_type": "owner",
+    "scope": {}
+  },
+  "material_org_restructuring": {
+    "enabled": true,
+    "autonomous": false,
+    "approval_required": true,
+    "required_actor_type": "owner",
+    "scope": {}
+  },
+  "constitution_change": {
+    "enabled": true,
+    "autonomous": false,
+    "approval_required": true,
+    "required_actor_type": "owner",
+    "scope": {}
+  },
+  "protected_deploy": {
+    "enabled": true,
+    "autonomous": false,
+    "approval_required": true,
+    "required_actor_type": "owner",
+    "scope": {}
+  },
+  "standard_contract": {
+    "enabled": true,
+    "autonomous": true,
+    "approval_required": false,
+    "required_actor_type": null,
+    "scope": {}
+  }
+}
