@@ -2,14 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: unknown
-last_updated: "2026-09-18T18:48:36.268Z"
+status: context_gathered
+last_updated: "2026-09-18T21:49:00+03:00"
 progress:
   total_phases: 8
   completed_phases: 1
   total_plans: 2
   completed_plans: 2
   percent: 13
+stopped_at: "Phase 2 context gathered"
+resume_file: ".planning/phases/02-governance-kernel-m1/02-CONTEXT.md"
 ---
 
 # STATE — Управа
@@ -18,12 +20,13 @@ progress:
 
 Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): LAN hosts `uprava-core` / `uprava-data`. Public HTTPS still via legacy `https://uklad-dev.mp.aaa0.ru` until Owner applies [`infra/edge/CUTOVER.md`](../infra/edge/CUTOVER.md) (`uprava-dev.mp.aaa0.ru`). `/version` → `"service":"uprava"`.
 
+**Phase 2 context gathered** (2026-09-18) — ready for `/gsd-plan-phase 2`.
+
 ## Now
 
-- Owner: apply EDGE DNS + nginx cutover (`infra/edge/CUTOVER.md`)
-- Close Phase 1 / proceed to Phase 2 (OPA) or Phase 3 (Initiative schema)
+- **Next:** `/gsd-plan-phase 2` (Governance kernel / OPA + Approvals)
+- Owner: apply EDGE DNS + nginx cutover (`infra/edge/CUTOVER.md`) — parallel, not blocking Phase 2 plan
 - Optional: off-box encrypted backup destination (still TODO)
-- Optional: rename local folder `Projects/uklad` → `uprava`; archive old GitFlic `mvoevodskiy/uklad`
 
 ## Blocked
 
@@ -33,6 +36,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-18 | Phase 2: OPA separate service + HTTP; DB matrix/policy_versions SoT; Approval API+Web UI; §22 full; health/read non-protected |
 | 2026-09-17 | Full rename Уклад→Управа: hosts, `/opt/uprava`, DB, GitFlic `mvoevodskiy/uprava` |
 | 2026-09-10 | vm210→uprava-core (192.168.33.210), vm211→uprava-data (192.168.33.211) |
 | 2026-09-10 | API LAN-only `:8000`; no EDGE in this pass |
