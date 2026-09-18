@@ -81,7 +81,7 @@ Each task was committed atomically:
 3. **Task 2 RED: hard-kill PolicyService tests** - `8f1d28e` (test)
 4. **Task 2 GREEN: PolicyService + registry + capabilities** - `1a0ad60` (feat)
 
-**Plan metadata:** (pending docs commit)
+**Plan metadata:** `59b33b0` (docs: complete plan)
 
 ## Files Created/Modified
 
