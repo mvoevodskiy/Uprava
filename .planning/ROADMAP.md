@@ -6,57 +6,82 @@
 
 ## Phases
 
-### Phase 0 — M0 Control plane ✅
+- [x] **Phase 0: M0 Control plane** - FastAPI, Postgres, Redis outbox, Task/TaskRun FSM, audit, Owner auth
+- [x] **Phase 1: Variant A production spine** - Ansible core+data, LAN API, on-box backup/restore-test, kill switches ON
+- [ ] **Phase 2: Governance kernel (M1)** - OPA default-deny + Approval entity path for human gates
+- [ ] **Phase 3: Initiative domain** - Initiatives, pipeline profiles, cost attributions (INIT/COST)
+- [ ] **Phase 4: Runtime & Gateway (M2–M3)** - LangGraph runtime, LiteLLM accounting, Tool Gateway + OPA
+- [ ] **Phase 5: Shared coding kernel (M4+)** - Workers, coding adapter, preview, pathGuard, MR gates
+- [ ] **Phase 6: Channels & shop intake (M5)** - Telegram approvals + intake UX via Gateway
+- [ ] **Phase 7: Autonomous commercial loop** - Opportunity→sales→DELIVERY + commercial AI Cost Ratio
 
-- FastAPI, Postgres, Redis outbox, Task/TaskRun FSM, audit, Owner auth
-- Spec lock: modes 1–4, CLIENT_DELIVERY, coding kernel, always-on cost
+## Phase Details
 
-### Phase 1 — Variant A production spine ✅
+### Phase 0: M0 Control plane ✅
 
-- ✅ Ansible core+data, hostnames, Docker, LAN API, on-box backup/restore-test, kill switches ON
-- ✅ EDGE nginx → `https://uprava-dev.mp.aaa0.ru`
+**Goal:** FastAPI control plane with Postgres, Redis outbox, Task/TaskRun FSM, audit, Owner auth; modes 1–4 + CLIENT_DELIVERY + coding kernel + always-on cost locked in specs.
+**Depends on:** Nothing
+**Plans:** shipped (initial commit)
 
-### Phase 2 — Governance kernel (M1)
+### Phase 1: Variant A production spine ✅
 
-- OPA default-deny wired to protected actions
-- Approval entity path for human gates (foundation for coding merge gates)
+**Goal:** Deploy M0 on uprava-core + uprava-data with backups/restore-test and kill switches ON; EDGE nginx cutover documented for Owner.
+**Depends on:** Phase 0
+**Requirements:** PLT-01
+**Plans:** 2 plans complete
 
-### Phase 3 — Initiative domain
+Plans:
+- [x] 01-01: Ansible inventory, roles, compose, secrets, prep playbook
+- [x] 01-02: Internal Variant A deploy (Postgres/Redis/API, backup restore-test)
 
-**Requirements:** INIT-01..04, COST-01..03
+### Phase 2: Governance kernel (M1)
 
-- Tables: initiatives, pipeline_profiles, initiative_stages, cost_attributions
-- Types including `CLIENT_DELIVERY` + `client_source`
-- Reports: always-on development cost; portfolio isolation
+**Goal:** OPA default-deny wired to protected actions; Approval entity path for human gates (foundation for coding merge gates).
+**Depends on:** Phase 1
+**Requirements:** PLT-02
+**Success Criteria** (what must be TRUE):
+  1. Protected actions are denied by default unless an OPA policy allows them
+  2. An Approval entity exists and can gate a protected action until human decision
+  3. Audit trail records allow/deny and approval outcomes
+**Plans:** TBD
 
-### Phase 4 — Runtime & Gateway (M2–M3)
+### Phase 3: Initiative domain
 
-- LangGraph as AgentRuntime only (not SoT)
-- LiteLLM accounting → feeds COST-01
-- Tool Gateway + OPA on all side effects
+**Goal:** Domain tables for initiatives, pipeline profiles, stages, cost attributions with CLIENT_DELIVERY + client_source and portfolio isolation.
+**Depends on:** Phase 2
+**Requirements:** INIT-01, INIT-02, INIT-03, INIT-04, COST-01, COST-02, COST-03
+**Success Criteria** (what must be TRUE):
+  1. Initiatives can be created with types including CLIENT_DELIVERY and client_source
+  2. Development cost is attributed on Task/TaskRun for all types
+  3. Owner-directed spend is excluded from commercial AI Cost Ratio signals
+**Plans:** TBD
 
-### Phase 5 — Shared coding kernel (M4+)
+### Phase 4: Runtime & Gateway (M2–M3)
 
-**Requirements:** CODE-01..05
+**Goal:** LangGraph as AgentRuntime only (not SoT); LiteLLM accounting feeds COST-01; Tool Gateway + OPA on all side effects.
+**Depends on:** Phase 3
+**Requirements:** PLT-03, COST-01
+**Plans:** TBD
 
-- Workers + sandbox
-- Coding runtime adapter (OpenHands and/or orch-sidecar)
-- Preview: ports, TTL, quotas on staging/workers
-- pathGuard / workspace isolation
-- MR/review/merge → Approvals + Core transitions
+### Phase 5: Shared coding kernel (M4+)
 
-### Phase 6 — Channels & shop intake (M5)
+**Goal:** Workers + sandbox; coding runtime adapter; preview ports/TTL/quotas; pathGuard; MR/review/merge → Approvals + Core transitions.
+**Depends on:** Phase 4
+**Requirements:** CODE-01, CODE-02, CODE-03, CODE-04, CODE-05, PLT-04
+**Plans:** TBD
 
-**Requirements:** CHAT-01..03
+### Phase 6: Channels & shop intake (M5)
 
-- Telegram approvals
-- OWNER_DIRECTED / CLIENT_DELIVERY intake UX (bot), Core-backed
-- External client flows: owner_provided vs autonomous_pipeline handoff
+**Goal:** Telegram approvals; OWNER_DIRECTED / CLIENT_DELIVERY intake UX via Tool Gateway; external client handoff modes.
+**Depends on:** Phase 5
+**Requirements:** CHAT-01, CHAT-02, CHAT-03
+**Plans:** TBD
 
-### Phase 7 — Autonomous commercial loop
+### Phase 7: Autonomous commercial loop
 
-- Opportunity → sales → DELIVERY via same coding kernel
-- AI Cost Ratio & stop-loss on commercial portfolio only
+**Goal:** Opportunity → sales → DELIVERY via same coding kernel; AI Cost Ratio & stop-loss on commercial portfolio only.
+**Depends on:** Phase 6
+**Plans:** TBD
 
 ## Backlog (999.x)
 
@@ -66,9 +91,9 @@
 
 ## Success criteria (near-term)
 
-1. Specs + ADR-021 + GSD planning agree on modes/kernel/costs  
-2. Variant A running with healthy backup/restore  
-3. Next schema migration can add Initiative without breaking M0 Task model  
+1. Specs + ADR-021 + GSD planning agree on modes/kernel/costs
+2. Variant A running with healthy backup/restore
+3. Next schema migration can add Initiative without breaking M0 Task model
 
 ---
-*Last updated: 2026-09-09*
+*Last updated: 2026-09-18*
