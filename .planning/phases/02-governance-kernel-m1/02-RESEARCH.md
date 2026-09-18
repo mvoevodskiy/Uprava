@@ -492,22 +492,19 @@ Keep Rego small; matrix drives autonomous vs approval_required vs deny.
 
 **slopcheck unavailable:** treat new package installs as needing human verify (jinja2).
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Which existing mutating API routes become protected in M1?**
-   - What we know: PLT-02 needs default-deny wired; Tool Gateway is Phase 4.
-   - What's unclear: Whether `POST /projects|/tasks|...` all go through OPA now vs a narrower “governed action” demo surface plus PolicyService used by a dedicated `/actions/request` endpoint.
-   - Recommendation: Introduce `POST /actions/request` as the PEP entry for matrix action_types **and** wrap high-risk existing mutations that map to §22 (e.g. anything resembling deploy/self-mod). Do not OPA-wrap pure health/version. Planner should list explicit route→action_type map in PLAN.md.
+1. **Which existing mutating API routes become protected in M1?** — **RESOLVED**
+   - **Decision:** M1 PEP = `POST /actions/request` only for §22 `action_type`s. Existing M0 CRUD (`POST /agents|/projects|/tasks|…`) stays Owner Bearer control-plane admin **without OPA** until Phase 4 Tool Gateway (PLT-03). Health/version/read-only GETs remain non-protected (D-09).
+   - Locked in plans 02-04 (non-protected allowlist) and 02-06 (PEP surface docstring).
 
-2. **Owner UI auth UX**
-   - What we know: Bearer token exists (`require_owner`).
-   - What's unclear: Token paste in UI vs httpOnly cookie.
-   - Recommendation: M1 = Authorization header from UI JS using token entered once (sessionStorage); same as API. No new auth system.
+2. **Owner UI auth UX** — **RESOLVED**
+   - **Decision:** Bearer token in `sessionStorage` per 02-UI-SPEC (password-style input → Save token → `Authorization: Bearer` on fetches). No httpOnly cookie / no new auth system in M1.
+   - Locked in plan 02-07.
 
-3. **OPA listen binding**
-   - What we know: Same Docker network as API is enough.
-   - What's unclear: Publish 8181 on host LAN or internal-only.
-   - Recommendation: **Internal compose network only** (no host publish) — API is the only caller.
+3. **OPA listen binding** — **RESOLVED**
+   - **Decision:** OPA is **not** published on host port 8181; compose/`uprava_core` network only — API is the sole caller (`OPA_URL=http://opa:8181`). Aligns with plan 02-03 Task 2 and 02-08 (no host publish).
+   - Dev may reach OPA via compose DNS or localhost only when intentionally publishing for debugging; prod/default compose must omit host publish.
 
 ## Environment Availability
 
