@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: phase_complete
-last_updated: "2026-09-18T23:45:13Z"
+last_updated: "2026-09-18T23:46:35.840Z"
 progress:
   total_phases: 8
   completed_phases: 2
@@ -22,10 +22,12 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Now
 
-- Run `/gsd-verify-work` (or phase verifier) for Phase 2 UAT
-- Next: plan Phase 3 (Initiative domain) via `/gsd-plan-phase 3` / discuss-phase
-- Owner: apply EDGE DNS + nginx cutover (`infra/edge/CUTOVER.md`) — parallel
+- **Phase 2 executed** — OPA + Approvals + Owner UI; UI human-verify done (2026-09-19)
+- Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
+- **Next:** `/gsd-discuss-phase 3` or `/gsd-plan-phase 3` (Initiative domain)
+- Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
 - Optional: off-box encrypted backup destination (still TODO)
+
 
 ## Blocked
 
