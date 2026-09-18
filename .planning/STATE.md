@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-last_updated: "2026-09-18T22:44:23Z"
+last_updated: "2026-09-18T22:49:10Z"
 progress:
   total_phases: 8
   completed_phases: 1
   total_plans: 10
-  completed_plans: 6
-  percent: 60
+  completed_plans: 7
+  percent: 70
 ---
 
 # STATE — Управа
@@ -18,11 +18,11 @@ progress:
 
 Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): LAN hosts `uprava-core` / `uprava-data`. Public HTTPS still via legacy `https://uklad-dev.mp.aaa0.ru` until Owner applies [`infra/edge/CUTOVER.md`](../infra/edge/CUTOVER.md) (`uprava-dev.mp.aaa0.ru`). `/version` → `"service":"uprava"`.
 
-**Phase 2 executing** — plans 02-01..02-04 complete; 4/8 plans.
+**Phase 2 executing** — plans 02-01..02-05 complete; 5/8 plans.
 
 ## Now
 
-- **Next:** execute `02-05-PLAN.md` (§22 DB seed + Approval engine + promote/revoke)
+- **Next:** execute `02-06-PLAN.md` (PEP/Approvals/Policies HTTP APIs + integration tests)
 - Owner: apply EDGE DNS + nginx cutover (`infra/edge/CUTOVER.md`) — parallel, not blocking Phase 2 execute
 - Optional: off-box encrypted backup destination (still TODO)
 
@@ -34,6 +34,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-18 | 02-05: Seed upsert inserts missing §22 rows only; does not overwrite promoted scopes |
+| 2026-09-18 | 02-05: ConflictError for stale approval version (routes map to 409) |
+| 2026-09-18 | 02-05: Task FSM mirror inline in Approval txn (avoid nested transition_task commit) |
 | 2026-09-18 | 02-04: Decision.error = opa_unavailable\|opa_undefined\|hard_kill (plan interfaces over RESEARCH `_error`) |
 | 2026-09-18 | 02-04: Core hard-kill tool classes mirror authz.rego; kill_flags always in OPA input |
 | 2026-09-18 | 02-04: capabilities_for_actor maps owner\|manager\|cfo → §44 Owner stub (D-07/D-08) |
@@ -53,3 +56,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 - Prefer OpenHands-first vs Node orch-sidecar-first for CODE-02 (decide at Phase 5 plan)
 - Whether CLIENT_DELIVERY is always separate Initiative vs stage-only under AUTONOMOUS (both allowed; default TBD per case)
+
+## Performance Metrics
+
+| Phase | Plan | Duration | Tasks | Files |
+|-------|------|----------|-------|-------|
+| 02 | 05 | 3min | 2 | 10 |

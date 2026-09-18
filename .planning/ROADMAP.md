@@ -46,7 +46,7 @@ Plans:
   2. An Approval entity exists and can gate a protected action until human decision
   3. Audit trail records allow/deny and approval outcomes
 
-**Plans:** 4/8 plans executed
+**Plans:** 5/8 plans executed
 
 Plans:
 **Wave 1**
@@ -61,7 +61,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 02-05-PLAN.md — §22 DB seed + Approval engine + promote/revoke
+- [x] 02-05-PLAN.md — §22 DB seed + Approval engine + promote/revoke
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
