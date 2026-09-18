@@ -43,7 +43,17 @@ Plans:
   1. Protected actions are denied by default unless an OPA policy allows them
   2. An Approval entity exists and can gate a protected action until human decision
   3. Audit trail records allow/deny and approval outcomes
-**Plans:** TBD
+**Plans:** 8 plans
+
+Plans:
+- [ ] 02-01-PLAN.md — Nyquist Wave 0 test stubs + mock OPA fixtures
+- [ ] 02-02-PLAN.md — Governance schema/models + blocking alembic upgrade
+- [ ] 02-03-PLAN.md — OPA Rego + compose service + Settings.opa_url
+- [ ] 02-04-PLAN.md — PolicyClient fail-closed + hard-kill PolicyService
+- [ ] 02-05-PLAN.md — §22 DB seed + Approval engine + promote/revoke
+- [ ] 02-06-PLAN.md — PEP/Approvals/Policies HTTP APIs + integration tests
+- [ ] 02-07-PLAN.md — Owner Approvals static UI per UI-SPEC
+- [ ] 02-08-PLAN.md — Ansible/OPA deploy wiring + startup seed/sync
 
 ### Phase 3: Initiative domain
 
