@@ -46,7 +46,7 @@ Plans:
   2. An Approval entity exists and can gate a protected action until human decision
   3. Audit trail records allow/deny and approval outcomes
 
-**Plans:** 3/8 plans executed
+**Plans:** 4/8 plans executed
 
 Plans:
 **Wave 1**
@@ -57,7 +57,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 02-04-PLAN.md — PolicyClient fail-closed + hard-kill PolicyService
+- [x] 02-04-PLAN.md — PolicyClient fail-closed + hard-kill PolicyService
 
 **Wave 3** *(blocked on Wave 2 completion)*
 

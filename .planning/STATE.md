@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-last_updated: "2026-09-18T22:18:26.904Z"
+last_updated: "2026-09-18T22:44:23Z"
 progress:
   total_phases: 8
   completed_phases: 1
   total_plans: 10
-  completed_plans: 5
-  percent: 50
+  completed_plans: 6
+  percent: 60
 ---
 
 # STATE — Управа
@@ -18,11 +18,11 @@ progress:
 
 Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): LAN hosts `uprava-core` / `uprava-data`. Public HTTPS still via legacy `https://uklad-dev.mp.aaa0.ru` until Owner applies [`infra/edge/CUTOVER.md`](../infra/edge/CUTOVER.md) (`uprava-dev.mp.aaa0.ru`). `/version` → `"service":"uprava"`.
 
-**Phase 2 executing** — plans 02-01..02-03 complete; 3/8 plans.
+**Phase 2 executing** — plans 02-01..02-04 complete; 4/8 plans.
 
 ## Now
 
-- **Next:** execute `02-04-PLAN.md` (PolicyClient fail-closed + hard-kill PolicyService)
+- **Next:** execute `02-05-PLAN.md` (§22 DB seed + Approval engine + promote/revoke)
 - Owner: apply EDGE DNS + nginx cutover (`infra/edge/CUTOVER.md`) — parallel, not blocking Phase 2 execute
 - Optional: off-box encrypted backup destination (still TODO)
 
@@ -34,6 +34,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-18 | 02-04: Decision.error = opa_unavailable\|opa_undefined\|hard_kill (plan interfaces over RESEARCH `_error`) |
+| 2026-09-18 | 02-04: Core hard-kill tool classes mirror authz.rego; kill_flags always in OPA input |
+| 2026-09-18 | 02-04: capabilities_for_actor maps owner\|manager\|cfo → §44 Owner stub (D-07/D-08) |
 | 2026-09-18 | 02-03: approval_required → allow=true + approval_required=true (Core gate; Approval SoT) |
 | 2026-09-18 | 02-03: OPA kill_flags map Settings.disable_* to §22 classes (D-04); no host publish :8181 |
 | 2026-09-18 | 02-02: RESEARCH DDL exact — governance SoT + core.approvals expires_at/version; scope `{}` ≠ wildcard |
