@@ -46,13 +46,13 @@ Plans:
   2. An Approval entity exists and can gate a protected action until human decision
   3. Audit trail records allow/deny and approval outcomes
 
-**Plans:** 1/8 plans executed
+**Plans:** 2/8 plans executed
 
 Plans:
 **Wave 1**
 
 - [x] 02-01-PLAN.md — Nyquist Wave 0 test stubs + mock OPA fixtures
-- [ ] 02-02-PLAN.md — Governance schema/models + blocking alembic upgrade
+- [x] 02-02-PLAN.md — Governance schema/models + blocking alembic upgrade
 - [ ] 02-03-PLAN.md — OPA Rego + compose service + Settings.opa_url
 
 **Wave 2** *(blocked on Wave 1 completion)*
