@@ -46,7 +46,7 @@ Plans:
   2. An Approval entity exists and can gate a protected action until human decision
   3. Audit trail records allow/deny and approval outcomes
 
-**Plans:** 5/8 plans executed
+**Plans:** 6/8 plans executed
 
 Plans:
 **Wave 1**
@@ -65,7 +65,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 02-06-PLAN.md — PEP/Approvals/Policies HTTP APIs + integration tests
+- [x] 02-06-PLAN.md — PEP/Approvals/Policies HTTP APIs + integration tests
 
 **Wave 5** *(blocked on Wave 4 completion)*
 

@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-last_updated: "2026-09-18T22:49:10Z"
+last_updated: "2026-09-18T22:57:00Z"
 progress:
   total_phases: 8
   completed_phases: 1
   total_plans: 10
-  completed_plans: 7
-  percent: 70
+  completed_plans: 8
+  percent: 80
 ---
 
 # STATE — Управа
@@ -18,11 +18,11 @@ progress:
 
 Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): LAN hosts `uprava-core` / `uprava-data`. Public HTTPS still via legacy `https://uklad-dev.mp.aaa0.ru` until Owner applies [`infra/edge/CUTOVER.md`](../infra/edge/CUTOVER.md) (`uprava-dev.mp.aaa0.ru`). `/version` → `"service":"uprava"`.
 
-**Phase 2 executing** — plans 02-01..02-05 complete; 5/8 plans.
+**Phase 2 executing** — plans 02-01..02-06 complete; 6/8 plans.
 
 ## Now
 
-- **Next:** execute `02-06-PLAN.md` (PEP/Approvals/Policies HTTP APIs + integration tests)
+- **Next:** execute `02-07-PLAN.md` (Owner Approvals static UI per UI-SPEC)
 - Owner: apply EDGE DNS + nginx cutover (`infra/edge/CUTOVER.md`) — parallel, not blocking Phase 2 execute
 - Optional: off-box encrypted backup destination (still TODO)
 
@@ -34,6 +34,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-18 | 02-06: M1 PEP = POST /actions/request only; M0 CRUD without OPA (Open Q1 RESOLVED) |
+| 2026-09-18 | 02-06: opa_unavailable → HTTP 403 + opa.unavailable audit/outbox |
+| 2026-09-18 | 02-06: approval_required MockTransport allow=true (Rego parity) |
 | 2026-09-18 | 02-05: Seed upsert inserts missing §22 rows only; does not overwrite promoted scopes |
 | 2026-09-18 | 02-05: ConflictError for stale approval version (routes map to 409) |
 | 2026-09-18 | 02-05: Task FSM mirror inline in Approval txn (avoid nested transition_task commit) |
@@ -62,3 +65,4 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
 | 02 | 05 | 3min | 2 | 10 |
+| 02 | 06 | 5 min | 2 | 9 |
