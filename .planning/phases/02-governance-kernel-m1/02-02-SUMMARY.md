@@ -77,7 +77,7 @@ Each task was committed atomically:
 2. **Task 2: Alembic 0002 expand migration** - `689cf7f` (feat)
 3. **Task 3: [BLOCKING] Run alembic upgrade head** - `eb0ff56` (feat)
 
-**Plan metadata:** _(pending docs commit)_
+**Plan metadata:** `adc94b4` (docs: complete plan)
 
 ## Files Created/Modified
 
