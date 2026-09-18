@@ -124,3 +124,61 @@ class VersionOut(BaseModel):
     git_sha: str
     build_time: str
     schema_version: str
+
+
+# --- M1 governance / PEP (02-06) ---
+
+
+class ActionRequestIn(BaseModel):
+    action_type: str = Field(min_length=1, max_length=200)
+    resource: dict[str, Any] = Field(default_factory=dict)
+    task_id: uuid.UUID | None = None
+    environment: str = Field(default="dev", min_length=1, max_length=64)
+
+
+class ActionRequestOut(BaseModel):
+    decision: str  # allow | approval_required | deny
+    approval_id: uuid.UUID | None = None
+    constraints: dict[str, Any] = Field(default_factory=dict)
+    code: str | None = None
+    message: str | None = None
+
+
+class ApprovalOut(BaseModel):
+    id: uuid.UUID
+    action_request_id: uuid.UUID
+    action_type: str
+    resource: dict[str, Any]
+    constraints: dict[str, Any]
+    status: str
+    required_actor_type: str | None
+    required_actor_id: str | None
+    expires_at: datetime
+    version: int
+    resolution: dict[str, Any] | None = None
+    created_at: datetime
+
+
+class ApproveIn(BaseModel):
+    version: int = Field(ge=1)
+
+
+class RejectIn(BaseModel):
+    version: int = Field(ge=1)
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class PromoteScopeIn(BaseModel):
+    action_type: str = Field(min_length=1, max_length=200)
+    scope: dict[str, Any]
+
+
+class MatrixRowOut(BaseModel):
+    action_type: str
+    autonomous: bool
+    approval_required: bool
+    required_actor_type: str | None
+    scope: dict[str, Any]
+    enabled: bool
+
+    model_config = {"from_attributes": True}
