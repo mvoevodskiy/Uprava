@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -128,6 +128,12 @@ async def test_ensure_expiry_marks_pending_past_due(monkeypatch):
         return marked
 
     monkeypatch.setattr(approvals_repo, "conditional_expire", _expire)
+    monkeypatch.setattr(
+        "domain.approvals.service.write_audit", AsyncMock(return_value=None)
+    )
+    monkeypatch.setattr(
+        "domain.approvals.service.enqueue_outbox", AsyncMock(return_value=None)
+    )
     result = await ensure_expiry(session, approval=expired_pending)
     assert call["expired"] is True
     assert result.status == ApprovalStatus.EXPIRED.value
