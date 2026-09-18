@@ -30,7 +30,7 @@ def build_opa_mock_handler(
 
     Modes for POST {OPA_DECISION_PATH}:
       - allow: result.allow=true
-      - approval_required: result.allow=false, approval_required=true
+      - approval_required: result.allow=true, approval_required=true (Rego §43 mapping)
       - deny: result.allow=false
       - http_500: 500 (fail-closed → opa_unavailable)
       - no_result: 200 body without `result` (→ opa_undefined / deny)
@@ -55,7 +55,7 @@ def build_opa_mock_handler(
                 }
             elif mode == "approval_required":
                 result = {
-                    "allow": False,
+                    "allow": True,
                     "approval_required": True,
                     "constraints": constraints or {},
                 }
