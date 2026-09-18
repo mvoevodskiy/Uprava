@@ -81,7 +81,7 @@ Each task was committed atomically:
 1. **Task 1: Schemas + actions/approvals/policies routers** - `6c0f6f9` (feat)
 2. **Task 2: Integration tests approvals + governance audit** - `05e885d` (test)
 
-**Plan metadata:** see docs commit after this SUMMARY
+**Plan metadata:** `7288373` (docs: complete plan)
 
 ## Files Created/Modified
 
