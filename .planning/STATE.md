@@ -24,7 +24,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Now
 
-- **Next:** `/gsd-plan-phase 2` (Governance kernel / OPA + Approvals)
+- **Next:** `/gsd-plan-phase 2` (UI-SPEC approved; CONTEXT + RESEARCH ready)
 - Owner: apply EDGE DNS + nginx cutover (`infra/edge/CUTOVER.md`) — parallel, not blocking Phase 2 plan
 - Optional: off-box encrypted backup destination (still TODO)
 
