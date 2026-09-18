@@ -47,12 +47,16 @@ requirements-completed: [PLT-02]
 
 duration: 9min
 completed: 2026-09-18
-status: awaiting_human_verify
+status: complete
 ---
 
 # Phase 2 Plan 07: Owner Approvals Static UI Summary
 
 **Zero-dep Owner Approvals Web UI (sessionStorage Bearer, UI-SPEC tokens/copy) mounted at `/ui/` via FastAPI StaticFiles**
+
+## Human verification
+
+- **2026-09-19:** Owner approved browser flow. Promote scoped always-allow initially failed when OPA was down (500); fixed in `4bbff58` (DB SoT, OPA sync best-effort). Re-verified: Save scoped always-allow works.
 
 ## Performance
 
