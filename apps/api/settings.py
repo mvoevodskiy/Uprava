@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     redis_url: str = "redis://127.0.0.1:6381/0"
     outbox_stream: str = "uprava:outbox"
 
+    # OPA Decision API base URL — from env OPA_URL only (never request body; T-02-05 SSRF).
+    # Dev default: local OPA; compose sets OPA_URL=http://opa:8181 on uprava_core.
+    opa_url: str = "http://127.0.0.1:8181"
+
     disable_all_external_writes: bool = True
     disable_financial_actions: bool = True
     disable_workers: bool = True

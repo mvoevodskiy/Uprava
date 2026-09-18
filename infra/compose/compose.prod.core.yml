@@ -7,6 +7,9 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      # SSRF: OPA_URL from compose/env only — never from request body (T-02-05)
+      OPA_URL: http://opa:8181
     ports:
       - "${API_BIND_IP}:8000:8000"
     healthcheck:
@@ -17,6 +20,29 @@ services:
       start_period: 20s
     networks:
       - uprava_core
+    depends_on:
+      opa:
+        condition: service_healthy
+
+  # Separate OPA process on uprava_core (D-01). Port 8181 is NOT published on host.
+  opa:
+    image: openpolicyagent/opa:1.20.2
+    restart: unless-stopped
+    command:
+      - run
+      - --server
+      - --addr=0.0.0.0:8181
+      - --log-level=info
+      - /policies
+    volumes:
+      - ../../policies/opa:/policies:ro
+    networks:
+      - uprava_core
+    healthcheck:
+      test: ["CMD", "/opa", "version"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   migrate:
     image: ${UPRAVA_API_IMAGE:-uprava-api:m0}

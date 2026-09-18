@@ -14,6 +14,8 @@ services:
       interval: 3s
       timeout: 5s
       retries: 20
+    networks:
+      - uprava_core
 
   redis:
     image: redis:7-alpine
@@ -24,6 +26,33 @@ services:
       interval: 3s
       timeout: 5s
       retries: 20
+    networks:
+      - uprava_core
+
+  # OPA Decision API — compose-network only (D-01); do not publish 8181 on host.
+  # API callers use OPA_URL=http://opa:8181 on this network.
+  opa:
+    image: openpolicyagent/opa:1.20.2
+    restart: unless-stopped
+    command:
+      - run
+      - --server
+      - --addr=0.0.0.0:8181
+      - --log-level=info
+      - /policies
+    volumes:
+      - ./policies/opa:/policies:ro
+    networks:
+      - uprava_core
+    healthcheck:
+      test: ["CMD", "/opa", "version"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
 volumes:
   uprava_pg:
+
+networks:
+  uprava_core:
+    driver: bridge
