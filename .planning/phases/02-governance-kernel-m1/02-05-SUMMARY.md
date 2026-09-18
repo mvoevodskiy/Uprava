@@ -82,7 +82,7 @@ Each task was committed atomically:
 3. **Task 2 RED: approval optimistic-lock tests** - `d80704c` (test)
 4. **Task 2 GREEN: Approval engine + repositories** - `2ac417e` (feat)
 
-**Plan metadata:** _(see final docs commit)_
+**Plan metadata:** `f1991d2` (docs: complete plan)
 
 ## Files Created/Modified
 
