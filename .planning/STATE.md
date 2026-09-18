@@ -8,8 +8,8 @@ progress:
   total_phases: 8
   completed_phases: 1
   total_plans: 10
-  completed_plans: 9
-  percent: 13
+  completed_plans: 8
+  percent: 80
 ---
 
 # STATE — Управа
@@ -18,11 +18,12 @@ progress:
 
 Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): LAN hosts `uprava-core` / `uprava-data`. Public HTTPS still via legacy `https://uklad-dev.mp.aaa0.ru` until Owner applies [`infra/edge/CUTOVER.md`](../infra/edge/CUTOVER.md) (`uprava-dev.mp.aaa0.ru`). `/version` → `"service":"uprava"`.
 
-**Phase 2 executing** — plans 02-01..02-06 complete; 6/8 plans.
+**Phase 2 executing** — plans 02-01..02-07 auto tasks complete; **02-07 Task 3 awaiting Owner browser verify**.
 
 ## Now
 
-- **Next:** execute `02-07-PLAN.md` (Owner Approvals static UI per UI-SPEC)
+- **Checkpoint:** Owner browser-verify Approvals UI at `http://127.0.0.1:8000/ui/approvals.html` — type `approved` or describe issues
+- After approve: finalize 02-07, then execute `02-08-PLAN.md`
 - Owner: apply EDGE DNS + nginx cutover (`infra/edge/CUTOVER.md`) — parallel, not blocking Phase 2 execute
 - Optional: off-box encrypted backup destination (still TODO)
 
@@ -34,6 +35,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-18 | 02-07: Always-allow unchecked checkbox only after Approve; sessionStorage Bearer; StaticFiles at /ui |
 | 2026-09-18 | 02-06: M1 PEP = POST /actions/request only; M0 CRUD without OPA (Open Q1 RESOLVED) |
 | 2026-09-18 | 02-06: opa_unavailable → HTTP 403 + opa.unavailable audit/outbox |
 | 2026-09-18 | 02-06: approval_required MockTransport allow=true (Rego parity) |
@@ -64,5 +66,6 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| 02 | 07 | 9min | 2/3 (human-verify pending) | 7 |
 | 02 | 05 | 3min | 2 | 10 |
 | 02 | 06 | 5 min | 2 | 9 |
