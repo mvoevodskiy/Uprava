@@ -31,7 +31,7 @@ from domain.policies.seed import seed_approval_matrix
 from governance.policy_client import OpaClient
 from governance.policy_service import PolicyService
 from storage.db.session import SessionLocal
-from tests.conftest import OPA_DECISION_PATH, build_opa_mock_handler
+from tests.conftest import OPA_DECISION_PATH, OPA_MATRIX_PATH, build_opa_mock_handler
 
 GOVERNANCE_AUDIT_TYPES = (
     "opa.allow",
@@ -239,6 +239,65 @@ async def test_audit_records_policy_promoted_and_revoked(auth_headers):
             types = {e["event_type"] for e in audit.json()}
             assert "policy.promoted" in types
             assert "policy.revoked" in types
+    finally:
+        await http.aclose()
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_promote_succeeds_when_opa_matrix_sync_fails(auth_headers):
+    """DB SoT: promote returns 200 even if OPA Data API PUT fails (audit opa.sync_failed)."""
+    settings = _settings()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == OPA_MATRIX_PATH and request.method == "PUT":
+            return httpx.Response(503, json={"message": "opa down"})
+        if request.url.path == OPA_DECISION_PATH and request.method == "POST":
+            return httpx.Response(
+                200,
+                json={
+                    "result": {
+                        "allow": True,
+                        "approval_required": False,
+                        "constraints": {},
+                    }
+                },
+            )
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+    http = httpx.AsyncClient(transport=transport, base_url="http://opa.test")
+    svc = PolicyService(settings=settings, http_client=http)
+    opa = OpaClient(settings=settings, http_client=http)
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_policy_service] = lambda: svc
+    app.dependency_overrides[get_opa_client] = lambda: opa
+
+    async with SessionLocal() as session:
+        await seed_approval_matrix(session)
+        await session.commit()
+
+    client = AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+    try:
+        async with client:
+            promo = await client.post(
+                "/policies/matrix/promote",
+                headers=auth_headers,
+                json={
+                    "action_type": "spend_above_limit",
+                    "scope": {"environment": "dev", "project": "prj1"},
+                },
+            )
+            assert promo.status_code == 200, promo.text
+            body = promo.json()
+            assert body["autonomous"] is True
+            assert body["scope"]["environment"] == "dev"
+
+            audit = await client.get("/audit/events?limit=100", headers=auth_headers)
+            types = {e["event_type"] for e in audit.json()}
+            assert "policy.promoted" in types
+            assert "opa.sync_failed" in types
     finally:
         await http.aclose()
         app.dependency_overrides.clear()

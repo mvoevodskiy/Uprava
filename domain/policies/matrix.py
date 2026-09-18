@@ -79,7 +79,12 @@ async def promote_scoped(
     opa_client: OpaClient | None = None,
     set_autonomous: bool = True,
 ) -> Any:
-    """Always-allow this action type for a non-wildcard scope (D-16). Syncs OPA after commit."""
+    """Always-allow this action type for a non-wildcard scope (D-16).
+
+    DB is SoT (D-14): after a successful promote commit, OPA Data API sync is
+    best-effort. Sync failure is audited + outboxed but does not roll back or
+    fail the Owner request (startup/redeploy re-sync covers eventual consistency).
+    """
     reject_global_wildcard_scope(scope)
     row = await policies_repo.promote_matrix_row(
         session,
@@ -119,7 +124,7 @@ async def promote_scoped(
                 actor_id=actor_id,
             )
             await session.commit()
-            raise
+            # Do not re-raise: matrix row is already persisted (DB SoT).
     return row
 
 
@@ -130,7 +135,10 @@ async def revoke_matrix_row(
     actor_id: str,
     opa_client: OpaClient | None = None,
 ) -> Any:
-    """Disable matrix row + policy_versions trail (D-17). Syncs OPA after commit."""
+    """Disable matrix row + policy_versions trail (D-17).
+
+    Same post-commit OPA sync policy as promote_scoped — DB SoT, sync best-effort.
+    """
     row = await policies_repo.revoke_matrix_row(
         session,
         action_type=action_type,
@@ -167,5 +175,5 @@ async def revoke_matrix_row(
                 actor_id=actor_id,
             )
             await session.commit()
-            raise
+            # Do not re-raise: revoke already persisted (DB SoT).
     return row
