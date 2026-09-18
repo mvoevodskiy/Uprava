@@ -1,0 +1,346 @@
+/* Phase 2 Owner Approvals UI — tokens from 02-UI-SPEC.md */
+
+:root {
+  --bg: #f4f4f5;
+  --surface: #ffffff;
+  --border: #e4e4e7;
+  --accent: #0f766e;
+  --destructive: #b91c1c;
+  --text: #18181b;
+  --muted: #71717a;
+  --warning: #a16207;
+
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --space-3xl: 64px;
+
+  --font: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --label: 14px;
+  --body: 16px;
+  --heading: 20px;
+  --display: 28px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: var(--font);
+  font-size: var(--body);
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+}
+
+a {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--space-3xl) var(--space-xl) var(--space-2xl);
+}
+
+.page-title {
+  margin: 0 0 var(--space-2xl);
+  font-size: var(--display);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.section-title {
+  margin: 0 0 var(--space-md);
+  font-size: var(--heading);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.nav {
+  display: flex;
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
+  font-size: var(--label);
+  color: var(--muted);
+}
+
+.nav a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.nav a:hover,
+.nav a[aria-current="page"] {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.surface {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0;
+  padding: var(--space-lg);
+}
+
+.label {
+  display: block;
+  margin-bottom: var(--space-xs);
+  font-size: var(--label);
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.field {
+  margin-bottom: var(--space-md);
+}
+
+.field:last-child {
+  margin-bottom: 0;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: var(--label);
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+input[type="password"],
+input[type="text"],
+textarea {
+  display: block;
+  width: 100%;
+  padding: var(--space-sm) var(--space-md);
+  font-family: var(--font);
+  font-size: var(--body);
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+textarea {
+  min-height: 80px;
+  resize: vertical;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 88px;
+  padding: var(--space-sm) var(--space-md);
+  font-family: var(--font);
+  font-size: var(--body);
+  font-weight: 400;
+  line-height: 1.5;
+  border: 1px solid transparent;
+  cursor: pointer;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+.btn-destructive {
+  background: var(--destructive);
+  color: #ffffff;
+  border-color: var(--destructive);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+}
+
+.muted {
+  color: var(--muted);
+  font-size: var(--label);
+  line-height: 1.4;
+}
+
+.warning-text {
+  color: var(--warning);
+}
+
+.error-banner {
+  margin-bottom: var(--space-md);
+  padding: var(--space-md);
+  background: var(--surface);
+  border: 1px solid var(--destructive);
+  color: var(--text);
+}
+
+.error-banner a {
+  color: var(--text);
+}
+
+.status-toast {
+  margin-top: var(--space-md);
+  font-size: var(--body);
+  color: var(--text);
+}
+
+.empty-state {
+  padding: var(--space-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.empty-state h2 {
+  margin: 0 0 var(--space-sm);
+  font-size: var(--heading);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.empty-state p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.pending-list {
+  list-style: none;
+  margin: 0 0 var(--space-lg);
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.pending-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: var(--space-md);
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-left: 3px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  font-family: var(--font);
+  font-size: var(--body);
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.pending-row:last-child {
+  border-bottom: none;
+}
+
+.pending-row.is-selected {
+  border-left-color: var(--accent);
+  background: #fafafa;
+}
+
+.pending-row .row-meta {
+  margin-top: var(--space-xs);
+  font-size: var(--label);
+  color: var(--muted);
+}
+
+.badge {
+  display: inline-block;
+  margin-left: var(--space-sm);
+  padding: 0 var(--space-xs);
+  font-size: var(--label);
+  line-height: 1.4;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.badge-expired {
+  color: var(--warning);
+  border-color: var(--warning);
+}
+
+.detail-card {
+  margin-top: var(--space-lg);
+}
+
+.detail-card[hidden],
+.token-gate[hidden],
+.always-allow[hidden],
+.reject-panel[hidden],
+#app-main[hidden] {
+  display: none !important;
+}
+
+.helper {
+  margin: var(--space-sm) 0 var(--space-md);
+  font-size: var(--body);
+  color: var(--muted);
+}
+
+.matrix-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.matrix-row {
+  padding: var(--space-md);
+  margin-bottom: var(--space-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.matrix-row:last-child {
+  margin-bottom: 0;
+}
+
+.hidden {
+  display: none !important;
+}
+
+@media (min-width: 640px) {
+  .master-detail {
+    display: block;
+  }
+}

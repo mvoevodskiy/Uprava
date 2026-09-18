@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Approvals — Uprava</title>
+    <link rel="stylesheet" href="css/approvals.css" />
+  </head>
+  <body data-page="approvals">
+    <main class="page">
+      <nav class="nav" aria-label="Owner UI">
+        <a href="approvals.html" aria-current="page">Approvals</a>
+        <a href="policies.html">Policies</a>
+      </nav>
+
+      <h1 class="page-title">Approvals</h1>
+
+      <section id="token-gate" class="token-gate surface" hidden>
+        <h2 class="section-title">Owner access</h2>
+        <p class="helper">
+          Paste your Owner API token to manage approvals.
+        </p>
+        <div id="token-error" class="error-banner" hidden></div>
+        <form id="token-form">
+          <div class="field">
+            <label class="label" for="token-input">Owner API token</label>
+            <input
+              id="token-input"
+              name="token"
+              type="password"
+              autocomplete="off"
+              required
+            />
+          </div>
+          <button type="submit" class="btn btn-primary">Save token</button>
+        </form>
+      </section>
+
+      <div id="app-main" hidden>
+        <div id="error-banner" class="error-banner" hidden></div>
+
+        <section aria-labelledby="pending-heading">
+          <h2 id="pending-heading" class="section-title">Pending approvals</h2>
+
+          <div id="empty-state" class="empty-state" hidden>
+            <h2>No pending approvals</h2>
+            <p>
+              When a protected action needs a decision, it will show up here.
+            </p>
+          </div>
+
+          <ul id="pending-list" class="pending-list" hidden></ul>
+        </section>
+
+        <section
+          id="detail-card"
+          class="detail-card surface"
+          aria-labelledby="detail-heading"
+          hidden
+        >
+          <h2 id="detail-heading" class="section-title">Approval detail</h2>
+
+          <div class="field">
+            <span class="label">Action</span>
+            <div id="field-action"></div>
+          </div>
+          <div class="field">
+            <span class="label">Resource</span>
+            <pre id="field-resource" class="mono"></pre>
+          </div>
+          <div class="field">
+            <span class="label">Constraints</span>
+            <pre id="field-constraints" class="mono"></pre>
+          </div>
+          <div class="field">
+            <span class="label">Status</span>
+            <div id="field-status"></div>
+          </div>
+          <div class="field">
+            <span class="label">Expiry</span>
+            <div id="field-expires" class="muted"></div>
+          </div>
+          <div class="field">
+            <span class="label">Approval id</span>
+            <div id="field-id" class="mono muted"></div>
+          </div>
+
+          <div class="btn-row">
+            <button id="btn-approve" type="button" class="btn btn-primary">
+              Approve request
+            </button>
+            <button id="btn-reject" type="button" class="btn btn-destructive">
+              Reject request
+            </button>
+          </div>
+
+          <div id="reject-panel" class="reject-panel" hidden>
+            <div class="field" style="margin-top: 16px">
+              <label class="label" for="reject-reason">Rejection reason</label>
+              <textarea
+                id="reject-reason"
+                placeholder="Why is this request denied?"
+              ></textarea>
+            </div>
+            <button
+              id="btn-reject-confirm"
+              type="button"
+              class="btn btn-destructive"
+            >
+              Reject request
+            </button>
+          </div>
+
+          <div id="always-allow" class="always-allow" hidden>
+            <p id="always-helper" class="helper"></p>
+            <div class="field">
+              <label class="label" for="btn-always-allow">
+                <input
+                  id="btn-always-allow"
+                  type="checkbox"
+                  style="margin-right: 8px"
+                />
+                Always allow this action type (scoped)
+              </label>
+            </div>
+            <div id="promote-fields" hidden style="margin-top: 16px">
+              <div class="field">
+                <label class="label" for="promote-action-type">Action type</label>
+                <input id="promote-action-type" type="text" readonly />
+              </div>
+              <div class="field">
+                <label class="label" for="promote-scope"
+                  >Scope (JSON object, no wildcards)</label
+                >
+                <textarea
+                  id="promote-scope"
+                  placeholder='{"environment":"dev","project_id":"..."}'
+                ></textarea>
+              </div>
+              <button id="btn-promote" type="button" class="btn btn-secondary">
+                Save scoped always-allow
+              </button>
+            </div>
+          </div>
+
+          <div id="status-toast" class="status-toast" aria-live="polite"></div>
+        </section>
+      </div>
+    </main>
+    <script src="js/auth.js"></script>
+    <script src="js/approvals.js"></script>
+  </body>
+</html>
