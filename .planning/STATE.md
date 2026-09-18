@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: executing
-last_updated: "2026-09-18T23:07:54.639Z"
+status: phase_complete
+last_updated: "2026-09-18T23:45:13Z"
 progress:
   total_phases: 8
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 10
-  completed_plans: 8
-  percent: 80
+  completed_plans: 10
+  percent: 25
 ---
 
 # STATE — Управа
@@ -18,13 +18,13 @@ progress:
 
 Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): LAN hosts `uprava-core` / `uprava-data`. Public HTTPS still via legacy `https://uklad-dev.mp.aaa0.ru` until Owner applies [`infra/edge/CUTOVER.md`](../infra/edge/CUTOVER.md) (`uprava-dev.mp.aaa0.ru`). `/version` → `"service":"uprava"`.
 
-**Phase 2 executing** — plans 02-01..02-07 auto tasks complete; **02-07 Task 3 awaiting Owner browser verify**.
+**Phase 2 complete** — plans 02-01..02-08 executed (OPA + Approvals + Ansible wiring + startup seed/sync).
 
 ## Now
 
-- **Checkpoint:** Owner browser-verify Approvals UI at `http://127.0.0.1:8000/ui/approvals.html` — type `approved` or describe issues
-- After approve: finalize 02-07, then execute `02-08-PLAN.md`
-- Owner: apply EDGE DNS + nginx cutover (`infra/edge/CUTOVER.md`) — parallel, not blocking Phase 2 execute
+- Run `/gsd-verify-work` (or phase verifier) for Phase 2 UAT
+- Next: plan Phase 3 (Initiative domain) via `/gsd-plan-phase 3` / discuss-phase
+- Owner: apply EDGE DNS + nginx cutover (`infra/edge/CUTOVER.md`) — parallel
 - Optional: off-box encrypted backup destination (still TODO)
 
 ## Blocked
@@ -35,6 +35,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-18 | 02-08: Startup OPA sync soft-fails like promote/revoke — DB SoT; never fail-open |
+| 2026-09-18 | 02-08: Ansible OPA_URL + `up -d api opa`; compose opa left as 02-03 |
 | 2026-09-18 | 02-07: Always-allow unchecked checkbox only after Approve; sessionStorage Bearer; StaticFiles at /ui |
 | 2026-09-18 | 02-06: M1 PEP = POST /actions/request only; M0 CRUD without OPA (Open Q1 RESOLVED) |
 | 2026-09-18 | 02-06: opa_unavailable → HTTP 403 + opa.unavailable audit/outbox |
@@ -66,6 +68,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
-| 02 | 07 | 9min | 2/3 (human-verify pending) | 7 |
-| 02 | 05 | 3min | 2 | 10 |
+| 02 | 08 | 2min | 2 | 4 |
+| 02 | 07 | 9min | 3 | 7 |
 | 02 | 06 | 5 min | 2 | 9 |
+| 02 | 05 | 3min | 2 | 10 |

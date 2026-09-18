@@ -2,13 +2,13 @@
 
 ## Current position
 
-**Phase 1 complete** (uprava-core + uprava-data; EDGE still on legacy `uklad-dev.mp.aaa0.ru` until Owner applies `infra/edge/CUTOVER.md` → `uprava-dev`). Next: Phase 2 (OPA) or Phase 3 (Initiative schema).
+**Phase 2 complete** (OPA default-deny + Approvals + Ansible/OPA wiring). EDGE still on legacy `uklad-dev.mp.aaa0.ru` until Owner applies `infra/edge/CUTOVER.md` → `uprava-dev`. Next: Phase 3 (Initiative schema) after verify-work.
 
 ## Phases
 
 - [x] **Phase 0: M0 Control plane** - FastAPI, Postgres, Redis outbox, Task/TaskRun FSM, audit, Owner auth
 - [x] **Phase 1: Variant A production spine** - Ansible core+data, LAN API, on-box backup/restore-test, kill switches ON
-- [ ] **Phase 2: Governance kernel (M1)** - OPA default-deny + Approval entity path for human gates
+- [x] **Phase 2: Governance kernel (M1)** - OPA default-deny + Approval entity path for human gates (completed 2026-09-18)
 - [ ] **Phase 3: Initiative domain** - Initiatives, pipeline profiles, cost attributions (INIT/COST)
 - [ ] **Phase 4: Runtime & Gateway (M2–M3)** - LangGraph runtime, LiteLLM accounting, Tool Gateway + OPA
 - [ ] **Phase 5: Shared coding kernel (M4+)** - Workers, coding adapter, preview, pathGuard, MR gates
@@ -35,7 +35,7 @@ Plans:
 - [x] 01-01: Ansible inventory, roles, compose, secrets, prep playbook
 - [x] 01-02: Internal Variant A deploy (Postgres/Redis/API, backup restore-test)
 
-### Phase 2: Governance kernel (M1)
+### Phase 2: Governance kernel (M1) ✅
 
 **Goal:** OPA default-deny wired to protected actions; Approval entity path for human gates (foundation for coding merge gates).
 **Depends on:** Phase 1
@@ -46,7 +46,7 @@ Plans:
   2. An Approval entity exists and can gate a protected action until human decision
   3. Audit trail records allow/deny and approval outcomes
 
-**Plans:** 6/8 plans executed
+**Plans:** 8/8 plans complete
 
 Plans:
 **Wave 1**
@@ -69,11 +69,11 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 02-07-PLAN.md — Owner Approvals static UI per UI-SPEC
+- [x] 02-07-PLAN.md — Owner Approvals static UI per UI-SPEC
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
-- [ ] 02-08-PLAN.md — Ansible/OPA deploy wiring + startup seed/sync
+- [x] 02-08-PLAN.md — Ansible/OPA deploy wiring + startup seed/sync
 
 ### Phase 3: Initiative domain
 
