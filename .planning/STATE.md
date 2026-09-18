@@ -3,15 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: context_gathered
-last_updated: "2026-09-18T21:49:00+03:00"
+last_updated: "2026-09-18T21:26:51.690Z"
 progress:
   total_phases: 8
   completed_phases: 1
-  total_plans: 2
+  total_plans: 10
   completed_plans: 2
   percent: 13
-stopped_at: "Phase 2 context gathered"
-resume_file: ".planning/phases/02-governance-kernel-m1/02-CONTEXT.md"
 ---
 
 # STATE — Управа

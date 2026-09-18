@@ -31,6 +31,7 @@
 **Plans:** 2 plans complete
 
 Plans:
+
 - [x] 01-01: Ansible inventory, roles, compose, secrets, prep playbook
 - [x] 01-02: Internal Variant A deploy (Postgres/Redis/API, backup restore-test)
 
@@ -40,19 +41,38 @@ Plans:
 **Depends on:** Phase 1
 **Requirements:** PLT-02
 **Success Criteria** (what must be TRUE):
+
   1. Protected actions are denied by default unless an OPA policy allows them
   2. An Approval entity exists and can gate a protected action until human decision
   3. Audit trail records allow/deny and approval outcomes
+
 **Plans:** 8 plans
 
 Plans:
+**Wave 1**
+
 - [ ] 02-01-PLAN.md — Nyquist Wave 0 test stubs + mock OPA fixtures
 - [ ] 02-02-PLAN.md — Governance schema/models + blocking alembic upgrade
 - [ ] 02-03-PLAN.md — OPA Rego + compose service + Settings.opa_url
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 02-04-PLAN.md — PolicyClient fail-closed + hard-kill PolicyService
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
 - [ ] 02-05-PLAN.md — §22 DB seed + Approval engine + promote/revoke
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
 - [ ] 02-06-PLAN.md — PEP/Approvals/Policies HTTP APIs + integration tests
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
 - [ ] 02-07-PLAN.md — Owner Approvals static UI per UI-SPEC
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
 - [ ] 02-08-PLAN.md — Ansible/OPA deploy wiring + startup seed/sync
 
 ### Phase 3: Initiative domain
@@ -61,9 +81,11 @@ Plans:
 **Depends on:** Phase 2
 **Requirements:** INIT-01, INIT-02, INIT-03, INIT-04, COST-01, COST-02, COST-03
 **Success Criteria** (what must be TRUE):
+
   1. Initiatives can be created with types including CLIENT_DELIVERY and client_source
   2. Development cost is attributed on Task/TaskRun for all types
   3. Owner-directed spend is excluded from commercial AI Cost Ratio signals
+
 **Plans:** TBD
 
 ### Phase 4: Runtime & Gateway (M2–M3)
