@@ -1,14 +1,22 @@
-"""Wave 0 stubs: Bootstrap §22 matrix seed invariants (D-05, D-07).
+"""Bootstrap §22 matrix seed invariants (D-05, D-07, D-16).
 
 Threat: T-02-04 — seed must be full §22 action set, not a wildcard / demo-only slice.
-Unskip when approval_matrix seed + Owner mapping are implemented.
+Threat: T-02-01 — promote_scoped rejects global wildcard scopes.
 """
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
-SKIP = pytest.mark.skip(reason="M1 Wave 0 stub — unskip in later plan")
+from domain.policies.matrix import (
+    build_opa_matrix_document,
+    can_owner_resolve,
+    reject_global_wildcard_scope,
+)
+from domain.policies.seed import SECTION_22_SEED_ROWS, load_seed_definitions
+from governance.protected_actions.registry import ACTION_TYPES
 
 # Bootstrap §22 Approval matrix v1 — full action set (no wildcard scopes).
 SECTION_22_ACTIONS = (
@@ -31,18 +39,78 @@ SECTION_22_ACTIONS = (
 )
 
 
-@SKIP
 def test_seed_includes_full_section_22_action_set():
     """D-05: seed includes every Bootstrap §22 action — not a 2–4 row demo slice."""
-    # Expected: len(seed_rows) == len(SECTION_22_ACTIONS); every tool/action present.
-    # Forbidden: wildcard scope rows or always-allow stubs (T-02-04).
+    defs = load_seed_definitions()
     assert len(SECTION_22_ACTIONS) == 16
-    raise NotImplementedError("unskip when matrix seed loader exists")
+    assert len(defs) == len(SECTION_22_ACTIONS)
+    assert len(SECTION_22_SEED_ROWS) == len(SECTION_22_ACTIONS)
+    assert set(defs) == set(SECTION_22_ACTIONS)
+    assert set(defs) == set(ACTION_TYPES)
+    # Forbidden: wildcard scope rows or always-allow stubs (T-02-04).
+    for action_type, row in defs.items():
+        assert row["scope"] == {} or isinstance(row["scope"], dict)
+        assert row["scope"] != "*"
+        assert row.get("enabled") is True
 
 
-@SKIP
 def test_manager_cfo_required_actor_maps_to_owner_in_m1():
     """D-07: required_actor_type manager/CFO rows resolve to Owner for M1 approval."""
-    # Expected: spend_above_limit / create_temporary_subagent / replace_weak_subordinate
-    # store manager/CFO as required_actor_type but resolver accepts Owner.
-    raise NotImplementedError("unskip when M1 actor-type mapping exists")
+    defs = load_seed_definitions()
+    assert defs["create_temporary_subagent"]["required_actor_type"] == "manager"
+    assert defs["replace_weak_subordinate"]["required_actor_type"] == "manager"
+    assert defs["spend_above_limit"]["required_actor_type"] == "cfo"
+
+    assert can_owner_resolve("owner") is True
+    assert can_owner_resolve("manager") is True
+    assert can_owner_resolve("cfo") is True
+    assert can_owner_resolve("CFO") is True
+    assert can_owner_resolve("guest") is False
+    assert can_owner_resolve(None) is False
+
+
+def test_build_opa_matrix_document_shape():
+    """OPA Data API document keyed by action_type with Rego-expected fields."""
+    rows = [
+        SimpleNamespace(
+            action_type="spend_above_limit",
+            enabled=True,
+            autonomous=False,
+            approval_required=True,
+            required_actor_type="cfo",
+            scope={"project_id": "p1"},
+        ),
+        SimpleNamespace(
+            action_type="pricing_test",
+            enabled=False,
+            autonomous=True,
+            approval_required=False,
+            required_actor_type=None,
+            scope={},
+        ),
+    ]
+    doc = build_opa_matrix_document(rows)
+    assert set(doc) == {"spend_above_limit", "pricing_test"}
+    assert doc["spend_above_limit"] == {
+        "enabled": True,
+        "autonomous": False,
+        "approval_required": True,
+        "required_actor_type": "cfo",
+        "scope": {"project_id": "p1"},
+    }
+    assert doc["pricing_test"]["enabled"] is False
+
+
+def test_reject_global_wildcard_promote_scope():
+    """D-16 / T-02-01: promote helper rejects global allow inputs."""
+    with pytest.raises(ValueError, match="wildcard"):
+        reject_global_wildcard_scope("*")
+    with pytest.raises(ValueError, match="wildcard"):
+        reject_global_wildcard_scope({"*": True})
+    with pytest.raises(ValueError, match="wildcard|empty|scope"):
+        reject_global_wildcard_scope({})
+    with pytest.raises(ValueError, match="wildcard|empty|scope"):
+        reject_global_wildcard_scope(None)
+    # Scoped object is accepted (returns None / no raise).
+    reject_global_wildcard_scope({"project_id": "proj-1"})
+    reject_global_wildcard_scope({"resource_type": "agent", "resource_id": "a1"})
