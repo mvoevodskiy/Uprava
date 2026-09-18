@@ -76,7 +76,7 @@ Each task was committed atomically:
 1. **Task 1: Rego authz package + seed JSON shape** - `32d40b8` (feat)
 2. **Task 2: Compose OPA service + Settings.opa_url** - `b2cb968` (feat)
 
-**Plan metadata:** _(pending docs commit)_
+**Plan metadata:** `7f8eb2e` (docs: complete plan)
 
 ## Files Created/Modified
 

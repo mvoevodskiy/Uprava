@@ -9,7 +9,7 @@ progress:
   completed_phases: 1
   total_plans: 10
   completed_plans: 5
-  percent: 13
+  percent: 50
 ---
 
 # STATE — Управа
@@ -18,11 +18,11 @@ progress:
 
 Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): LAN hosts `uprava-core` / `uprava-data`. Public HTTPS still via legacy `https://uklad-dev.mp.aaa0.ru` until Owner applies [`infra/edge/CUTOVER.md`](../infra/edge/CUTOVER.md) (`uprava-dev.mp.aaa0.ru`). `/version` → `"service":"uprava"`.
 
-**Phase 2 executing** — plans 02-01 + 02-02 complete; 2/8 plans.
+**Phase 2 executing** — plans 02-01..02-03 complete; 3/8 plans.
 
 ## Now
 
-- **Next:** execute `02-03-PLAN.md` (matrix seed / policy_versions)
+- **Next:** execute `02-04-PLAN.md` (PolicyClient fail-closed + hard-kill PolicyService)
 - Owner: apply EDGE DNS + nginx cutover (`infra/edge/CUTOVER.md`) — parallel, not blocking Phase 2 execute
 - Optional: off-box encrypted backup destination (still TODO)
 
@@ -34,6 +34,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-18 | 02-03: approval_required → allow=true + approval_required=true (Core gate; Approval SoT) |
+| 2026-09-18 | 02-03: OPA kill_flags map Settings.disable_* to §22 classes (D-04); no host publish :8181 |
 | 2026-09-18 | 02-02: RESEARCH DDL exact — governance SoT + core.approvals expires_at/version; scope `{}` ≠ wildcard |
 | 2026-09-18 | 02-01: Wave 0 stubs stay skipped; opa_mock_transport modes allow/approval/deny/500/no_result; nyquist_compliant false until unskip+green |
 | 2026-09-18 | Phase 2: OPA separate service + HTTP; DB matrix/policy_versions SoT; Approval API+Web UI; §22 full; health/read non-protected |
