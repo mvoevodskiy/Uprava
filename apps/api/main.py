@@ -1,6 +1,10 @@
+from __future__ import annotations
+
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
@@ -9,13 +13,64 @@ from apps.api.routes.api import router
 from apps.api.routes.approvals import router as approvals_router
 from apps.api.routes.policies import router as policies_router
 from apps.api.settings import get_settings
+from domain.policies.matrix import sync_enabled_matrix_to_opa
+from domain.policies.seed import seed_approval_matrix
+from governance.policy_client import OpaClient
+from observability.audit.writer import write_audit
+from storage.db.session import get_session_factory
+from storage.outbox.service import enqueue_outbox
+
+logger = logging.getLogger(__name__)
 
 # apps/api/main.py → repo root / apps/web (Owner Approvals static UI)
 _WEB_DIR = Path(__file__).resolve().parents[2] / "apps" / "web"
 
 
+async def _startup_seed_and_sync_opa() -> None:
+    """Idempotent §22 DB seed + OPA Data API PUT (D-06, D-14).
+
+    DB is SoT: seed commits even if OPA is down. Sync failure → audit/outbox
+    opa.sync_failed; never fail-open (protected actions deny when OPA unavailable).
+    """
+    settings = get_settings()
+    factory = get_session_factory()
+    opa = OpaClient(settings=settings)
+    try:
+        async with factory() as session:
+            await seed_approval_matrix(session)
+            await session.commit()
+            try:
+                await sync_enabled_matrix_to_opa(opa, session)
+                logger.info("OPA approval_matrix sync completed at startup")
+            except httpx.HTTPError as exc:
+                logger.warning(
+                    "OPA matrix sync failed at startup (DB SoT retained; fail-closed decides)",
+                    exc_info=True,
+                )
+                await write_audit(
+                    session,
+                    event_type="opa.sync_failed",
+                    actor_type="system",
+                    actor_id="startup",
+                    resource_type="approval_matrix",
+                    resource_id="*",
+                    payload={"error": str(exc), "action": "startup_sync"},
+                )
+                await enqueue_outbox(
+                    session,
+                    event_type="opa.sync_failed",
+                    payload={"action": "startup_sync", "error": str(exc)},
+                    actor_type="system",
+                    actor_id="startup",
+                )
+                await session.commit()
+    finally:
+        await opa.aclose()
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    await _startup_seed_and_sync_opa()
     yield
 
 
@@ -26,7 +81,7 @@ def create_app() -> FastAPI:
     app.include_router(actions_router)
     app.include_router(approvals_router)
     app.include_router(policies_router)
-    # Mount after API routers so /health, /approvals, etc. stay first (UI-SPEC).
+    # Mount after API routers so /health, /version, etc. stay first (UI-SPEC).
     # html=True serves index.html for /ui/ ; /ui is non-protected (registry).
     if _WEB_DIR.is_dir():
         app.mount(
