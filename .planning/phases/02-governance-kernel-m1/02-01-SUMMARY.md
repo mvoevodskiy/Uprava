@@ -73,7 +73,7 @@ Each task was committed atomically:
 1. **Task 1: Create unit/integration Nyquist stubs** - `3b75053` (test)
 2. **Task 2: Mock OPA fixtures + VALIDATION map** - `b216b72` (feat)
 
-**Plan metadata:** `1118c5e` (docs: complete plan)
+**Plan metadata:** `0124d12` (docs: complete plan)
 
 ## Files Created/Modified
 
