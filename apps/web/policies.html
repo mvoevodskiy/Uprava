@@ -1,29 +1,28 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Policies — Uprava</title>
+    <title data-i18n="policies.title"></title>
     <link rel="stylesheet" href="css/approvals.css" />
   </head>
   <body data-page="policies">
     <main class="page">
-      <nav class="nav" aria-label="Owner UI">
-        <a href="approvals.html">Approvals</a>
-        <a href="policies.html" aria-current="page">Policies</a>
+      <nav class="nav" data-i18n-aria-label="nav.ariaLabel">
+        <a href="approvals.html" data-i18n="nav.approvals"></a>
+        <a href="policies.html" aria-current="page" data-i18n="nav.policies"></a>
+        <a href="initiatives.html" data-i18n="nav.initiatives"></a>
       </nav>
 
-      <h1 class="page-title">Approvals</h1>
+      <h1 class="page-title" data-i18n="policies.title"></h1>
 
       <section id="token-gate" class="token-gate surface" hidden>
-        <h2 class="section-title">Owner access</h2>
-        <p class="helper">
-          Paste your Owner API token to manage approvals.
-        </p>
+        <h2 class="section-title" data-i18n="common.tokenHeading"></h2>
+        <p class="helper" data-i18n="common.tokenBodyApprovals"></p>
         <div id="token-error" class="error-banner" hidden></div>
         <form id="token-form">
           <div class="field">
-            <label class="label" for="token-input">Owner API token</label>
+            <label class="label" for="token-input" data-i18n="common.tokenLabel"></label>
             <input
               id="token-input"
               name="token"
@@ -32,7 +31,7 @@
               required
             />
           </div>
-          <button type="submit" class="btn btn-primary">Save token</button>
+          <button type="submit" class="btn btn-primary" data-i18n="common.saveToken"></button>
         </form>
       </section>
 
@@ -41,20 +40,16 @@
         <div id="status-toast" class="status-toast" aria-live="polite"></div>
 
         <section aria-labelledby="matrix-heading">
-          <h2 id="matrix-heading" class="section-title">
-            Scoped always-allow rules
-          </h2>
-          <p class="helper">
-            Applies only to this action type within the stated scope. Global
-            allow is not available.
-          </p>
+          <h2
+            id="matrix-heading"
+            class="section-title"
+            data-i18n="policies.matrixHeading"
+          ></h2>
+          <p class="helper" data-i18n="policies.matrixHelper"></p>
 
           <div id="matrix-empty" class="empty-state" hidden>
-            <h2>No scoped always-allow rules</h2>
-            <p class="muted">
-              Promote a scoped always-allow from an approved request to see it
-              here.
-            </p>
+            <h2 data-i18n="policies.empty.heading"></h2>
+            <p class="muted" data-i18n="policies.empty.body"></p>
           </div>
 
           <ul id="matrix-list" class="matrix-list"></ul>
@@ -62,6 +57,7 @@
       </div>
     </main>
     <script src="js/auth.js"></script>
+    <script src="js/i18n.js"></script>
     <script src="js/approvals.js"></script>
   </body>
 </html>

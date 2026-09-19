@@ -1,18 +1,24 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Approvals — Uprava</title>
+    <title data-i18n="index.title"></title>
     <meta http-equiv="refresh" content="0; url=approvals.html" />
     <link rel="stylesheet" href="css/approvals.css" />
   </head>
   <body>
     <main class="page">
-      <h1 class="page-title">Approvals</h1>
+      <h1 class="page-title" data-i18n="index.title"></h1>
       <p class="muted">
-        <a href="approvals.html">Continue to Approvals</a>
+        <a href="approvals.html" data-i18n="index.continue"></a>
       </p>
     </main>
+    <script src="js/i18n.js"></script>
+    <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        UpravaI18n.boot();
+      });
+    </script>
   </body>
 </html>

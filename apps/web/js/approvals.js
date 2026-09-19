@@ -1,26 +1,12 @@
 /**
- * Owner Approvals UI — interaction contract from 02-UI-SPEC.md
+ * Owner Approvals / Policies UI — strings via UpravaI18n.t (D-19/D-20).
  */
 (function () {
   "use strict";
 
-  var COPY = {
-    errorLoad:
-      "Could not load approvals. Check your token and network, then reload.",
-    error401: "Token rejected. Enter a valid Owner API token.",
-    error409: "This approval was already decided. Reload the list.",
-    errorGeneric: "Action failed. Try again or check audit logs.",
-    rejectConfirm:
-      "Reject request: Confirm rejection? The linked task will fail.",
-    revokeConfirm:
-      "Revoke permanent rule: This disables the scoped always-allow. Continue?",
-    alwaysHelper:
-      "Applies only to this action type within the stated scope. Global allow is not available.",
-    approved: "Approved",
-    rejected: "Rejected",
-    ruleRevoked: "Rule revoked",
-    promoted: "Always-allow rule saved",
-  };
+  function t(key, vars) {
+    return UpravaI18n.t(key, vars);
+  }
 
   var state = {
     list: [],
@@ -65,7 +51,7 @@
     if (!el) return;
     if (!message) {
       el.hidden = true;
-      el.innerHTML = "";
+      el.textContent = "";
       return;
     }
     el.hidden = false;
@@ -75,7 +61,7 @@
       el.appendChild(document.createTextNode(" "));
       var a = document.createElement("a");
       a.href = "#";
-      a.textContent = "Reload list";
+      a.textContent = t("common.reload");
       a.addEventListener("click", function (e) {
         e.preventDefault();
         loadPending();
@@ -92,47 +78,46 @@
 
   function formatAbsolute(iso) {
     try {
-      return new Date(iso).toLocaleString();
+      return new Date(iso).toLocaleString("ru-RU");
     } catch (_) {
       return String(iso);
     }
   }
 
   function formatRelative(iso) {
-    var t = new Date(iso).getTime();
-    if (isNaN(t)) return "";
-    var diffMs = t - Date.now();
+    var ts = new Date(iso).getTime();
+    if (isNaN(ts)) return "";
+    var diffMs = ts - Date.now();
     var abs = Math.abs(diffMs);
     var mins = Math.round(abs / 60000);
     var hours = Math.round(abs / 3600000);
     var days = Math.round(abs / 86400000);
-    var unit;
+    var key;
     var n;
     if (mins < 60) {
       n = mins;
-      unit = n === 1 ? "minute" : "minutes";
+      key = diffMs >= 0 ? "approvals.time.inMinutes" : "approvals.time.minutesAgo";
     } else if (hours < 48) {
       n = hours;
-      unit = n === 1 ? "hour" : "hours";
+      key = diffMs >= 0 ? "approvals.time.inHours" : "approvals.time.hoursAgo";
     } else {
       n = days;
-      unit = n === 1 ? "day" : "days";
+      key = diffMs >= 0 ? "approvals.time.inDays" : "approvals.time.daysAgo";
     }
-    if (diffMs >= 0) return "in " + n + " " + unit;
-    return n + " " + unit + " ago";
+    return t(key, { n: n });
   }
 
   function isExpired(item) {
     if (!item) return false;
     if (item.status === "EXPIRED") return true;
-    var t = new Date(item.expires_at).getTime();
-    return !isNaN(t) && t < Date.now() && item.status === "PENDING";
+    var ts = new Date(item.expires_at).getTime();
+    return !isNaN(ts) && ts < Date.now() && item.status === "PENDING";
   }
 
   function expiresSoon(iso) {
-    var t = new Date(iso).getTime();
-    if (isNaN(t)) return false;
-    var rem = t - Date.now();
+    var ts = new Date(iso).getTime();
+    if (isNaN(ts)) return false;
+    var rem = ts - Date.now();
     return rem > 0 && rem < 3600000;
   }
 
@@ -145,13 +130,19 @@
   }
 
   function resourceOneLiner(resource) {
-    if (!resource || typeof resource !== "object") return "—";
+    if (!resource || typeof resource !== "object") return t("common.emDash");
     var keys = Object.keys(resource);
     if (keys.length === 0) return "{}";
     var parts = keys.slice(0, 3).map(function (k) {
       return k + "=" + String(resource[k]);
     });
     return parts.join(", ") + (keys.length > 3 ? "…" : "");
+  }
+
+  function statusLabel(code) {
+    var key = "enums.approval_status." + code;
+    var label = t(key);
+    return label === key ? code : label;
   }
 
   function setControlsDisabled(disabled) {
@@ -171,8 +162,8 @@
   }
 
   async function parseError(res) {
-    if (res.status === 409) return COPY.error409;
-    if (res.status === 401) return COPY.error401;
+    if (res.status === 409) return t("approvals.error409");
+    if (res.status === 401) return t("common.error401");
     try {
       var body = await res.json();
       if (body && body.detail) {
@@ -181,7 +172,7 @@
     } catch (_) {
       /* ignore */
     }
-    return COPY.errorGeneric;
+    return t("common.errorGeneric");
   }
 
   function renderList() {
@@ -189,7 +180,7 @@
     var emptyEl = $("empty-state");
     if (!listEl || !emptyEl) return;
 
-    listEl.innerHTML = "";
+    listEl.textContent = "";
     if (!state.list.length) {
       listEl.hidden = true;
       emptyEl.hidden = false;
@@ -207,33 +198,35 @@
       btn.setAttribute("data-id", item.id);
 
       var title = document.createElement("div");
-      title.textContent = item.action_type || "(unknown)";
+      title.textContent = item.action_type || t("approvals.unknownAction");
       if (isExpired(item)) {
         var badge = document.createElement("span");
         badge.className = "badge badge-expired";
-        badge.textContent = "Expired";
+        badge.textContent = t("approvals.expired");
         title.appendChild(badge);
       } else {
         var st = document.createElement("span");
         st.className = "badge";
-        st.textContent = item.status || "PENDING";
+        st.textContent = statusLabel(item.status || "PENDING");
         title.appendChild(st);
       }
       btn.appendChild(title);
 
       var meta = document.createElement("div");
       meta.className = "row-meta";
-      var expClass = expiresSoon(item.expires_at) ? " warning-text" : "";
-      meta.innerHTML =
-        '<span>' +
-        escapeHtml(resourceOneLiner(item.resource)) +
-        '</span> · <span class="' +
-        expClass.trim() +
-        '">Expires ' +
-        escapeHtml(formatRelative(item.expires_at)) +
-        " (" +
-        escapeHtml(formatAbsolute(item.expires_at)) +
-        ")</span>";
+      var resSpan = document.createElement("span");
+      resSpan.textContent = resourceOneLiner(item.resource);
+      meta.appendChild(resSpan);
+      meta.appendChild(document.createTextNode(" · "));
+      var expSpan = document.createElement("span");
+      if (expiresSoon(item.expires_at)) {
+        expSpan.className = "warning-text";
+      }
+      expSpan.textContent = t("approvals.expires", {
+        relative: formatRelative(item.expires_at),
+        absolute: formatAbsolute(item.expires_at),
+      });
+      meta.appendChild(expSpan);
       btn.appendChild(meta);
 
       btn.addEventListener("click", function () {
@@ -242,14 +235,6 @@
       li.appendChild(btn);
       listEl.appendChild(li);
     });
-  }
-
-  function escapeHtml(s) {
-    return String(s)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
   }
 
   function renderDetail() {
@@ -267,15 +252,13 @@
     $("field-constraints").textContent = prettyJson(d.constraints);
 
     var statusEl = $("field-status");
-    statusEl.textContent = isExpired(d) ? "EXPIRED" : d.status || "";
+    statusEl.textContent = statusLabel(isExpired(d) ? "EXPIRED" : d.status || "");
 
     var expEl = $("field-expires");
-    expEl.textContent =
-      "Expires " +
-      formatRelative(d.expires_at) +
-      " (" +
-      formatAbsolute(d.expires_at) +
-      ")";
+    expEl.textContent = t("approvals.expires", {
+      relative: formatRelative(d.expires_at),
+      absolute: formatAbsolute(d.expires_at),
+    });
     expEl.className =
       "muted" + (expiresSoon(d.expires_at) && !isExpired(d) ? " warning-text" : "");
 
@@ -297,11 +280,11 @@
     var always = $("always-allow");
     always.hidden = !state.showAlwaysAllow;
     if (state.showAlwaysAllow) {
-      $("always-helper").textContent = COPY.alwaysHelper;
+      $("always-helper").textContent = t("approvals.alwaysHelper");
       $("promote-action-type").value = d.action_type || "";
     } else {
-      var t = $("btn-always-allow");
-      if (t) t.checked = false;
+      var toggle = $("btn-always-allow");
+      if (toggle) toggle.checked = false;
       var pf = $("promote-fields");
       if (pf) pf.hidden = true;
     }
@@ -313,11 +296,11 @@
     try {
       var res = await UpravaAuth.apiFetch("/approvals?status=PENDING");
       if (res.status === 401) {
-        showTokenGate(COPY.error401);
+        showTokenGate(t("common.error401"));
         return;
       }
       if (!res.ok) {
-        setBanner($("error-banner"), COPY.errorLoad, true);
+        setBanner($("error-banner"), t("approvals.errorLoad"), true);
         return;
       }
       state.list = await res.json();
@@ -333,7 +316,7 @@
         }
       }
     } catch (_) {
-      setBanner($("error-banner"), COPY.errorLoad, true);
+      setBanner($("error-banner"), t("approvals.errorLoad"), true);
     }
   }
 
@@ -347,17 +330,17 @@
     try {
       var res = await UpravaAuth.apiFetch("/approvals/" + encodeURIComponent(id));
       if (res.status === 401) {
-        showTokenGate(COPY.error401);
+        showTokenGate(t("common.error401"));
         return;
       }
       if (!res.ok) {
-        setBanner($("error-banner"), COPY.errorGeneric, false);
+        setBanner($("error-banner"), t("common.errorGeneric"), false);
         return;
       }
       state.detail = await res.json();
       renderDetail();
     } catch (_) {
-      setBanner($("error-banner"), COPY.errorGeneric, false);
+      setBanner($("error-banner"), t("common.errorGeneric"), false);
     }
   }
 
@@ -375,11 +358,11 @@
         }
       );
       if (res.status === 401) {
-        showTokenGate(COPY.error401);
+        showTokenGate(t("common.error401"));
         return;
       }
       if (res.status === 409) {
-        setBanner($("error-banner"), COPY.error409, true);
+        setBanner($("error-banner"), t("approvals.error409"), true);
         return;
       }
       if (!res.ok) {
@@ -389,15 +372,15 @@
       state.detail = await res.json();
       state.showAlwaysAllow = true;
       state.showRejectPanel = false;
-      var toggle = $("btn-always-allow");
-      if (toggle) toggle.checked = false;
+      var toggleEl = $("btn-always-allow");
+      if (toggleEl) toggleEl.checked = false;
       var pf = $("promote-fields");
       if (pf) pf.hidden = true;
-      setToast(COPY.approved);
+      setToast(t("approvals.approved"));
       renderDetail();
       await loadPending();
     } catch (_) {
-      setBanner($("error-banner"), COPY.errorGeneric, false);
+      setBanner($("error-banner"), t("common.errorGeneric"), false);
     } finally {
       state.inFlight = false;
       setControlsDisabled(false);
@@ -410,10 +393,10 @@
     var reasonEl = $("reject-reason");
     var reason = (reasonEl && reasonEl.value) || "";
     if (!reason.trim()) {
-      setBanner($("error-banner"), "Rejection reason is required.", false);
+      setBanner($("error-banner"), t("approvals.rejectReasonRequired"), false);
       return;
     }
-    if (!window.confirm(COPY.rejectConfirm)) return;
+    if (!window.confirm(t("approvals.rejectConfirm"))) return;
 
     state.inFlight = true;
     setControlsDisabled(true);
@@ -430,11 +413,11 @@
         }
       );
       if (res.status === 401) {
-        showTokenGate(COPY.error401);
+        showTokenGate(t("common.error401"));
         return;
       }
       if (res.status === 409) {
-        setBanner($("error-banner"), COPY.error409, true);
+        setBanner($("error-banner"), t("approvals.error409"), true);
         return;
       }
       if (!res.ok) {
@@ -444,11 +427,11 @@
       state.detail = await res.json();
       state.showRejectPanel = false;
       state.showAlwaysAllow = false;
-      setToast(COPY.rejected);
+      setToast(t("approvals.rejected"));
       renderDetail();
       await loadPending();
     } catch (_) {
-      setBanner($("error-banner"), COPY.errorGeneric, false);
+      setBanner($("error-banner"), t("common.errorGeneric"), false);
     } finally {
       state.inFlight = false;
       setControlsDisabled(false);
@@ -475,15 +458,11 @@
     try {
       scope = JSON.parse(scopeRaw || "{}");
     } catch (_) {
-      setBanner($("error-banner"), "Scope must be valid JSON.", false);
+      setBanner($("error-banner"), t("approvals.scopeInvalidJson"), false);
       return;
     }
     if (isWildcardOrEmptyScope(scope)) {
-      setBanner(
-        $("error-banner"),
-        "Scope cannot be empty or contain wildcards. Global allow is not available.",
-        false
-      );
+      setBanner($("error-banner"), t("approvals.scopeWildcard"), false);
       return;
     }
     state.inFlight = true;
@@ -498,18 +477,18 @@
         }),
       });
       if (res.status === 401) {
-        showTokenGate(COPY.error401);
+        showTokenGate(t("common.error401"));
         return;
       }
       if (!res.ok) {
         setBanner($("error-banner"), await parseError(res), false);
         return;
       }
-      setToast(COPY.promoted);
+      setToast(t("approvals.promoted"));
       state.showAlwaysAllow = false;
       renderDetail();
     } catch (_) {
-      setBanner($("error-banner"), COPY.errorGeneric, false);
+      setBanner($("error-banner"), t("common.errorGeneric"), false);
     } finally {
       state.inFlight = false;
       setControlsDisabled(false);
@@ -525,18 +504,18 @@
     try {
       var res = await UpravaAuth.apiFetch("/policies/matrix");
       if (res.status === 401) {
-        showTokenGate(COPY.error401);
+        showTokenGate(t("common.error401"));
         return;
       }
       if (!res.ok) {
-        setBanner(banner, COPY.errorGeneric, false);
+        setBanner(banner, t("common.errorGeneric"), false);
         return;
       }
       var rows = await res.json();
       var scoped = rows.filter(function (r) {
         return r.enabled && r.autonomous === true;
       });
-      listEl.innerHTML = "";
+      listEl.textContent = "";
       if (!scoped.length) {
         if (emptyEl) emptyEl.hidden = false;
         return;
@@ -555,7 +534,7 @@
         var btn = document.createElement("button");
         btn.type = "button";
         btn.className = "btn btn-destructive";
-        btn.textContent = "Revoke permanent rule";
+        btn.textContent = t("policies.revokeCta");
         btn.setAttribute("data-revoke", row.action_type);
         btn.addEventListener("click", function () {
           doRevoke(row.action_type);
@@ -564,13 +543,13 @@
         listEl.appendChild(li);
       });
     } catch (_) {
-      setBanner(banner, COPY.errorGeneric, false);
+      setBanner(banner, t("common.errorGeneric"), false);
     }
   }
 
   async function doRevoke(actionType) {
     if (state.inFlight) return;
-    if (!window.confirm(COPY.revokeConfirm)) return;
+    if (!window.confirm(t("policies.revokeConfirm"))) return;
     state.inFlight = true;
     setControlsDisabled(true);
     setBanner($("matrix-error"), null);
@@ -580,19 +559,19 @@
         { method: "POST" }
       );
       if (res.status === 401) {
-        showTokenGate(COPY.error401);
+        showTokenGate(t("common.error401"));
         return;
       }
       if (!res.ok) {
         setBanner($("matrix-error"), await parseError(res), false);
         return;
       }
-      setToast(COPY.ruleRevoked);
+      setToast(t("policies.ruleRevoked"));
       var toast = $("status-toast");
-      if (toast) toast.textContent = COPY.ruleRevoked;
+      if (toast) toast.textContent = t("policies.ruleRevoked");
       await loadMatrix();
     } catch (_) {
-      setBanner($("matrix-error"), COPY.errorGeneric, false);
+      setBanner($("matrix-error"), t("common.errorGeneric"), false);
     } finally {
       state.inFlight = false;
       setControlsDisabled(false);
@@ -626,7 +605,7 @@
     $("btn-promote").addEventListener("click", doPromote);
 
     window.addEventListener("uprava:unauthorized", function () {
-      showTokenGate(COPY.error401);
+      showTokenGate(t("common.error401"));
     });
 
     if (UpravaAuth.getToken()) {
@@ -650,7 +629,7 @@
     });
 
     window.addEventListener("uprava:unauthorized", function () {
-      showTokenGate(COPY.error401);
+      showTokenGate(t("common.error401"));
     });
 
     if (UpravaAuth.getToken()) {
@@ -662,8 +641,10 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
-    var page = document.body.getAttribute("data-page");
-    if (page === "approvals") wireApprovalsPage();
-    if (page === "policies") wirePoliciesPage();
+    UpravaI18n.boot().then(function () {
+      var page = document.body.getAttribute("data-page");
+      if (page === "approvals") wireApprovalsPage();
+      if (page === "policies") wirePoliciesPage();
+    });
   });
 })();
