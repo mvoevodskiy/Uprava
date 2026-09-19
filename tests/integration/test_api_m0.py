@@ -116,9 +116,16 @@ async def test_project_task_run_outbox_audit(client: AsyncClient, auth_headers: 
     assert pending.status_code == 200
     assert pending.json()["pending"] >= 1
 
-    dispatched = await client.post("/ops/outbox/dispatch", headers=auth_headers)
-    assert dispatched.status_code == 200
-    assert dispatched.json()["published"] >= 1
+    # Dispatch is batched (limit=100); shared compose DB may hold backlog from prior runs.
+    published_total = 0
+    for _ in range(50):
+        dispatched = await client.post("/ops/outbox/dispatch", headers=auth_headers)
+        assert dispatched.status_code == 200
+        batch = dispatched.json()["published"]
+        published_total += batch
+        if batch == 0:
+            break
+    assert published_total >= 1
 
     pending2 = await client.get("/ops/outbox/pending", headers=auth_headers)
     assert pending2.json()["pending"] == 0
