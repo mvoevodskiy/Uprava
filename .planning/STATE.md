@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: ready_to_execute
-last_updated: "2026-09-19T01:08:33.000Z"
+status: executing
+last_updated: "2026-09-19T07:14:00.000Z"
 progress:
   total_phases: 8
   completed_phases: 2
   total_plans: 16
-  completed_plans: 10
-  percent: 25
+  completed_plans: 11
+  percent: 69
 ---
 
 # STATE — Управа
@@ -20,11 +20,13 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 2 complete** — plans 02-01..02-08 executed (OPA + Approvals + Ansible wiring + startup seed/sync).
 
+**Phase 3 in progress** — 03-01 Wave 0 Nyquist stubs complete (1/6 plans).
+
 ## Now
 
-- **Phase 3 planned** — 6 plans (waves 0–5); UI-SPEC approved; plan-check passed (1 scope FLAG on 03-05)
-- **Next:** `/gsd-execute-phase 3`
-- Resume: `.planning/phases/03-initiative-domain/03-01-PLAN.md`
+- **Phase 3 executing** — Wave 0 done; next plan 03-02 (Alembic 0003 + models/enums + seed)
+- **Next:** continue `/gsd-execute-phase 3` → `03-02-PLAN.md`
+- Resume: `.planning/phases/03-initiative-domain/03-02-PLAN.md`
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
 - Optional: off-box encrypted backup destination (still TODO)
@@ -37,6 +39,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-19 | 03-01: Wave 0 Nyquist stubs only; INIT/COST requirements stay open until impl waves |
 | 2026-09-19 | Commit after each significant change — `.cursor/rules/commit-after-significant-changes.mdc`; overrides ask-before-commit for this project |
 | 2026-09-19 | Phase 3 planned: 03-01..03-06 waves 0–5; D-04/D-07/D-08 cited; Nyquist fail-closed verifies |
 | 2026-09-19 | Phase 3 discuss: economics on Project; profile JSONB+stages; commercial GET+exclusion; UI i18n dictionaries only; CLIENT_DELIVERY auto-Project |
@@ -74,6 +77,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| 03 | 01 | 2min | 2 | 6 |
 | 02 | 08 | 2min | 2 | 4 |
 | 02 | 07 | 9min | 3 | 7 |
 | 02 | 06 | 5 min | 2 | 9 |
