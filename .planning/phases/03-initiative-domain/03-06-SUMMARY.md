@@ -66,7 +66,7 @@ Each task was committed atomically:
 1. **Task 1: Unskip/green remaining unit + integration INIT/COST** — _(no new commit)_ already green from 03-03..03-05; fail-closed verify passed
 2. **Task 2: M0 regression + VALIDATION Nyquist sign-off** — `e56904a` (test)
 
-**Plan metadata:** _(pending final docs commit)_
+**Plan metadata:** `c5bcde1` (docs: complete plan)
 
 ## Files Created/Modified
 
