@@ -26,12 +26,36 @@ from apps.api.schemas import (
     VersionOut,
 )
 from apps.api.settings import Settings, get_settings
+from domain.initiatives.service import compute_margin
 from storage.db.models import Agent, AgentVersion, Artifact, AuditEvent, OutboxEvent, Project, Task, TaskRun
 from storage.db.session import get_session
 from storage.repositories import commands
+from storage.repositories import initiatives as initiatives_repo
 
 router = APIRouter()
 _BUILD_TIME = datetime.now(UTC).isoformat()
+
+
+async def _project_out(session: AsyncSession, project: Project) -> ProjectOut:
+    """Serialize Project with nullable M2 economics fields; margin computed on read."""
+    margin: int | None = None
+    if project.initiative_id is not None and project.order_value_minor is not None:
+        costs_sum = await initiatives_repo.sum_costs_for_initiative(
+            session, initiative_id=project.initiative_id
+        )
+        margin = compute_margin(project.order_value_minor, costs_sum)
+    return ProjectOut(
+        id=project.id,
+        name=project.name,
+        status=project.status,
+        created_at=project.created_at,
+        initiative_id=project.initiative_id,
+        order_value_minor=project.order_value_minor,
+        acceptance_status=project.acceptance_status,
+        acceptance_at=project.acceptance_at,
+        rework_cost_minor=project.rework_cost_minor,
+        margin_minor=margin,
+    )
 
 
 @router.get("/health/live")
@@ -98,17 +122,19 @@ async def post_project(
     body: ProjectCreate,
     session: AsyncSession = Depends(get_session),
     actor_id: str = Depends(require_owner),
-) -> Project:
-    return await commands.create_project(session, name=body.name, actor_id=actor_id)
+) -> ProjectOut:
+    project = await commands.create_project(session, name=body.name, actor_id=actor_id)
+    return await _project_out(session, project)
 
 
 @router.get("/projects", response_model=list[ProjectOut])
 async def list_projects(
     session: AsyncSession = Depends(get_session),
     _: str = Depends(require_owner),
-) -> list[Project]:
+) -> list[ProjectOut]:
     result = await session.execute(select(Project).order_by(Project.created_at))
-    return list(result.scalars().all())
+    rows = list(result.scalars().all())
+    return [await _project_out(session, p) for p in rows]
 
 
 @router.post("/tasks", response_model=TaskOut, status_code=201)

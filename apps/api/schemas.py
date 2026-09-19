@@ -50,6 +50,12 @@ class ProjectOut(BaseModel):
     name: str
     status: str
     created_at: datetime
+    initiative_id: uuid.UUID | None = None
+    order_value_minor: int | None = None
+    acceptance_status: str | None = None
+    acceptance_at: datetime | None = None
+    rework_cost_minor: int | None = None
+    margin_minor: int | None = None
 
     model_config = {"from_attributes": True}
 
