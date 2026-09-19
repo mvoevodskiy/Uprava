@@ -82,7 +82,7 @@ Each task was committed atomically:
 1. **Task 1: ru.json + i18n.js + migrate Approvals/Policies/index** - `0ebc267` (feat)
 2. **Task 2: Initiatives list/create/card static UI** - `4aee2ed` (feat)
 
-**Plan metadata:** see final docs commit after STATE/ROADMAP update
+**Plan metadata:** `82b99fb` (docs: complete plan)
 
 ## Files Created/Modified
 
