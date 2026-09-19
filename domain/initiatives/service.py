@@ -8,15 +8,18 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from domain.initiatives.enums import (
+    COMMERCIAL_TYPES,
     InitiativeType,
     validate_client_source_for_type,
+    validate_cost_kind,
     validate_initiative_type,
 )
 from observability.audit.writer import write_audit
-from storage.db.models import Initiative, Project
+from storage.db.models import CostAttribution, Initiative, Project
 from storage.outbox.service import enqueue_outbox
 from storage.repositories import initiatives as initiatives_repo
 
@@ -288,3 +291,136 @@ async def link_project_to_initiative(
     await session.commit()
     await session.refresh(project)
     return project
+
+
+async def create_cost_attribution(
+    session: AsyncSession,
+    *,
+    initiative_id: uuid.UUID | str,
+    task_id: uuid.UUID | str | None,
+    kind: str,
+    amount_minor: int,
+    actor_id: str,
+    currency: str = "RUB",
+) -> CostAttribution:
+    """Write cost attribution; task_id required; do not mutate spent_minor (SoT=attributions)."""
+    if task_id is None:
+        raise ValidationError("task_id is required")
+    if amount_minor < 0:
+        raise ValidationError("amount_minor must be >= 0")
+    try:
+        kind_v = validate_cost_kind(kind)
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from exc
+    if currency != "RUB":
+        raise ValidationError("currency must be RUB in Phase 3")
+
+    initiative = await initiatives_repo.get_initiative(session, initiative_id)
+    if initiative is None:
+        raise NotFoundError(f"initiative not found: {initiative_id}")
+
+    tid = uuid.UUID(str(task_id))
+    task = await initiatives_repo.get_task(session, tid)
+    if task is None:
+        raise NotFoundError(f"task not found: {tid}")
+
+    project = await initiatives_repo.get_project(session, task.project_id)
+    if project is None:
+        raise NotFoundError(f"project not found for task: {task.project_id}")
+    if project.initiative_id is None or project.initiative_id != initiative.id:
+        raise ValidationError(
+            "task does not belong to a project linked to this initiative"
+        )
+
+    # Do NOT increment spent_minor — cost_attributions are SoT (open-question / 03-02).
+    row = await initiatives_repo.create_cost_row(
+        session,
+        initiative_id=initiative.id,
+        task_id=tid,
+        project_id=project.id,
+        kind=kind_v,
+        amount_minor=int(amount_minor),
+        currency=currency,
+        actor_id=actor_id,
+    )
+
+    await write_audit(
+        session,
+        event_type="cost.created",
+        actor_type="owner",
+        actor_id=actor_id,
+        resource_type="cost_attribution",
+        resource_id=str(row.id),
+        payload={
+            "initiative_id": str(initiative.id),
+            "task_id": str(tid),
+            "kind": kind_v,
+            "amount_minor": int(amount_minor),
+            "currency": currency,
+        },
+    )
+    await enqueue_outbox(
+        session,
+        event_type="cost.created",
+        payload={
+            "cost_attribution_id": str(row.id),
+            "initiative_id": str(initiative.id),
+            "amount_minor": int(amount_minor),
+        },
+        actor_type="owner",
+        actor_id=actor_id,
+    )
+    await session.commit()
+    await session.refresh(row)
+    return row
+
+
+async def commercial_ai_cost_aggregate(session: AsyncSession) -> dict[str, Any]:
+    """Sum cost_attributions for commercial initiative types only (D-11–D-13).
+
+    Membership via COMMERCIAL_TYPES frozenset — no per-row flag (D-12).
+    Groups by attribution.initiative_id only — no parent rollup (INIT-04 / T-03-07).
+    """
+    by_kind_rows = await session.execute(
+        select(
+            CostAttribution.kind,
+            func.coalesce(func.sum(CostAttribution.amount_minor), 0),
+        )
+        .join(Initiative, Initiative.id == CostAttribution.initiative_id)
+        .where(Initiative.initiative_type.in_(COMMERCIAL_TYPES))
+        .group_by(CostAttribution.kind)
+    )
+    by_kind: dict[str, int] = {
+        str(kind): int(total or 0) for kind, total in by_kind_rows.all()
+    }
+
+    by_type_rows = await session.execute(
+        select(
+            Initiative.initiative_type,
+            func.coalesce(func.sum(CostAttribution.amount_minor), 0),
+        )
+        .join(CostAttribution, CostAttribution.initiative_id == Initiative.id)
+        .where(Initiative.initiative_type.in_(COMMERCIAL_TYPES))
+        .group_by(Initiative.initiative_type)
+    )
+    by_initiative_type: dict[str, int] = {
+        str(itype): int(total or 0) for itype, total in by_type_rows.all()
+    }
+
+    total_minor = sum(by_kind.values())
+    return {
+        "currency": "RUB",
+        "total_minor": total_minor,
+        "by_kind": by_kind,
+        "by_initiative_type": by_initiative_type,
+        "ratio": None,
+    }
+
+
+def compute_margin(
+    order_value_minor: int | None, costs_sum_minor: int
+) -> int | None:
+    """Margin on read only — never persisted (D-02 / COST-03 / T-03-04)."""
+    if order_value_minor is None:
+        return None
+    return int(order_value_minor) - int(costs_sum_minor)

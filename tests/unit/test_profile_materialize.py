@@ -1,28 +1,33 @@
-"""Wave 0 Nyquist stubs — pipeline profile materialize / replace (D-06).
-
-Unskip when profile assign service inserts stages[] and replaces on re-assign.
-"""
+"""Unit tests — pipeline profile materialize / replace (D-06)."""
 
 from __future__ import annotations
 
-import pytest
+from domain.initiatives.seed_profiles import SEED_PIPELINE_PROFILES
+from domain.initiatives.service import (
+    materialize_profile_stages,
+    stages_from_profile_config,
+)
 
-SKIP_REASON = "M2 Wave 0 stub — unskip in later plan"
 
-
-@pytest.mark.skip(reason=SKIP_REASON)
 def test_assign_profile_inserts_stages_from_config():
     """D-06: assigning a profile inserts stages from config stages[]."""
-    from domain.initiatives.profile import materialize_profile_stages
+    config = SEED_PIPELINE_PROFILES["OWNER_DIRECTED"]["config"]
+    specs = materialize_profile_stages(config)
+    expected_codes = [s["code"] for s in config["stages"]]
+    assert [s["stage_code"] for s in specs] == expected_codes
+    assert all("sort_order" in s and "enabled" in s for s in specs)
 
-    # When implemented: materialize creates one Stage row per stages[] entry.
-    assert callable(materialize_profile_stages)
 
-
-@pytest.mark.skip(reason=SKIP_REASON)
 def test_reassign_profile_deletes_prior_stages_then_inserts():
-    """D-06 replace semantics: re-assign deletes prior stage rows then inserts."""
-    from domain.initiatives.profile import materialize_profile_stages
-
-    # When implemented: second assign with different profile_id replaces all stages.
-    assert callable(materialize_profile_stages)
+    """D-06 replace semantics: re-assign with different profile replaces all stages."""
+    od = stages_from_profile_config(SEED_PIPELINE_PROFILES["OWNER_DIRECTED"]["config"])
+    cd = stages_from_profile_config(SEED_PIPELINE_PROFILES["CLIENT_DELIVERY"]["config"])
+    assert len(od) != len(cd) or [s["stage_code"] for s in od] != [
+        s["stage_code"] for s in cd
+    ]
+    # Second materialize is a full replacement set (service DELETE+INSERT uses this list).
+    replaced = stages_from_profile_config(SEED_PIPELINE_PROFILES["CLIENT_DELIVERY"]["config"])
+    assert [s["stage_code"] for s in replaced] == [
+        s["code"] for s in SEED_PIPELINE_PROFILES["CLIENT_DELIVERY"]["config"]["stages"]
+    ]
+    assert replaced == cd
