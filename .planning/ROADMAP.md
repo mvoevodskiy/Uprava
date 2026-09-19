@@ -86,7 +86,7 @@ Plans:
   2. Development cost is attributed on Task/TaskRun for all types
   3. Owner-directed spend is excluded from commercial AI Cost Ratio signals
 
-**Plans:** 4/6 plans executed
+**Plans:** 5/6 plans executed
 
 Plans:
 
@@ -108,7 +108,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3)*
 
-- [ ] 03-05-PLAN.md — Owner static UI + ru.json i18n migration
+- [x] 03-05-PLAN.md — Owner static UI + ru.json i18n migration
 
 **Wave 5** *(blocked on Wave 4)*
 

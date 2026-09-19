@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-last_updated: "2026-09-19T07:30:57.000Z"
+last_updated: "2026-09-19T07:38:31.490Z"
 progress:
   total_phases: 8
   completed_phases: 2
   total_plans: 16
-  completed_plans: 14
-  percent: 88
+  completed_plans: 15
+  percent: 94
 ---
 
 # STATE — Управа
@@ -20,13 +20,13 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 2 complete** — plans 02-01..02-08 executed (OPA + Approvals + Ansible wiring + startup seed/sync).
 
-**Phase 3 in progress** — 03-01..03-04 complete (4/6 plans); Owner Bearer HTTP APIs ready for UI.
+**Phase 3 in progress** — 03-01..03-05 complete (5/6 plans); Owner Initiatives UI + i18n live.
 
 ## Now
 
-- **Phase 3 executing** — Wave 3 HTTP APIs done; next plan 03-05 (Owner static UI + i18n)
-- **Next:** continue `/gsd-execute-phase 3` → `03-05-PLAN.md`
-- Resume: `.planning/phases/03-initiative-domain/03-05-PLAN.md`
+- **Phase 3 executing** — Wave 4 UI+i18n done; next plan 03-06 (Nyquist unskip + M0 regression)
+- **Next:** continue `/gsd-execute-phase 3` → `03-06-PLAN.md`
+- Resume: `.planning/phases/03-initiative-domain/03-06-PLAN.md`
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
 - Optional: off-box encrypted backup destination (still TODO)
@@ -39,6 +39,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-19 | 03-05: GET /pipeline-profiles for Owner profile select (D-07) |
+| 2026-09-19 | 03-05: Owner UI money rubles→minor; textContent for XSS (T-03-05) |
 | 2026-09-19 | 03-04: link+economics PATCH on initiatives router (low api.py churn) |
 | 2026-09-19 | 03-04: non-CLIENT_DELIVERY economics PATCH returns HTTP 400 |
 | 2026-09-19 | 03-04: commercial GET always delegates to commercial_ai_cost_aggregate |
@@ -86,6 +88,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| 03 | 05 | 4min | 2 | 13 |
 | 03 | 04 | 5min | 2 | 7 |
 | 03 | 03 | 3min | 2 | 6 |
 | 03 | 02 | 4min | 3 | 7 |
