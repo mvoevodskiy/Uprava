@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: executing
-last_updated: "2026-09-19T07:38:31.490Z"
+status: verifying
+last_updated: "2026-09-19T07:43:00Z"
 progress:
   total_phases: 8
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 16
-  completed_plans: 15
-  percent: 94
+  completed_plans: 16
+  percent: 100
 ---
 
 # STATE — Управа
@@ -20,13 +20,12 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 2 complete** — plans 02-01..02-08 executed (OPA + Approvals + Ansible wiring + startup seed/sync).
 
-**Phase 3 in progress** — 03-01..03-05 complete (5/6 plans); Owner Initiatives UI + i18n live.
+**Phase 3 complete** — 03-01..03-06 executed; Nyquist `nyquist_compliant: true`; INIT/COST + M0 regression green.
 
 ## Now
 
-- **Phase 3 executing** — Wave 4 UI+i18n done; next plan 03-06 (Nyquist unskip + M0 regression)
-- **Next:** continue `/gsd-execute-phase 3` → `03-06-PLAN.md`
-- Resume: `.planning/phases/03-initiative-domain/03-06-PLAN.md`
+- **Phase 3 plans done** — ready for `/gsd-verify-work` (optional browser UAT of `/ui/initiatives.html`)
+- **Next:** verify-work → then Phase 4 plan/execute
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
 - Optional: off-box encrypted backup destination (still TODO)
@@ -39,6 +38,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-19 | 03-06: Task 1 no-op — Wave 0 stubs already unskipped/green in 03-03..03-05 |
+| 2026-09-19 | 03-06: M0 outbox test drains batches until published==0 (shared DB backlog) |
 | 2026-09-19 | 03-05: GET /pipeline-profiles for Owner profile select (D-07) |
 | 2026-09-19 | 03-05: Owner UI money rubles→minor; textContent for XSS (T-03-05) |
 | 2026-09-19 | 03-04: link+economics PATCH on initiatives router (low api.py churn) |
@@ -88,6 +89,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| 03 | 06 | 3min | 2 | 2 |
 | 03 | 05 | 4min | 2 | 13 |
 | 03 | 04 | 5min | 2 | 7 |
 | 03 | 03 | 3min | 2 | 6 |
