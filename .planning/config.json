@@ -3,10 +3,12 @@
   "workflow": {
     "research": true,
     "plan_check": true,
-    "verifier": true
+    "verifier": true,
+    "_auto_chain_active": false
   },
   "project": {
     "name": "uprava",
     "mode": "existing_codebase"
-  }
+  },
+  "response_language": "ru"
 }

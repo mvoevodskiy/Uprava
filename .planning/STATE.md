@@ -37,6 +37,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-19 | Commit after each significant change — `.cursor/rules/commit-after-significant-changes.mdc`; overrides ask-before-commit for this project |
 | 2026-09-19 | Phase 3 planned: 03-01..03-06 waves 0–5; D-04/D-07/D-08 cited; Nyquist fail-closed verifies |
 | 2026-09-19 | Phase 3 discuss: economics on Project; profile JSONB+stages; commercial GET+exclusion; UI i18n dictionaries only; CLIENT_DELIVERY auto-Project |
 | 2026-09-19 | Interaction language locked: Owner ↔ агенты/GSD только на русском (`response_language: ru`; PROJECT.md Constraints) |

@@ -43,7 +43,9 @@ Authority must be deterministic; intelligence may be probabilistic. Один ц�
 - **Stack**: Python ≥3.12, FastAPI, PostgreSQL SoT, Redis Streams outbox only
 - **Trust**: workers untrusted; no Data access from workers
 - **Auth (M0)**: single Owner Bearer; evolve later
-- **Language**: Core Python; optional Node sidecar for coding orch mechanics
+- **Language (code)**: Core Python; optional Node sidecar for coding orch mechanics
+- **Language (interaction)**: взаимодействие Owner ↔ агенты/GSD **только на русском** — вопросы, ответы, SPEC/CONTEXT/PLAN/SUMMARY и прочий planning-текст; идентификаторы кода, пути файлов и API-имена остаются на английском
+- **Git**: коммитить после каждого значимого изменения (см. `.cursor/rules/commit-after-significant-changes.mdc`) — не копить dirty tree
 
 ## Key Decisions
 
@@ -55,6 +57,8 @@ Authority must be deterministic; intelligence may be probabilistic. Один ц�
 | client_source separate from how we code | Same delivery, different intake | ✓ Good |
 | Orch mechanics ≠ Core SoT | Doctrine: deterministic authority | ✓ Good |
 | P&L isolation preserved | Don't poison autonomous kill signals | ✓ Good |
+| Interaction language = Russian only | Owner 2026-09-19; `response_language: ru` | ✓ Locked |
+| Commit after significant changes | Owner 2026-09-19; avoid deferred dirty trees | ✓ Locked |
 
 ---
-*Last updated: 2026-09-09 after initiative taxonomy + coding kernel lock*
+*Last updated: 2026-09-19 — RU interaction + commit-after-significant-changes*
