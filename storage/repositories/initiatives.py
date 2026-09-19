@@ -183,3 +183,30 @@ async def sum_costs_for_initiative(
         )
     )
     return int(total or 0)
+
+
+async def list_projects_for_initiative(
+    session: AsyncSession, *, initiative_id: uuid.UUID | str
+) -> list[Project]:
+    iid = uuid.UUID(str(initiative_id))
+    result = await session.execute(
+        select(Project)
+        .where(Project.initiative_id == iid)
+        .order_by(Project.created_at)
+    )
+    return list(result.scalars().all())
+
+
+async def list_tasks_for_initiative(
+    session: AsyncSession, *, initiative_id: uuid.UUID | str, limit: int = 500
+) -> list[Task]:
+    """Tasks on projects linked to this initiative (cost dropdown helper)."""
+    iid = uuid.UUID(str(initiative_id))
+    result = await session.execute(
+        select(Task)
+        .join(Project, Project.id == Task.project_id)
+        .where(Project.initiative_id == iid)
+        .order_by(Task.created_at)
+        .limit(limit)
+    )
+    return list(result.scalars().all())

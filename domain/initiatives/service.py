@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from domain.initiatives.enums import (
     COMMERCIAL_TYPES,
     InitiativeType,
+    validate_acceptance_status,
     validate_client_source_for_type,
     validate_cost_kind,
     validate_initiative_type,
@@ -199,6 +200,126 @@ async def _assign_pipeline_profile_flush(
         session, initiative_id=initiative.id, stages=specs
     )
     return rows
+
+
+async def update_initiative(
+    session: AsyncSession,
+    *,
+    initiative_id: uuid.UUID | str,
+    actor_id: str,
+    fields: dict[str, Any],
+) -> Initiative:
+    """Apply partial update from route (exclude_unset dict)."""
+    initiative = await initiatives_repo.get_initiative(session, initiative_id)
+    if initiative is None:
+        raise NotFoundError(f"initiative not found: {initiative_id}")
+
+    if "name" in fields:
+        name = fields["name"]
+        if not name or not str(name).strip():
+            raise ValidationError("name is required")
+        initiative.name = str(name).strip()
+    if "status" in fields:
+        initiative.status = str(fields["status"]).strip()
+    if "client_source" in fields:
+        try:
+            source = validate_client_source_for_type(
+                initiative.initiative_type, fields["client_source"]
+            )
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        initiative.client_source = source
+    if "parent_initiative_id" in fields:
+        parent_raw = fields["parent_initiative_id"]
+        if parent_raw is None:
+            initiative.parent_initiative_id = None
+        else:
+            pid = uuid.UUID(str(parent_raw))
+            if pid == initiative.id:
+                raise ValidationError("initiative cannot be its own parent")
+            parent = await initiatives_repo.get_initiative(session, pid)
+            if parent is None:
+                raise NotFoundError(f"parent initiative not found: {pid}")
+            initiative.parent_initiative_id = pid
+    if "approved_budget_minor" in fields:
+        initiative.approved_budget_minor = fields["approved_budget_minor"]
+
+    await write_audit(
+        session,
+        event_type="initiative.updated",
+        actor_type="owner",
+        actor_id=actor_id,
+        resource_type="initiative",
+        resource_id=str(initiative.id),
+        payload={"fields": sorted(fields.keys())},
+    )
+    await session.commit()
+    await session.refresh(initiative)
+    return initiative
+
+
+async def update_project_economics(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID | str,
+    actor_id: str,
+    fields: dict[str, Any],
+) -> tuple[Project, int | None]:
+    """Patch CLIENT_DELIVERY project economics; return (project, computed margin).
+
+    Rejects if project is not linked to a CLIENT_DELIVERY initiative (T-03-04).
+    Never accepts or stores margin (D-02).
+    """
+    project = await initiatives_repo.get_project(session, project_id)
+    if project is None:
+        raise NotFoundError(f"project not found: {project_id}")
+    if project.initiative_id is None:
+        raise ValidationError("project is not linked to a CLIENT_DELIVERY initiative")
+    initiative = await initiatives_repo.get_initiative(session, project.initiative_id)
+    if initiative is None:
+        raise NotFoundError(f"initiative not found: {project.initiative_id}")
+    if initiative.initiative_type != InitiativeType.CLIENT_DELIVERY.value:
+        raise ValidationError(
+            "economics PATCH requires project linked to CLIENT_DELIVERY initiative"
+        )
+
+    if "order_value_minor" in fields:
+        ov = fields["order_value_minor"]
+        if ov is not None and int(ov) < 0:
+            raise ValidationError("order_value_minor must be >= 0")
+        project.order_value_minor = None if ov is None else int(ov)
+    if "acceptance_status" in fields:
+        try:
+            project.acceptance_status = validate_acceptance_status(
+                fields["acceptance_status"]
+            )
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+    if "acceptance_at" in fields:
+        project.acceptance_at = fields["acceptance_at"]
+    if "rework_cost_minor" in fields:
+        rw = fields["rework_cost_minor"]
+        if rw is not None and int(rw) < 0:
+            raise ValidationError("rework_cost_minor must be >= 0")
+        project.rework_cost_minor = None if rw is None else int(rw)
+
+    costs_sum = await initiatives_repo.sum_costs_for_initiative(
+        session, initiative_id=initiative.id
+    )
+    margin = compute_margin(project.order_value_minor, costs_sum)
+
+    await write_audit(
+        session,
+        event_type="project.economics_updated",
+        actor_type="owner",
+        actor_id=actor_id,
+        resource_type="project",
+        resource_id=str(project.id),
+        payload={"fields": sorted(fields.keys()), "margin_minor": margin},
+    )
+    await session.commit()
+    await session.refresh(project)
+    return project, margin
 
 
 async def assign_pipeline_profile(
