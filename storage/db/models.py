@@ -4,7 +4,20 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, func, text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -63,7 +76,13 @@ class AgentVersion(Base):
 
 class Project(Base):
     __tablename__ = "projects"
-    __table_args__ = {"schema": "core"}
+    __table_args__ = (
+        CheckConstraint(
+            "acceptance_status IN ('none','pending','accepted','rejected')",
+            name="ck_projects_acceptance_status",
+        ),
+        {"schema": "core"},
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
@@ -71,6 +90,15 @@ class Project(Base):
     metadata_json: Mapped[dict[str, Any]] = mapped_column(
         "metadata", JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
+    initiative_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("core.initiatives.id"), nullable=True
+    )
+    order_value_minor: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    acceptance_status: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=text("'none'"), default="none"
+    )
+    acceptance_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rework_cost_minor: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -79,6 +107,9 @@ class Project(Base):
     )
 
     tasks: Mapped[list[Task]] = relationship(back_populates="project")
+    initiative: Mapped[Initiative | None] = relationship(
+        back_populates="projects", foreign_keys=[initiative_id]
+    )
 
 
 class Task(Base):
@@ -291,3 +322,131 @@ class Approval(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     resolution: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"), default=1)
+
+
+class PipelineProfile(Base):
+    __tablename__ = "pipeline_profiles"
+    __table_args__ = {"schema": "core"}
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    code: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    config: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    initiatives: Mapped[list[Initiative]] = relationship(back_populates="pipeline_profile")
+
+
+class Initiative(Base):
+    __tablename__ = "initiatives"
+    __table_args__ = (
+        CheckConstraint(
+            "initiative_type IN ("
+            "'OWNER_DIRECTED','OWNER_SPONSORED_COMMERCIAL','AUTONOMOUS_COMMERCIAL',"
+            "'CLIENT_DELIVERY','INTERNAL_CAPABILITY')",
+            name="ck_initiatives_initiative_type",
+        ),
+        CheckConstraint(
+            "client_source IS NULL OR client_source IN ("
+            "'owner_provided','trusted_referral','inbound','autonomous_pipeline')",
+            name="ck_initiatives_client_source",
+        ),
+        Index("ix_core_initiatives_initiative_type", "initiative_type"),
+        {"schema": "core"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    initiative_type: Mapped[str] = mapped_column(Text, nullable=False)
+    pipeline_profile_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("core.pipeline_profiles.id"), nullable=True
+    )
+    client_source: Mapped[str | None] = mapped_column(Text, nullable=True)
+    parent_initiative_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("core.initiatives.id"), nullable=True
+    )
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'active'"), default="active")
+    approved_budget_minor: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    spent_minor: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, server_default=text("0"), default=0
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    pipeline_profile: Mapped[PipelineProfile | None] = relationship(back_populates="initiatives")
+    parent: Mapped[Initiative | None] = relationship(
+        remote_side="Initiative.id",
+        foreign_keys=[parent_initiative_id],
+        back_populates="children",
+    )
+    children: Mapped[list[Initiative]] = relationship(
+        back_populates="parent", foreign_keys=[parent_initiative_id]
+    )
+    stages: Mapped[list[InitiativeStage]] = relationship(
+        back_populates="initiative", cascade="all, delete-orphan"
+    )
+    cost_attributions: Mapped[list[CostAttribution]] = relationship(back_populates="initiative")
+    projects: Mapped[list[Project]] = relationship(
+        back_populates="initiative", foreign_keys="Project.initiative_id"
+    )
+
+
+class InitiativeStage(Base):
+    __tablename__ = "initiative_stages"
+    __table_args__ = (
+        UniqueConstraint("initiative_id", "stage_code", name="uq_initiative_stages_initiative_stage"),
+        {"schema": "core"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    initiative_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("core.initiatives.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    stage_code: Mapped[str] = mapped_column(Text, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+
+    initiative: Mapped[Initiative] = relationship(back_populates="stages")
+
+
+class CostAttribution(Base):
+    __tablename__ = "cost_attributions"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('model','worker','infra','tool')",
+            name="ck_cost_attributions_kind",
+        ),
+        CheckConstraint("amount_minor >= 0", name="ck_cost_attributions_amount_minor"),
+        Index("ix_core_cost_attributions_initiative_id", "initiative_id"),
+        {"schema": "core"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    initiative_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("core.initiatives.id"), nullable=False
+    )
+    task_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("core.tasks.id"), nullable=False
+    )
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("core.projects.id"), nullable=True
+    )
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    currency: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'RUB'"), default="RUB")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    actor_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    initiative: Mapped[Initiative] = relationship(back_populates="cost_attributions")
