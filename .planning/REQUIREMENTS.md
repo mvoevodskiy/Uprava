@@ -11,7 +11,7 @@ Requirements below include locked domain decisions (modes, CLIENT_DELIVERY, codi
 - [x] **INIT-03** `client_source` ∈ {owner_provided, trusted_referral, inbound, autonomous_pipeline}
 - [x] **INIT-04** Mixed work via `parent_initiative_id` and/or PipelineProfile — no silent P&L blend
 - [x] **COST-01** Development cost (model + worker + infra) attributed on every Task/TaskRun for all types
-- [ ] **COST-02** Owner-directed spend excluded from autonomous commercial AI Cost Ratio kill/scale signals
+- [x] **COST-02** Owner-directed spend excluded from autonomous commercial AI Cost Ratio kill/scale signals
 - [x] **COST-03** CLIENT_DELIVERY tracks order margin / acceptance / rework cost
 
 ### Shared coding kernel

@@ -2,14 +2,14 @@
 
 ## Current position
 
-**Phase 3 in progress** (2/6 plans). Wave 0 stubs + Wave 1 schema/seed done. Phase 2 complete (OPA + Approvals). EDGE still on legacy `uklad-dev.mp.aaa0.ru` until Owner applies `infra/edge/CUTOVER.md` → `uprava-dev`. Next: execute `03-03-PLAN.md`.
+**Phase 3 in progress** (3/6 plans). Wave 0–2 done (stubs, schema/seed, domain services). Phase 2 complete (OPA + Approvals). EDGE still on legacy `uklad-dev.mp.aaa0.ru` until Owner applies `infra/edge/CUTOVER.md` → `uprava-dev`. Next: execute `03-04-PLAN.md`.
 
 ## Phases
 
 - [x] **Phase 0: M0 Control plane** - FastAPI, Postgres, Redis outbox, Task/TaskRun FSM, audit, Owner auth
 - [x] **Phase 1: Variant A production spine** - Ansible core+data, LAN API, on-box backup/restore-test, kill switches ON
 - [x] **Phase 2: Governance kernel (M1)** - OPA default-deny + Approval entity path for human gates (completed 2026-09-18)
-- [ ] **Phase 3: Initiative domain** - Initiatives, pipeline profiles, cost attributions (INIT/COST) — 2/6 plans
+- [ ] **Phase 3: Initiative domain** - Initiatives, pipeline profiles, cost attributions (INIT/COST) — 3/6 plans
 - [ ] **Phase 4: Runtime & Gateway (M2–M3)** - LangGraph runtime, LiteLLM accounting, Tool Gateway + OPA
 - [ ] **Phase 5: Shared coding kernel (M4+)** - Workers, coding adapter, preview, pathGuard, MR gates
 - [ ] **Phase 6: Channels & shop intake (M5)** - Telegram approvals + intake UX via Gateway
@@ -86,7 +86,7 @@ Plans:
   2. Development cost is attributed on Task/TaskRun for all types
   3. Owner-directed spend is excluded from commercial AI Cost Ratio signals
 
-**Plans:** 2/6 plans executed
+**Plans:** 3/6 plans executed
 
 Plans:
 
@@ -100,7 +100,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1)*
 
-- [ ] 03-03-PLAN.md — Domain services (create, profile, cost, commercial aggregate)
+- [x] 03-03-PLAN.md — Domain services (create, profile, cost, commercial aggregate)
 
 **Wave 3** *(blocked on Wave 2)*
 

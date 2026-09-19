@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-last_updated: "2026-09-19T07:18:54.000Z"
+last_updated: "2026-09-19T07:24:23.000Z"
 progress:
   total_phases: 8
   completed_phases: 2
   total_plans: 16
-  completed_plans: 12
-  percent: 75
+  completed_plans: 13
+  percent: 81
 ---
 
 # STATE — Управа
@@ -20,13 +20,13 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 2 complete** — plans 02-01..02-08 executed (OPA + Approvals + Ansible wiring + startup seed/sync).
 
-**Phase 3 in progress** — 03-01 Wave 0 stubs + 03-02 schema/seed complete (2/6 plans).
+**Phase 3 in progress** — 03-01..03-03 complete (3/6 plans); domain services ready for HTTP.
 
 ## Now
 
-- **Phase 3 executing** — Wave 1 done; next plan 03-03 (domain services)
-- **Next:** continue `/gsd-execute-phase 3` → `03-03-PLAN.md`
-- Resume: `.planning/phases/03-initiative-domain/03-03-PLAN.md`
+- **Phase 3 executing** — Wave 2 domain services done; next plan 03-04 (HTTP APIs)
+- **Next:** continue `/gsd-execute-phase 3` → `03-04-PLAN.md`
+- Resume: `.planning/phases/03-initiative-domain/03-04-PLAN.md`
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
 - Optional: off-box encrypted backup destination (still TODO)
@@ -39,6 +39,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-19 | 03-03: spent_minor never incremented on cost create — attributions SoT |
+| 2026-09-19 | 03-03: commercial aggregate filters solely via COMMERCIAL_TYPES; ratio=None |
+| 2026-09-19 | 03-03: materialize_profile_stages pure helper; assign does DELETE+INSERT |
 | 2026-09-19 | 03-02: spent_minor default 0 only — cost_attributions SoT (no dual-write) |
 | 2026-09-19 | 03-02: seed embeds §15A/§15B + stages[]; insert-missing only |
 | 2026-09-19 | 03-02: PipelineProfile lifespan seed soft-fails independently of §22/OPA |
@@ -80,6 +83,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| 03 | 03 | 3min | 2 | 6 |
 | 03 | 02 | 4min | 3 | 7 |
 | 03 | 01 | 2min | 2 | 6 |
 | 02 | 08 | 2min | 2 | 4 |
