@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-last_updated: "2026-09-19T07:14:00.000Z"
+last_updated: "2026-09-19T07:18:54.000Z"
 progress:
   total_phases: 8
   completed_phases: 2
   total_plans: 16
-  completed_plans: 11
-  percent: 69
+  completed_plans: 12
+  percent: 75
 ---
 
 # STATE — Управа
@@ -20,13 +20,13 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 2 complete** — plans 02-01..02-08 executed (OPA + Approvals + Ansible wiring + startup seed/sync).
 
-**Phase 3 in progress** — 03-01 Wave 0 Nyquist stubs complete (1/6 plans).
+**Phase 3 in progress** — 03-01 Wave 0 stubs + 03-02 schema/seed complete (2/6 plans).
 
 ## Now
 
-- **Phase 3 executing** — Wave 0 done; next plan 03-02 (Alembic 0003 + models/enums + seed)
-- **Next:** continue `/gsd-execute-phase 3` → `03-02-PLAN.md`
-- Resume: `.planning/phases/03-initiative-domain/03-02-PLAN.md`
+- **Phase 3 executing** — Wave 1 done; next plan 03-03 (domain services)
+- **Next:** continue `/gsd-execute-phase 3` → `03-03-PLAN.md`
+- Resume: `.planning/phases/03-initiative-domain/03-03-PLAN.md`
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
 - Optional: off-box encrypted backup destination (still TODO)
@@ -39,6 +39,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-19 | 03-02: spent_minor default 0 only — cost_attributions SoT (no dual-write) |
+| 2026-09-19 | 03-02: seed embeds §15A/§15B + stages[]; insert-missing only |
+| 2026-09-19 | 03-02: PipelineProfile lifespan seed soft-fails independently of §22/OPA |
 | 2026-09-19 | 03-01: Wave 0 Nyquist stubs only; INIT/COST requirements stay open until impl waves |
 | 2026-09-19 | Commit after each significant change — `.cursor/rules/commit-after-significant-changes.mdc`; overrides ask-before-commit for this project |
 | 2026-09-19 | Phase 3 planned: 03-01..03-06 waves 0–5; D-04/D-07/D-08 cited; Nyquist fail-closed verifies |
@@ -77,6 +80,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| 03 | 02 | 4min | 3 | 7 |
 | 03 | 01 | 2min | 2 | 6 |
 | 02 | 08 | 2min | 2 | 4 |
 | 02 | 07 | 9min | 3 | 7 |
