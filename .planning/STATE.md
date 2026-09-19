@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: verifying
-last_updated: "2026-09-19T07:43:00Z"
+status: human_uat
+last_updated: "2026-09-19T07:50:00.000Z"
 progress:
   total_phases: 8
-  completed_phases: 3
+  completed_phases: 2
   total_plans: 16
   completed_plans: 16
-  percent: 100
+  percent: 25
 ---
 
 # STATE — Управа
@@ -20,12 +20,12 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 2 complete** — plans 02-01..02-08 executed (OPA + Approvals + Ansible wiring + startup seed/sync).
 
-**Phase 3 complete** — 03-01..03-06 executed; Nyquist `nyquist_compliant: true`; INIT/COST + M0 regression green.
+**Phase 3 plans executed** (03-01..03-06) — automated VERIFICATION 3/3 must-haves; **human_needed** until Owner UI UAT (`03-HUMAN-UAT.md`).
 
 ## Now
 
-- **Phase 3 plans done** — ready for `/gsd-verify-work` (optional browser UAT of `/ui/initiatives.html`)
-- **Next:** verify-work → then Phase 4 plan/execute
+- **Phase 3:** пройти human UAT → `.planning/phases/03-initiative-domain/03-HUMAN-UAT.md` (или `/gsd-verify-work`)
+- После UAT pass: фаза закроется → Phase 4 (Runtime & Gateway)
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
 - Optional: off-box encrypted backup destination (still TODO)
