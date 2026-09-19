@@ -22,9 +22,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Now
 
-- **Phase 2 executed** — OPA + Approvals + Owner UI; UI human-verify done (2026-09-19)
+- **Phase 3 context gathered** — SPEC + CONTEXT locked (2026-09-19); resume: `.planning/phases/03-initiative-domain/03-CONTEXT.md`
+- **Next:** `/gsd-plan-phase 3` (Initiative domain)
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
-- **Next:** `/gsd-discuss-phase 3` or `/gsd-plan-phase 3` (Initiative domain)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
 - Optional: off-box encrypted backup destination (still TODO)
 
@@ -36,6 +36,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-19 | Phase 3 discuss: economics on Project; profile JSONB+stages; commercial GET+exclusion; UI i18n dictionaries only; CLIENT_DELIVERY auto-Project |
 | 2026-09-19 | Interaction language locked: Owner ↔ агенты/GSD только на русском (`response_language: ru`; PROJECT.md Constraints) |
 | 2026-09-18 | 02-08: Startup OPA sync soft-fails like promote/revoke — DB SoT; never fail-open |
 | 2026-09-18 | 02-08: Ansible OPA_URL + `up -d api opa`; compose opa left as 02-03 |
