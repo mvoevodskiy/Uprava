@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="initiatives.title"></title>
+    <link rel="stylesheet" href="css/approvals.css" />
+  </head>
+  <body data-page="initiatives">
+    <main class="page">
+      <nav class="nav" data-i18n-aria-label="nav.ariaLabel">
+        <a href="approvals.html" data-i18n="nav.approvals"></a>
+        <a href="policies.html" data-i18n="nav.policies"></a>
+        <a
+          href="initiatives.html"
+          aria-current="page"
+          data-i18n="nav.initiatives"
+        ></a>
+      </nav>
+
+      <h1 class="page-title" data-i18n="initiatives.title"></h1>
+
+      <section id="token-gate" class="token-gate surface" hidden>
+        <h2 class="section-title" data-i18n="common.tokenHeading"></h2>
+        <p class="helper" data-i18n="common.tokenBody"></p>
+        <div id="token-error" class="error-banner" hidden></div>
+        <form id="token-form">
+          <div class="field">
+            <label class="label" for="token-input" data-i18n="common.tokenLabel"></label>
+            <input
+              id="token-input"
+              name="token"
+              type="password"
+              autocomplete="off"
+              required
+            />
+          </div>
+          <button type="submit" class="btn btn-primary" data-i18n="common.saveToken"></button>
+        </form>
+      </section>
+
+      <div id="app-main" hidden>
+        <div id="error-banner" class="error-banner" hidden></div>
+        <div id="status-toast" class="status-toast" aria-live="polite"></div>
+
+        <section aria-labelledby="create-heading" class="surface create-section">
+          <h2
+            id="create-heading"
+            class="section-title"
+            data-i18n="initiatives.create.heading"
+          ></h2>
+          <form id="create-form">
+            <div class="field">
+              <label
+                class="label"
+                for="create-name"
+                data-i18n="initiatives.fields.name"
+              ></label>
+              <input id="create-name" name="name" type="text" required maxlength="200" />
+            </div>
+            <div class="field">
+              <label
+                class="label"
+                for="create-type"
+                data-i18n="initiatives.fields.type"
+              ></label>
+              <select id="create-type" name="initiative_type" required></select>
+            </div>
+            <div id="client-source-field" class="field" hidden>
+              <label
+                class="label"
+                for="create-client-source"
+                data-i18n="initiatives.fields.clientSource"
+              ></label>
+              <select id="create-client-source" name="client_source"></select>
+            </div>
+            <div class="field">
+              <label
+                class="label"
+                for="create-parent"
+                data-i18n="initiatives.fields.parent"
+              ></label>
+              <select id="create-parent" name="parent_initiative_id"></select>
+            </div>
+            <div class="field">
+              <label
+                class="label"
+                for="create-profile"
+                data-i18n="initiatives.fields.profile"
+              ></label>
+              <select id="create-profile" name="pipeline_profile_id"></select>
+            </div>
+            <button
+              type="submit"
+              id="btn-create"
+              class="btn btn-primary"
+              data-i18n="initiatives.create.submit"
+            ></button>
+          </form>
+        </section>
+
+        <section aria-labelledby="list-heading" style="margin-top: 24px">
+          <h2
+            id="list-heading"
+            class="section-title"
+            data-i18n="initiatives.listHeading"
+          ></h2>
+          <div id="empty-state" class="empty-state" hidden>
+            <h2 data-i18n="initiatives.empty.heading"></h2>
+            <p data-i18n="initiatives.empty.body"></p>
+          </div>
+          <ul id="initiative-list" class="pending-list" hidden></ul>
+        </section>
+
+        <section
+          id="detail-card"
+          class="detail-card surface"
+          aria-labelledby="detail-heading"
+          hidden
+        >
+          <h2
+            id="detail-heading"
+            class="section-title"
+            data-i18n="initiatives.card.heading"
+          ></h2>
+
+          <div class="field">
+            <h3 id="field-name" class="section-title"></h3>
+          </div>
+          <div class="field">
+            <span class="label" data-i18n="initiatives.card.type"></span>
+            <div id="field-type"></div>
+          </div>
+          <div class="field">
+            <span class="label" data-i18n="initiatives.card.status"></span>
+            <div id="field-status"></div>
+          </div>
+          <div class="field">
+            <span class="label" data-i18n="initiatives.card.id"></span>
+            <div id="field-id" class="mono muted"></div>
+          </div>
+          <div class="field" id="field-parent-wrap" hidden>
+            <span class="label" data-i18n="initiatives.card.parent"></span>
+            <div id="field-parent" class="mono muted"></div>
+          </div>
+
+          <section aria-labelledby="profile-heading" class="card-section">
+            <h3
+              id="profile-heading"
+              class="section-title"
+              data-i18n="initiatives.profile.heading"
+            ></h3>
+            <div class="field">
+              <label
+                class="label"
+                for="card-profile"
+                data-i18n="initiatives.fields.profile"
+              ></label>
+              <select id="card-profile"></select>
+            </div>
+            <button
+              type="button"
+              id="btn-assign-profile"
+              class="btn btn-primary"
+              data-i18n="initiatives.profile.assign"
+            ></button>
+          </section>
+
+          <section aria-labelledby="stages-heading" class="card-section">
+            <h3
+              id="stages-heading"
+              class="section-title"
+              data-i18n="initiatives.stages.heading"
+            ></h3>
+            <p id="stages-empty" class="helper" data-i18n="initiatives.stages.empty" hidden></p>
+            <ul id="stages-list" class="stage-list"></ul>
+          </section>
+
+          <section aria-labelledby="link-heading" class="card-section">
+            <h3
+              id="link-heading"
+              class="section-title"
+              data-i18n="initiatives.link.heading"
+            ></h3>
+            <p id="linked-project" class="muted"></p>
+            <div class="field">
+              <label
+                class="label"
+                for="link-project"
+                data-i18n="initiatives.link.project"
+              ></label>
+              <select id="link-project"></select>
+            </div>
+            <button
+              type="button"
+              id="btn-link-project"
+              class="btn btn-secondary"
+              data-i18n="initiatives.link.submit"
+            ></button>
+          </section>
+
+          <section aria-labelledby="cost-heading" class="card-section">
+            <h3
+              id="cost-heading"
+              class="section-title"
+              data-i18n="initiatives.cost.heading"
+            ></h3>
+            <p id="cost-empty" class="helper" data-i18n="initiatives.cost.empty" hidden></p>
+            <ul id="cost-list" class="cost-list"></ul>
+            <form id="cost-form">
+              <div class="field">
+                <label
+                  class="label"
+                  for="cost-task"
+                  data-i18n="initiatives.cost.task"
+                ></label>
+                <select id="cost-task" required></select>
+              </div>
+              <div class="field">
+                <label
+                  class="label"
+                  for="cost-kind"
+                  data-i18n="initiatives.cost.kind"
+                ></label>
+                <select id="cost-kind" required></select>
+              </div>
+              <div class="field">
+                <label
+                  class="label"
+                  for="cost-amount"
+                  data-i18n="initiatives.cost.amount"
+                ></label>
+                <input
+                  id="cost-amount"
+                  type="text"
+                  inputmode="decimal"
+                  required
+                />
+                <p class="helper" data-i18n="initiatives.money.helper"></p>
+              </div>
+              <button
+                type="submit"
+                id="btn-cost"
+                class="btn btn-primary"
+                data-i18n="initiatives.cost.submit"
+              ></button>
+            </form>
+          </section>
+
+          <section
+            id="economics-section"
+            aria-labelledby="economics-heading"
+            class="card-section"
+            hidden
+          >
+            <h3
+              id="economics-heading"
+              class="section-title"
+              data-i18n="initiatives.economics.heading"
+            ></h3>
+            <p
+              id="economics-no-project"
+              class="helper"
+              data-i18n="initiatives.economics.noProject"
+              hidden
+            ></p>
+            <form id="economics-form">
+              <div class="field">
+                <label
+                  class="label"
+                  for="econ-order"
+                  data-i18n="initiatives.economics.orderValue"
+                ></label>
+                <input id="econ-order" type="text" inputmode="decimal" />
+                <p class="helper" data-i18n="initiatives.money.helper"></p>
+              </div>
+              <div class="field">
+                <label
+                  class="label"
+                  for="econ-acceptance"
+                  data-i18n="initiatives.economics.acceptance"
+                ></label>
+                <select id="econ-acceptance"></select>
+              </div>
+              <div class="field">
+                <label
+                  class="label"
+                  for="econ-rework"
+                  data-i18n="initiatives.economics.rework"
+                ></label>
+                <input id="econ-rework" type="text" inputmode="decimal" />
+              </div>
+              <div class="field">
+                <span class="label" data-i18n="initiatives.economics.margin"></span>
+                <div id="econ-margin" class="muted"></div>
+              </div>
+              <button
+                type="submit"
+                id="btn-economics"
+                class="btn btn-primary"
+                data-i18n="initiatives.economics.submit"
+              ></button>
+            </form>
+          </section>
+        </section>
+      </div>
+    </main>
+    <script src="js/auth.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/initiatives.js"></script>
+  </body>
+</html>

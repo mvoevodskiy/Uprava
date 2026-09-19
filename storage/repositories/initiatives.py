@@ -77,6 +77,15 @@ async def get_profile_by_code(
     return result.scalar_one_or_none()
 
 
+async def list_profiles(
+    session: AsyncSession, *, limit: int = 100
+) -> list[PipelineProfile]:
+    result = await session.execute(
+        select(PipelineProfile).order_by(PipelineProfile.code).limit(limit)
+    )
+    return list(result.scalars().all())
+
+
 async def list_stages(
     session: AsyncSession, *, initiative_id: uuid.UUID | str
 ) -> list[InitiativeStage]:

@@ -18,6 +18,7 @@ from apps.api.schemas import (
     InitiativeUpdate,
     LinkInitiativePatch,
     LinkedProjectSummary,
+    PipelineProfileOut,
     ProfileAssign,
     ProjectEconomicsOut,
     ProjectEconomicsPatch,
@@ -102,6 +103,17 @@ async def _to_initiative_out(
         created_at=initiative.created_at,
         updated_at=initiative.updated_at,
     )
+
+
+@router.get("/pipeline-profiles", response_model=list[PipelineProfileOut])
+async def list_pipeline_profiles(
+    session: AsyncSession = Depends(get_session),
+    _: str = Depends(require_owner),
+    limit: int = Query(default=100, ge=1, le=200),
+) -> list[PipelineProfileOut]:
+    """List seeded PipelineProfiles for Owner UI select (D-07: no profiles-only page)."""
+    rows = await initiatives_repo.list_profiles(session, limit=limit)
+    return [PipelineProfileOut.model_validate(r) for r in rows]
 
 
 @router.post("/initiatives", response_model=InitiativeOut, status_code=201)
