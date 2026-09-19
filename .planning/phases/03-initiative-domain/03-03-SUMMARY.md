@@ -78,7 +78,7 @@ Each task was committed atomically:
 1. **Task 1: Create / profile / stage domain services** - `dc1877a` (feat)
 2. **Task 2: Cost write + commercial aggregate + margin** - `1a2a1b3` (feat)
 
-**Plan metadata:** _(see docs commit below)_
+**Plan metadata:** `c104e67` (docs: complete plan)
 
 ## Files Created/Modified
 
