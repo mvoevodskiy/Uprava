@@ -79,7 +79,7 @@ Each task was committed atomically:
 2. **Task 2: Alembic 0003 expand migration** - `5c3f70a` (feat)
 3. **Task 3: Seed profiles + migrate** - `6a5ea7e` (feat)
 
-**Plan metadata:** see final docs commit on main after this SUMMARY
+**Plan metadata:** `ef662c0` (docs: complete plan)
 
 ## Files Created/Modified
 
