@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: phase_complete
-last_updated: "2026-09-18T23:46:35.840Z"
+last_updated: "2026-09-19T00:40:59.368Z"
 progress:
   total_phases: 8
   completed_phases: 2
@@ -28,7 +28,6 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
 - Optional: off-box encrypted backup destination (still TODO)
 
-
 ## Blocked
 
 - EDGE shell/DNS: jump-only access to `mp.aaa0.ru` — Owner must create `uprava-dev.mp.aaa0.ru` + TLS (SpaceWeb DNS)
@@ -37,6 +36,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-19 | Interaction language locked: Owner ↔ агенты/GSD только на русском (`response_language: ru`; PROJECT.md Constraints) |
 | 2026-09-18 | 02-08: Startup OPA sync soft-fails like promote/revoke — DB SoT; never fail-open |
 | 2026-09-18 | 02-08: Ansible OPA_URL + `up -d api opa`; compose opa left as 02-03 |
 | 2026-09-18 | 02-07: Always-allow unchecked checkbox only after Approve; sessionStorage Bearer; StaticFiles at /ui |
