@@ -75,7 +75,7 @@ Each task was committed atomically:
 1. **Task 1: Schemas + initiatives router** - `145a644` (feat)
 2. **Task 2: Project link/economics + integration unskip API cases** - `43105ea` (feat)
 
-**Plan metadata:** (docs commit after this SUMMARY)
+**Plan metadata:** `fd61621` (docs: complete plan)
 
 ## Files Created/Modified
 
