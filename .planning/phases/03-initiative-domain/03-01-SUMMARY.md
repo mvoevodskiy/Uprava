@@ -73,7 +73,7 @@ Each task was committed atomically:
 1. **Task 1: Unit Nyquist stubs (enums, aggregate, profile, i18n)** - `473e534` (test)
 2. **Task 2: Integration stub + VALIDATION map** - `4f5b6bd` (test)
 
-**Plan metadata:** _(pending final docs commit)_
+**Plan metadata:** `e30af87` (docs: complete plan)
 
 ## Files Created/Modified
 
