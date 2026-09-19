@@ -2,12 +2,12 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: phase_complete
-last_updated: "2026-09-19T00:40:59.368Z"
+status: ready_to_execute
+last_updated: "2026-09-19T01:08:33.000Z"
 progress:
   total_phases: 8
   completed_phases: 2
-  total_plans: 10
+  total_plans: 16
   completed_plans: 10
   percent: 25
 ---
@@ -22,8 +22,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Now
 
-- **Phase 3 context gathered** — SPEC + CONTEXT locked (2026-09-19); resume: `.planning/phases/03-initiative-domain/03-CONTEXT.md`
-- **Next:** `/gsd-plan-phase 3` (Initiative domain)
+- **Phase 3 planned** — 6 plans (waves 0–5); UI-SPEC approved; plan-check passed (1 scope FLAG on 03-05)
+- **Next:** `/gsd-execute-phase 3`
+- Resume: `.planning/phases/03-initiative-domain/03-01-PLAN.md`
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
 - Optional: off-box encrypted backup destination (still TODO)
@@ -36,6 +37,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-19 | Phase 3 planned: 03-01..03-06 waves 0–5; D-04/D-07/D-08 cited; Nyquist fail-closed verifies |
 | 2026-09-19 | Phase 3 discuss: economics on Project; profile JSONB+stages; commercial GET+exclusion; UI i18n dictionaries only; CLIENT_DELIVERY auto-Project |
 | 2026-09-19 | Interaction language locked: Owner ↔ агенты/GSD только на русском (`response_language: ru`; PROJECT.md Constraints) |
 | 2026-09-18 | 02-08: Startup OPA sync soft-fails like promote/revoke — DB SoT; never fail-open |

@@ -508,17 +508,13 @@ function rublesToMinor(input) {
 
 **If this table is empty:** N/A — assumptions listed above for planner confirmation only where discretionary.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Should non-CLIENT_DELIVERY Initiatives offer “create linked Project” shortcut in Phase 3 UI?**
-   - What we know: D-16 forbids auto-create; cost needs Tasks under a Project (D-09).
-   - What's unclear: Whether Phase 3 UI must include link/create Project controls or only API.
-   - Recommendation: API `PATCH .../link-initiative` + optional minimal “привязать проект” on card if time; otherwise document Owner uses existing `/projects` + link API. Prefer **link existing Project** over second create path to avoid scope creep.
+   - **RESOLVED (plans 03-03/03-04/03-05):** Owner Bearer `PATCH /projects/{id}/link-initiative` is mandatory. Card includes minimal “link existing Project” control — **not** a second Project create wizard. Prefer link existing over create (D-16).
 
 2. **`spent_minor` maintenance**
-   - What we know: SPEC lists `spent` on Initiative.
-   - What's unclear: Whether Phase 3 updates `spent_minor` on each cost POST or leaves 0 until reporting phase.
-   - Recommendation: **Increment `spent_minor` on cost create** (same txn) — cheap consistency; or leave unused and compute from attributions only. Prefer **compute from attributions** as SoT and keep `spent_minor` nullable/0 unused to avoid dual-write — flag for planner pick (single SoT).
+   - **RESOLVED (plans 03-02/03-03):** Attributions are SoT for development cost totals. Do **not** dual-write/increment `spent_minor` on cost create; column remains NOT NULL default 0 (unused counter). Totals computed from `cost_attributions`.
 
 ## Environment Availability
 
@@ -697,9 +693,9 @@ No `.cursor/rules/` directory and no root `CLAUDE.md` / project skill packs unde
 | Architecture | HIGH | Locked D-01..D-21 + Phase 2 static UI / domain service patterns |
 | Pitfalls | HIGH | task_id vs auto-Project, filter drift, migration defaults |
 
-### Open Questions
-- UI vs API-only for linking Project on non-CLIENT_DELIVERY (recommend link API ± minimal UI).
-- Dual-write `spent_minor` vs attributions-as-SoT (recommend attributions SoT).
+### Open Questions (RESOLVED)
+- Link Project: Bearer `PATCH .../link-initiative` + minimal card UI — locked in plans 03-03/03-04/03-05.
+- `spent_minor`: attributions SoT; no dual-write — locked in plans 03-02/03-03.
 
 ### Ready for Planning
-Research complete. Planner can now create PLAN.md files. (Orchestrator commits — researcher did not git commit.)
+Research complete. Plans created; open questions resolved above.

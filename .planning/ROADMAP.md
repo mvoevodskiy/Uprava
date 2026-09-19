@@ -2,7 +2,7 @@
 
 ## Current position
 
-**Phase 2 complete** (OPA default-deny + Approvals + Ansible/OPA wiring). EDGE still on legacy `uklad-dev.mp.aaa0.ru` until Owner applies `infra/edge/CUTOVER.md` → `uprava-dev`. Next: Phase 3 (Initiative schema) after verify-work.
+**Phase 3 planned** (6 plans, waves 0–5). Phase 2 complete (OPA + Approvals). EDGE still on legacy `uklad-dev.mp.aaa0.ru` until Owner applies `infra/edge/CUTOVER.md` → `uprava-dev`. Next: `/gsd-execute-phase 3`.
 
 ## Phases
 
@@ -86,7 +86,33 @@ Plans:
   2. Development cost is attributed on Task/TaskRun for all types
   3. Owner-directed spend is excluded from commercial AI Cost Ratio signals
 
-**Plans:** TBD
+**Plans:** 6 plans
+
+Plans:
+
+**Wave 0**
+
+- [ ] 03-01-PLAN.md — Nyquist Wave 0 stubs (enums, aggregate, profile, i18n, integration)
+
+**Wave 1** *(blocked on Wave 0)*
+
+- [ ] 03-02-PLAN.md — Alembic 0003 + models/enums + seed PipelineProfiles
+
+**Wave 2** *(blocked on Wave 1)*
+
+- [ ] 03-03-PLAN.md — Domain services (create, profile, cost, commercial aggregate)
+
+**Wave 3** *(blocked on Wave 2)*
+
+- [ ] 03-04-PLAN.md — Owner Bearer HTTP APIs (initiatives, costs, economics, link)
+
+**Wave 4** *(blocked on Wave 3)*
+
+- [ ] 03-05-PLAN.md — Owner static UI + ru.json i18n migration
+
+**Wave 5** *(blocked on Wave 4)*
+
+- [ ] 03-06-PLAN.md — Unskip/green Nyquist + M0 regression + VALIDATION sign-off
 
 ### Phase 4: Runtime & Gateway (M2–M3)
 
@@ -128,4 +154,4 @@ Plans:
 3. Next schema migration can add Initiative without breaking M0 Task model
 
 ---
-*Last updated: 2026-09-18*
+*Last updated: 2026-09-19*
