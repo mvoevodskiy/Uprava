@@ -13,6 +13,7 @@ from apps.api.routes.api import router
 from apps.api.routes.approvals import router as approvals_router
 from apps.api.routes.policies import router as policies_router
 from apps.api.settings import get_settings
+from domain.initiatives.seed_profiles import seed_profiles
 from domain.policies.matrix import sync_enabled_matrix_to_opa
 from domain.policies.seed import seed_approval_matrix
 from governance.policy_client import OpaClient
@@ -24,6 +25,21 @@ logger = logging.getLogger(__name__)
 
 # apps/api/main.py → repo root / apps/web (Owner Approvals static UI)
 _WEB_DIR = Path(__file__).resolve().parents[2] / "apps" / "web"
+
+
+async def _startup_seed_pipeline_profiles() -> None:
+    """Idempotent PipelineProfile seed (D-05); soft-fail so API can start without profiles."""
+    factory = get_session_factory()
+    try:
+        async with factory() as session:
+            await seed_profiles(session)
+            await session.commit()
+            logger.info("PipelineProfile seed completed at startup")
+    except Exception:
+        logger.warning(
+            "PipelineProfile seed failed at startup (continuing; profiles may be missing)",
+            exc_info=True,
+        )
 
 
 async def _startup_seed_and_sync_opa() -> None:
@@ -71,6 +87,7 @@ async def _startup_seed_and_sync_opa() -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await _startup_seed_and_sync_opa()
+    await _startup_seed_pipeline_profiles()
     yield
 
 
