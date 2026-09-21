@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: Executing Phase 4
-last_updated: "2026-09-21T14:54:58.508Z"
+last_updated: "2026-09-21T15:04:37.955Z"
 progress:
   total_phases: 9
   completed_phases: 3
   total_plans: 26
-  completed_plans: 23
-  percent: 88
+  completed_plans: 24
+  percent: 92
 ---
 
 # STATE — Управа
@@ -24,7 +24,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Now
 
-- **Phase 4:** Runtime & Gateway — **04-01..04-06 + 04-10 complete** (LiteLLM/COST-01 live); next **04-08** (UI) then **04-07** (Runtime)
+- **Phase 4:** Runtime & Gateway — **04-01..04-06 + 04-08 + 04-10 complete**; next **04-07** (Runtime) then **04-09**
 - Optional: `/gsd-secure-phase 3` — security review Phase 3
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
@@ -39,6 +39,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-21 | 04-08: Owner UI domain ops via gatewayExecute only; deep-link `/ui/approvals.html?id=` (D-09..D-12) |
+| 2026-09-21 | 04-08: `policy.list` + `agent.credential.list` R0 so Policies/Agents work after REST 410 |
 | 2026-09-21 | 04-06: Floor amount_minor `(in*rate+out*rate)//1000`; bare aliases → `custom_llm_provider=openai` |
 | 2026-09-21 | 04-06: COST-01 best-effort — skip metric on no price; writer fail ≠ model fail (D-26) |
 | 2026-09-21 | 04-05: D-14 per-Agent FK; Runtime (04-07) uses Task agent credential — not shared token |
@@ -108,6 +110,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| 04 | 08 | 7min | 2 | 20 |
 | 04 | 06 | 5min | 2 | 6 |
 | 04 | 05 | 5min | 2 | 9 |
 | 04 | 10 | 8min | 2 | 15 |

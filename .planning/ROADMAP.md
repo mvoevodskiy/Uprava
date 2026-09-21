@@ -157,7 +157,7 @@ Plans:
 **Wave 6** *(blocked on Wave 5; 06 ∥ 08)*
 
 - [x] 04-06-PLAN.md — LiteLLM + YAML pricing + best-effort COST-01 writer
-- [ ] 04-08-PLAN.md — Owner UI gateway.js + Agents page
+- [x] 04-08-PLAN.md — Owner UI gateway.js + Agents page
 
 **Wave 7** *(blocked on Wave 6 / 04-06)*
 
@@ -211,4 +211,4 @@ Plans:
 3. Next schema migration can add Initiative without breaking M0 Task model
 
 ---
-*Last updated: 2026-09-21 (Phase 4: 04-06 LiteLLM/COST-01 complete; next 04-08 UI)*
+*Last updated: 2026-09-21 (Phase 4: 04-08 Owner UI Gateway + Agents complete; next 04-07 Runtime)*
