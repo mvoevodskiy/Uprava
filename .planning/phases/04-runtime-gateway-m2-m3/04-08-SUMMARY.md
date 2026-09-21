@@ -84,7 +84,7 @@ completed: 2026-09-21
 1. **Task 1: gateway.js + tool-map + migrate Initiatives/Approvals/Policies** - `9159235` (feat)
 2. **Task 2: Agents page + i18n unit coverage** - `d67ed26` (feat)
 
-**Plan metadata:** _(pending final docs commit)_
+**Plan metadata:** `f806ca4` (docs)
 
 ## Files Created/Modified
 
