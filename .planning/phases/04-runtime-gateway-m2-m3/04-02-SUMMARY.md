@@ -105,7 +105,7 @@ Each task was committed atomically:
 - **Issue:** `requirements.mark-complete` from plan frontmatter checked PLT-03 before Gateway exists
 - **Fix:** Unchecked PLT-03 in REQUIREMENTS.md; remains open until Gateway/410 waves
 - **Files modified:** `.planning/REQUIREMENTS.md`
-- **Commit:** _(same docs follow-up)_
+- **Commit:** `29e0ccf`
 
 ## Auth Gates
 
