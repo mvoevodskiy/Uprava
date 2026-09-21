@@ -19,6 +19,9 @@ dependencies = [
   "redis>=5.2.0",
   "httpx>=0.28.0",
   "psycopg[binary]>=3.2.0",
+  "langgraph==1.2.11",
+  "langgraph-checkpoint-postgres==3.1.2",
+  "litellm==1.102.0",
 ]
 
 [project.optional-dependencies]
