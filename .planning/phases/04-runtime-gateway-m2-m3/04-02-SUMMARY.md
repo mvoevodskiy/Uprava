@@ -79,7 +79,7 @@ Each task was committed atomically:
 2. **Task 2: Pin deps + install into .venv** - `a177d6b` (feat)
 3. **Task 3: Alembic 0004 + ORM + Settings + price YAML** - `4dbf729` (feat)
 
-**Plan metadata:** _(pending final docs commit)_
+**Plan metadata:** `99982fe` (docs: complete plan)
 
 ## Files Created/Modified
 
