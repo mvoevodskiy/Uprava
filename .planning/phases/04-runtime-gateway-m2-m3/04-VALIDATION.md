@@ -3,7 +3,7 @@ phase: 4
 slug: runtime-gateway-m2-m3
 status: draft
 nyquist_compliant: false
-wave_0_complete: false
+wave_0_complete: true
 created: 2026-09-21
 ---
 
@@ -39,31 +39,33 @@ created: 2026-09-21
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 04-01-01 | 01 | 0 | PLT-03 | T-04-01 | Gateway stubs red | integration | `pytest tests/integration/test_gateway_m3.py -q` | ❌ W0 | ⬜ pending |
-| 04-01-02 | 01 | 0 | COST-01 / SPEC | T-04-02 | Runtime stubs red | integration | `pytest tests/integration/test_runtime_m2.py -q` | ❌ W0 | ⬜ pending |
-| 04-02-* | 02 | 1 | PLT-03 / COST-01 | T-04-SC | deps + DDL + price YAML | unit | `.venv/bin/python -c "import langgraph, litellm"` | ❌ W0 | ⬜ pending |
-| 04-03-* | 03 | 2 | PLT-03 | T-04-01..03 | Gateway pipeline + idempotency | unit+int | `pytest tests/unit/test_gateway_idempotency.py -q` | ❌ W0 | ⬜ pending |
-| 04-04-* | 04 | 3 | PLT-03 | T-04-01 | domain executors + registry | unit | `python -c "from domain.tools.registry import get_registry"` | ❌ W0 | ⬜ pending |
-| 04-10-* | 10 | 4 | PLT-03 | T-04-01..03 | OPA seed + 410 Gone | integration | `pytest tests/integration/test_gateway_m3.py -q -k 'gateway_allow_deny or gone_410'` | ❌ W0 | ⬜ pending |
-| 04-05-* | 05 | 5 | PLT-03 | T-04-01 | Agent creds hash/revoke | integration | `pytest tests/integration/test_gateway_m3.py -q -k agent_deny` | ❌ W0 | ⬜ pending |
-| 04-06-* | 06 | 6 | COST-01 | T-04-07 | LiteLLM→cost best-effort | unit+int | `pytest tests/unit/test_pricing.py tests/integration/test_gateway_m3.py -q -k cost` | ❌ W0 | ⬜ pending |
+| 04-01-01 | 01 | 0 | PLT-03 | T-04-01 | Gateway stubs (skipped) | integration | `pytest tests/integration/test_gateway_m3.py -q` | ✅ | ⬜ pending |
+| 04-01-02 | 01 | 0 | COST-01 / SPEC | T-04-02 | Runtime stubs (skipped) | integration | `pytest tests/integration/test_runtime_m2.py -q` | ✅ | ⬜ pending |
+| 04-01-03 | 01 | 0 | COST-01 | T-04-07 | Pricing stubs (skipped) | unit | `pytest tests/unit/test_pricing.py -q` | ✅ | ⬜ pending |
+| 04-01-04 | 01 | 0 | PLT-03 | T-04-02 | Idempotency stubs (skipped) | unit | `pytest tests/unit/test_gateway_idempotency.py -q` | ✅ | ⬜ pending |
+| 04-02-* | 02 | 1 | PLT-03 / COST-01 | T-04-SC | deps + DDL + price YAML | unit | `.venv/bin/python -c "import langgraph, litellm"` | ❌ | ⬜ pending |
+| 04-03-* | 03 | 2 | PLT-03 | T-04-01..03 | Gateway pipeline + idempotency | unit+int | `pytest tests/unit/test_gateway_idempotency.py -q` | ✅ | ⬜ pending |
+| 04-04-* | 04 | 3 | PLT-03 | T-04-01 | domain executors + registry | unit | `python -c "from domain.tools.registry import get_registry"` | ❌ | ⬜ pending |
+| 04-10-* | 10 | 4 | PLT-03 | T-04-01..03 | OPA seed + 410 Gone | integration | `pytest tests/integration/test_gateway_m3.py -q -k 'gateway_allow_deny or gone_410'` | ✅ | ⬜ pending |
+| 04-05-* | 05 | 5 | PLT-03 | T-04-01 | Agent creds hash/revoke | integration | `pytest tests/integration/test_gateway_m3.py -q -k agent_deny` | ✅ | ⬜ pending |
+| 04-06-* | 06 | 6 | COST-01 | T-04-07 | LiteLLM→cost best-effort | unit+int | `pytest tests/unit/test_pricing.py tests/integration/test_gateway_m3.py -q -k cost` | ✅ | ⬜ pending |
 | 04-08-* | 08 | 6 | UI-SPEC | T-04-05 | gateway.js + Agents UI | unit | `pytest tests/unit/test_i18n_dictionary.py -q` | ✅ extend | ⬜ pending |
-| 04-07-* | 07 | 7 | PLT-03 / COST-01 | T-04-06 | Runtime not-SoT | integration | `pytest tests/integration/test_runtime_m2.py -q` | ❌ W0 | ⬜ pending |
-| 04-09-* | 09 | 8 | PLT-03 §22 | T-04-03 | §22 + Nyquist green | integration | `pytest tests -q` | ❌ W0 | ⬜ pending |
+| 04-07-* | 07 | 7 | PLT-03 / COST-01 | T-04-06 | Runtime not-SoT | integration | `pytest tests/integration/test_runtime_m2.py -q` | ✅ | ⬜ pending |
+| 04-09-* | 09 | 8 | PLT-03 §22 | T-04-03 | §22 + Nyquist green | integration | `pytest tests -q` | ✅ | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
-*Planner MUST refine Task IDs to match actual PLAN frontmatter; Wave 0 plan creates missing stubs first.*
+*Wave 0 stubs created in plan 04-01; later plans unskip. Plan order waves: 01 stubs → 02 DDL/deps → 03 gateway → 04 domain executors → 10 OPA+410 → 05 agent → 06 litellm → 07 runtime → 08 UI → 09 §22+Nyquist.*
 
 ---
 
 ## Wave 0 Requirements
 
-- [ ] `tests/integration/test_gateway_m3.py` — PLT-03 / idempotency / 410 / identity / external read / cost live
-- [ ] `tests/integration/test_runtime_m2.py` — AgentRuntime not-SoT + OWNER_DIRECTED
-- [ ] `tests/unit/test_pricing.py` — YAML × usage → minor; skip path
-- [ ] `tests/unit/test_gateway_idempotency.py` — concurrent in_progress
-- [ ] `tests/conftest.py` — `gateway_execute` helper + Agent token fixture
+- [x] `tests/integration/test_gateway_m3.py` — PLT-03 / idempotency / 410 / identity / external read / cost live
+- [x] `tests/integration/test_runtime_m2.py` — AgentRuntime not-SoT + OWNER_DIRECTED
+- [x] `tests/unit/test_pricing.py` — YAML × usage → minor; skip path
+- [x] `tests/unit/test_gateway_idempotency.py` — concurrent in_progress
+- [x] `tests/conftest.py` — `gateway_execute` helper + Agent token fixture
 - [ ] Update `test_api_m0.py` / `test_initiatives_m2.py` / `test_approvals_m1.py` for 410 + Gateway
 - [ ] `.venv/bin/pip install langgraph==1.2.11 langgraph-checkpoint-postgres==3.1.2 litellm==1.102.0` (+ pyproject deps)
 
@@ -94,11 +96,11 @@ created: 2026-09-21
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 180s
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 180s
 - [ ] `nyquist_compliant: true` set in frontmatter after Wave 0 green
 
-**Approval:** pending
+**Approval:** pending (`nyquist_compliant` stays false until plan 04-09 unskips and full suite is green)

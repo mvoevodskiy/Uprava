@@ -7,6 +7,7 @@ OPA mock helpers use httpx.MockTransport. Documented paths (Phase 2):
 
 from __future__ import annotations
 
+import uuid
 from typing import Any, Callable, Literal
 
 import httpx
@@ -19,6 +20,42 @@ OPA_DECISION_PATH = "/v1/data/uprava/authz/decision"
 OPA_MATRIX_PATH = "/v1/data/uprava/approval_matrix"
 
 OpaMockMode = Literal["allow", "approval_required", "deny", "http_500", "no_result"]
+
+
+async def gateway_execute(
+    client: httpx.AsyncClient,
+    tool_id: str,
+    payload: dict[str, Any],
+    *,
+    headers: dict[str, str],
+    idempotency_key: str | None = None,
+) -> httpx.Response:
+    """POST /v1/gateway/execute with auto UUID idempotency_key when omitted.
+
+    Thin harness for Phase 4 plans; full Gateway behavior lands in 04-03+.
+    """
+    key = idempotency_key if idempotency_key is not None else str(uuid.uuid4())
+    body = {
+        "tool_id": tool_id,
+        "payload": payload,
+        "idempotency_key": key,
+    }
+    return await client.post("/v1/gateway/execute", json=body, headers=headers)
+
+
+def agent_auth_headers(token: str = "dev-agent-token") -> dict[str, str]:
+    """Factory placeholder for Agent Bearer headers (filled in plan 04-05)."""
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def agent_auth_headers_fixture() -> Callable[[str], dict[str, str]]:
+    """Fixture hook: call agent_auth_headers_fixture(token=...) → Agent Bearer headers."""
+
+    def _factory(token: str = "dev-agent-token") -> dict[str, str]:
+        return agent_auth_headers(token)
+
+    return _factory
 
 
 def build_opa_mock_handler(
