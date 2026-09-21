@@ -52,6 +52,10 @@ created: 2026-09-21
 | 04-08-* | 08 | 6 | UI-SPEC | T-04-05 | gateway.js + Agents UI | unit | `pytest tests/unit/test_i18n_dictionary.py -q` | ✅ | ✅ |
 | 04-07-* | 07 | 7 | PLT-03 / COST-01 | T-04-06 | Runtime not-SoT | integration | `pytest tests/integration/test_runtime_m2.py -q` | ✅ | ✅ |
 | 04-09-* | 09 | 8 | PLT-03 §22 | T-04-03 | §22 + Nyquist green | integration | `pytest tests -q` | ✅ | ✅ |
+| 04-11-01 | 11 | gap | PLT-03 / Gap B | T-04-11-01..02 | changeToken i18n keys | unit | `pytest tests/unit/test_i18n_dictionary.py -q` | ⬜ | ⬜ |
+| 04-11-02 | 11 | gap | PLT-03 / Gap B | T-04-11-01 | deny banner onChangeToken wiring | unit+static | `pytest tests/unit/test_i18n_dictionary.py -q && rg -n "onChangeToken\|changeToken" apps/web/js/gateway.js apps/web/js/agents.js apps/web/js/approvals.js apps/web/js/initiatives.js \| grep -v '^#' \| head -40` | ⬜ | ⬜ |
+| 04-12-01 | 12 | gap | PLT-03 / Gap A | T-04-12-01 | Ansible force-recreate OPA + ops probe | static | `rg -n "force-recreate" infra/ansible/roles/uprava_core/tasks/main.yml docs/ops/opa-m1.md \| grep -v '^#'` | ⬜ | ⬜ |
+| 04-12-02 | 12 | gap | PLT-03 / Gap A | T-04-12-02 | Real Rego owner_gateway allow | unit | `pytest tests/unit/test_authz_rego_owner_gateway.py -q` | ⬜ | ⬜ |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
