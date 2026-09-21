@@ -1,13 +1,10 @@
-"""Approvals M1 create / resolve / expire / conflict (D-10–D-13, PLT-02).
-
-Threat: T-02-02 — second resolve with stale version → 409.
-Auth (T-02-03): Bearer required on all resolve paths.
-"""
+"""Approvals M1 — retired REST → 410; approve/reject via Gateway (D-35 / PLT-03)."""
 
 from __future__ import annotations
 
 import os
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -23,7 +20,6 @@ os.environ.setdefault(
     "postgresql+psycopg://uprava:uprava@127.0.0.1:5434/uprava",
 )
 os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:6381/0")
-# Integration tests exercise PEP/OPA path — kill switches off so matrix decisions reach OPA mock.
 os.environ["DISABLE_ALL_EXTERNAL_WRITES"] = "false"
 os.environ["DISABLE_FINANCIAL_ACTIONS"] = "false"
 os.environ["DISABLE_WORKERS"] = "false"
@@ -34,12 +30,13 @@ os.environ["DISABLE_OUTBOUND_NETWORK"] = "false"
 from apps.api.deps import get_opa_client, get_policy_service
 from apps.api.main import create_app
 from apps.api.settings import Settings, get_settings
+from domain.approvals.service import create_action_request_with_approval
 from domain.policies.seed import seed_approval_matrix
 from governance.policy_client import OpaClient
 from governance.policy_service import PolicyService
 from storage.db.models import Approval
 from storage.db.session import SessionLocal
-from tests.conftest import build_opa_mock_handler
+from tests.conftest import gateway_execute
 
 
 def _settings() -> Settings:
@@ -65,7 +62,7 @@ def auth_headers() -> dict[str, str]:
 async def client_factory(opa_mock_transport):
     """Build ASGI client with injectable OPA mock mode."""
 
-    async def _make(mode: str = "approval_required") -> AsyncClient:
+    async def _make(mode: str = "allow") -> tuple[AsyncClient, object, httpx.AsyncClient]:
         settings = _settings()
         get_settings.cache_clear()
         transport = opa_mock_transport(mode)
@@ -82,232 +79,153 @@ async def client_factory(opa_mock_transport):
             await seed_approval_matrix(session)
             await session.commit()
 
-        return AsyncClient(transport=ASGITransport(app=app), base_url="http://test"), app, http
+        return (
+            AsyncClient(transport=ASGITransport(app=app), base_url="http://test"),
+            app,
+            http,
+        )
 
     return _make
 
 
-async def _running_task(client: AsyncClient, headers: dict[str, str]) -> str:
-    project = await client.post("/projects", headers=headers, json={"name": "gov-m1"})
-    assert project.status_code == 201, project.text
-    project_id = project.json()["id"]
-    task = await client.post(
-        "/tasks",
-        headers=headers,
-        json={"project_id": project_id, "title": "needs approval"},
-    )
-    assert task.status_code == 201, task.text
-    task_id = task.json()["id"]
-    for target in ("READY", "LEASED", "RUNNING"):
-        tr = await client.post(
-            f"/tasks/{task_id}/transition",
-            headers=headers,
-            json={"target": target},
+async def _seed_pending_approval() -> tuple[str, int]:
+    """Create Approval SoT directly (REST /actions/request is 410)."""
+    async with SessionLocal() as session:
+        await seed_approval_matrix(session)
+        _ar, approval = await create_action_request_with_approval(
+            session,
+            action_type="spend_above_limit",
+            actor_id="owner",
+            actor_type="owner",
+            resource={"task_id": str(uuid4())},
+            constraints={},
+            required_actor_type="owner",
+            opa_decision={
+                "allow": True,
+                "approval_required": True,
+                "constraints": {},
+                "error": None,
+            },
+            task_id=None,
         )
-        assert tr.status_code == 200, tr.text
-    return task_id
+        await session.commit()
+        return str(approval.id), int(approval.version)
 
 
 @pytest.mark.asyncio
-async def test_create_pending_approval_with_expires_at(client_factory, auth_headers):
-    """D-11 / D-12: approval_required → 202 PENDING + expires_at; Task WAITING_APPROVAL."""
-    client, app, http = await client_factory("approval_required")
+async def test_retired_approvals_and_actions_gone(
+    client_factory, auth_headers: dict[str, str]
+):
+    """D-35: /actions/request and /approvals/* JSON → 410."""
+    client, app, http = await client_factory("allow")
     try:
-        async with client:
-            task_id = await _running_task(client, auth_headers)
-            resp = await client.post(
-                "/actions/request",
-                headers=auth_headers,
-                json={
-                    "action_type": "spend_above_limit",
-                    "resource": {"amount": 5000},
-                    "task_id": task_id,
-                    "environment": "dev",
-                },
-            )
-            assert resp.status_code == 202, resp.text
-            body = resp.json()
-            assert body["decision"] == "approval_required"
-            assert body["approval_id"] is not None
+        action = await client.post(
+            "/actions/request",
+            headers=auth_headers,
+            json={
+                "action_type": "spend_above_limit",
+                "resource": {},
+                "environment": "dev",
+            },
+        )
+        assert action.status_code == 410, action.text
 
-            detail = await client.get(
-                f"/approvals/{body['approval_id']}", headers=auth_headers
-            )
-            assert detail.status_code == 200, detail.text
-            appr = detail.json()
-            assert appr["status"] == "PENDING"
-            assert appr["expires_at"]
-            assert appr["version"] == 1
-            assert appr["action_type"] == "spend_above_limit"
-            assert appr["resource"]["amount"] == 5000
+        listed = await client.get("/approvals", headers=auth_headers)
+        assert listed.status_code == 410, listed.text
 
-            task = await client.get(f"/tasks/{task_id}", headers=auth_headers)
-            assert task.json()["status"] == "WAITING_APPROVAL"
+        aid = str(uuid4())
+        detail = await client.get(f"/approvals/{aid}", headers=auth_headers)
+        assert detail.status_code == 410, detail.text
+
+        approve = await client.post(
+            f"/approvals/{aid}/approve",
+            headers=auth_headers,
+            json={"version": 1},
+        )
+        assert approve.status_code == 410, approve.text
     finally:
+        await client.aclose()
         await http.aclose()
         app.dependency_overrides.clear()
 
 
 @pytest.mark.asyncio
-async def test_approve_with_version_moves_task_to_running(client_factory, auth_headers):
-    """D-13: approve with matching version → APPROVED; Task → RUNNING."""
-    client, app, http = await client_factory("approval_required")
+async def test_gateway_approve_reject(
+    client_factory, auth_headers: dict[str, str]
+):
+    """Approve/reject via Gateway tools after seeding Approval SoT."""
+    client, app, http = await client_factory("allow")
     try:
-        async with client:
-            task_id = await _running_task(client, auth_headers)
-            created = await client.post(
-                "/actions/request",
-                headers=auth_headers,
-                json={
-                    "action_type": "close_project",
-                    "resource": {"project": "alpha"},
-                    "task_id": task_id,
-                },
-            )
-            assert created.status_code == 202, created.text
-            approval_id = created.json()["approval_id"]
-            detail = await client.get(f"/approvals/{approval_id}", headers=auth_headers)
-            version = detail.json()["version"]
+        approval_id, version = await _seed_pending_approval()
+        ok = await gateway_execute(
+            client,
+            "approval.approve",
+            {"approval_id": approval_id, "version": version},
+            headers=auth_headers,
+        )
+        assert ok.status_code == 200, ok.text
+        assert ok.json()["status"] == "ok"
+        assert ok.json()["result"]["status"] == "APPROVED"
 
-            approved = await client.post(
-                f"/approvals/{approval_id}/approve",
-                headers=auth_headers,
-                json={"version": version},
-            )
-            assert approved.status_code == 200, approved.text
-            assert approved.json()["status"] == "APPROVED"
+        # Second approve with stale version → conflict
+        conflict = await gateway_execute(
+            client,
+            "approval.approve",
+            {"approval_id": approval_id, "version": version},
+            headers=auth_headers,
+        )
+        assert conflict.status_code in (200, 409)
+        if conflict.status_code == 200:
+            assert conflict.json()["status"] == "conflict"
 
-            task = await client.get(f"/tasks/{task_id}", headers=auth_headers)
-            assert task.json()["status"] == "RUNNING"
+        # Fresh approval → reject
+        reject_id, reject_ver = await _seed_pending_approval()
+        rejected = await gateway_execute(
+            client,
+            "approval.reject",
+            {
+                "approval_id": reject_id,
+                "version": reject_ver,
+                "reason": "not now",
+            },
+            headers=auth_headers,
+        )
+        assert rejected.status_code == 200, rejected.text
+        assert rejected.json()["status"] == "ok"
+        assert rejected.json()["result"]["status"] == "REJECTED"
     finally:
+        await client.aclose()
         await http.aclose()
         app.dependency_overrides.clear()
 
 
 @pytest.mark.asyncio
-async def test_reject_moves_task_to_failed_with_reason(client_factory, auth_headers):
-    """D-13: reject → Task FAILED + reason in audit."""
-    client, app, http = await client_factory("approval_required")
+async def test_gateway_approve_expired(
+    client_factory, auth_headers: dict[str, str]
+):
+    """Expired Approval cannot be approved via Gateway."""
+    client, app, http = await client_factory("allow")
     try:
-        async with client:
-            task_id = await _running_task(client, auth_headers)
-            created = await client.post(
-                "/actions/request",
-                headers=auth_headers,
-                json={
-                    "action_type": "reallocate_capital",
-                    "resource": {},
-                    "task_id": task_id,
-                },
+        approval_id, version = await _seed_pending_approval()
+        async with SessionLocal() as session:
+            await session.execute(
+                update(Approval)
+                .where(Approval.id == approval_id)
+                .values(expires_at=datetime.now(UTC) - timedelta(hours=1))
             )
-            assert created.status_code == 202, created.text
-            approval_id = created.json()["approval_id"]
-            version = (
-                await client.get(f"/approvals/{approval_id}", headers=auth_headers)
-            ).json()["version"]
+            await session.commit()
 
-            rejected = await client.post(
-                f"/approvals/{approval_id}/reject",
-                headers=auth_headers,
-                json={"version": version, "reason": "budget freeze"},
-            )
-            assert rejected.status_code == 200, rejected.text
-            assert rejected.json()["status"] == "REJECTED"
-
-            task = await client.get(f"/tasks/{task_id}", headers=auth_headers)
-            assert task.json()["status"] == "FAILED"
-
-            audit = await client.get("/audit/events?limit=50", headers=auth_headers)
-            assert audit.status_code == 200
-            types = {e["event_type"] for e in audit.json()}
-            assert "approval.rejected" in types
-            rejected_events = [
-                e for e in audit.json() if e["event_type"] == "approval.rejected"
-            ]
-            assert any(
-                (e.get("payload") or {}).get("reason") == "budget freeze"
-                for e in rejected_events
-            )
+        resp = await gateway_execute(
+            client,
+            "approval.approve",
+            {"approval_id": approval_id, "version": version},
+            headers=auth_headers,
+        )
+        # ApprovalExpiredError → Gateway conflict (HTTP 409)
+        assert resp.status_code == 409, resp.text
+        detail = resp.json().get("detail", resp.json())
+        assert detail.get("status") == "conflict" or "expir" in str(detail).lower()
     finally:
-        await http.aclose()
-        app.dependency_overrides.clear()
-
-
-@pytest.mark.asyncio
-async def test_second_resolve_returns_409(client_factory, auth_headers):
-    """D-13 / T-02-02: optimistic version conflict on second resolve → HTTP 409."""
-    client, app, http = await client_factory("approval_required")
-    try:
-        async with client:
-            task_id = await _running_task(client, auth_headers)
-            created = await client.post(
-                "/actions/request",
-                headers=auth_headers,
-                json={
-                    "action_type": "launch_new_commercial_project",
-                    "resource": {},
-                    "task_id": task_id,
-                },
-            )
-            assert created.status_code == 202, created.text
-            approval_id = created.json()["approval_id"]
-            version = (
-                await client.get(f"/approvals/{approval_id}", headers=auth_headers)
-            ).json()["version"]
-
-            first = await client.post(
-                f"/approvals/{approval_id}/approve",
-                headers=auth_headers,
-                json={"version": version},
-            )
-            assert first.status_code == 200, first.text
-
-            second = await client.post(
-                f"/approvals/{approval_id}/approve",
-                headers=auth_headers,
-                json={"version": version},
-            )
-            assert second.status_code == 409, second.text
-    finally:
-        await http.aclose()
-        app.dependency_overrides.clear()
-
-
-@pytest.mark.asyncio
-async def test_past_expires_at_becomes_expired(client_factory, auth_headers):
-    """D-11: past expires_at → EXPIRED; cannot approve."""
-    client, app, http = await client_factory("approval_required")
-    try:
-        async with client:
-            created = await client.post(
-                "/actions/request",
-                headers=auth_headers,
-                json={
-                    "action_type": "standard_contract",
-                    "resource": {"vendor": "acme"},
-                },
-            )
-            assert created.status_code == 202, created.text
-            approval_id = created.json()["approval_id"]
-
-            async with SessionLocal() as session:
-                await session.execute(
-                    update(Approval)
-                    .where(Approval.id == approval_id)
-                    .values(expires_at=datetime.now(UTC) - timedelta(hours=1))
-                )
-                await session.commit()
-
-            detail = await client.get(f"/approvals/{approval_id}", headers=auth_headers)
-            assert detail.status_code == 200
-            assert detail.json()["status"] == "EXPIRED"
-
-            bad = await client.post(
-                f"/approvals/{approval_id}/approve",
-                headers=auth_headers,
-                json={"version": detail.json()["version"]},
-            )
-            assert bad.status_code == 409, bad.text
-    finally:
+        await client.aclose()
         await http.aclose()
         app.dependency_overrides.clear()

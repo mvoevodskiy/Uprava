@@ -1,6 +1,6 @@
 """Gateway M3 integration tests (PLT-03, COST-01).
 
-Full matrix unskipped across 04-03..04-10. Plan 04-03: missing key + stub execute.
+Full matrix unskipped across 04-03..04-10. Plan 04-10: allow/deny + gone_410.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import uuid
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import func, select
 
 os.environ.setdefault("OWNER_API_TOKEN", "dev-owner-token")
 os.environ.setdefault(
@@ -33,7 +34,9 @@ from apps.api.main import create_app
 from apps.api.settings import Settings, get_settings
 from governance.policy_client import OpaClient
 from governance.policy_service import PolicyService
-from tests.conftest import build_opa_mock_handler
+from storage.db.models import Initiative
+from storage.db.session import get_session_factory
+from tests.conftest import gateway_execute
 
 _SKIP = pytest.mark.skip(reason="M3 Wave 0 stub — unskip in later plan")
 
@@ -81,18 +84,126 @@ async def gateway_client(opa_mock_transport):
         app.dependency_overrides.clear()
 
 
-@_SKIP
+async def _count_initiatives_named(name: str) -> int:
+    factory = get_session_factory()
+    async with factory() as session:
+        result = await session.execute(
+            select(func.count()).select_from(Initiative).where(Initiative.name == name)
+        )
+        return int(result.scalar_one())
+
+
 @pytest.mark.asyncio
-async def test_gateway_allow_deny():
+async def test_gateway_allow_deny(opa_mock_transport, auth_headers):
     """PLT-03: domain mutate via Gateway+OPA allow changes SoT; deny → no SoT change."""
-    assert False, "unskip in plan 04-10"
+    suffix = uuid.uuid4().hex[:8]
+    allow_name = f"gw-allow-{suffix}"
+    deny_name = f"gw-deny-{suffix}"
+
+    # --- allow path ---
+    settings = _settings()
+    get_settings.cache_clear()
+    allow_http = httpx.AsyncClient(
+        transport=opa_mock_transport("allow"), base_url="http://opa.test"
+    )
+    allow_svc = PolicyService(settings=settings, http_client=allow_http)
+    allow_opa = OpaClient(settings=settings, http_client=allow_http)
+    allow_app = create_app()
+    allow_app.dependency_overrides[get_settings] = lambda: settings
+    allow_app.dependency_overrides[get_policy_service] = lambda: allow_svc
+    allow_app.dependency_overrides[get_opa_client] = lambda: allow_opa
+
+    async with AsyncClient(
+        transport=ASGITransport(app=allow_app), base_url="http://test"
+    ) as client:
+        before = await _count_initiatives_named(allow_name)
+        resp = await gateway_execute(
+            client,
+            "initiative.create",
+            {"name": allow_name, "initiative_type": "OWNER_DIRECTED"},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["status"] == "ok"
+        assert body["result"]["name"] == allow_name
+        after = await _count_initiatives_named(allow_name)
+        assert after == before + 1
+
+    await allow_http.aclose()
+    allow_app.dependency_overrides.clear()
+
+    # --- deny path ---
+    deny_http = httpx.AsyncClient(
+        transport=opa_mock_transport("deny"), base_url="http://opa.test"
+    )
+    deny_svc = PolicyService(settings=settings, http_client=deny_http)
+    deny_opa = OpaClient(settings=settings, http_client=deny_http)
+    deny_app = create_app()
+    deny_app.dependency_overrides[get_settings] = lambda: settings
+    deny_app.dependency_overrides[get_policy_service] = lambda: deny_svc
+    deny_app.dependency_overrides[get_opa_client] = lambda: deny_opa
+
+    async with AsyncClient(
+        transport=ASGITransport(app=deny_app), base_url="http://test"
+    ) as client:
+        before_deny = await _count_initiatives_named(deny_name)
+        resp = await gateway_execute(
+            client,
+            "initiative.create",
+            {"name": deny_name, "initiative_type": "OWNER_DIRECTED"},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["status"] == "deny"
+        after_deny = await _count_initiatives_named(deny_name)
+        assert after_deny == before_deny
+
+    await deny_http.aclose()
+    deny_app.dependency_overrides.clear()
 
 
-@_SKIP
 @pytest.mark.asyncio
-async def test_gone_410():
-    """POST /initiatives and POST /actions/request → 410; same use-case via Gateway succeeds when allow."""
-    assert False, "unskip in plan 04-10"
+async def test_gone_410(gateway_client, auth_headers):
+    """POST /initiatives and POST /actions/request → 410; Gateway create succeeds when allow."""
+    client, _app, _http = gateway_client
+
+    init = await client.post(
+        "/initiatives",
+        headers=auth_headers,
+        json={"name": "gone-rest", "initiative_type": "OWNER_DIRECTED"},
+    )
+    assert init.status_code == 410, init.text
+
+    action = await client.post(
+        "/actions/request",
+        headers=auth_headers,
+        json={
+            "action_type": "research_inside_task_budget",
+            "resource": {},
+            "environment": "dev",
+        },
+    )
+    assert action.status_code == 410, action.text
+
+    approvals = await client.get("/approvals", headers=auth_headers)
+    assert approvals.status_code == 410, approvals.text
+
+    live = await client.get("/health/live")
+    assert live.status_code == 200
+    ver = await client.get("/version")
+    assert ver.status_code == 200
+
+    suffix = uuid.uuid4().hex[:8]
+    gw = await gateway_execute(
+        client,
+        "initiative.create",
+        {"name": f"gone-gw-{suffix}", "initiative_type": "OWNER_DIRECTED"},
+        headers=auth_headers,
+    )
+    assert gw.status_code == 200, gw.text
+    assert gw.json()["status"] == "ok"
 
 
 @_SKIP

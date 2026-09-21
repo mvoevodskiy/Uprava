@@ -1,12 +1,13 @@
+"""M0 API integration — health/ops stay direct; former CRUD expects 410 (PLT-03)."""
+
 from __future__ import annotations
 
 import os
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select, text
+from sqlalchemy import text
 
-# Ensure settings load before app import
 os.environ.setdefault("OWNER_API_TOKEN", "dev-owner-token")
 os.environ.setdefault(
     "DATABASE_URL", "postgresql+asyncpg://uprava:uprava@127.0.0.1:5434/uprava"
@@ -19,7 +20,6 @@ os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:6381/0")
 
 from apps.api.main import create_app
 from apps.api.settings import get_settings
-from storage.db.models import AuditEvent, OutboxEvent
 from storage.db.session import SessionLocal
 from storage.outbox.dispatcher import OutboxDispatcher
 
@@ -52,99 +52,50 @@ async def test_health_and_version(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_unauthorized(client: AsyncClient):
-    resp = await client.post("/projects", json={"name": "x"})
+async def test_unauthorized_ops(client: AsyncClient):
+    resp = await client.get("/audit/events")
     assert resp.status_code == 401
 
 
 @pytest.mark.asyncio
-async def test_project_task_run_outbox_audit(client: AsyncClient, auth_headers: dict[str, str]):
-    project = await client.post("/projects", headers=auth_headers, json={"name": "Alpha"})
-    assert project.status_code == 201
-    project_id = project.json()["id"]
+async def test_retired_m0_crud_gone(client: AsyncClient, auth_headers: dict[str, str]):
+    """Former Owner CRUD JSON is 410 — domain mutations go through Gateway."""
+    project = await client.post(
+        "/projects", headers=auth_headers, json={"name": "Alpha"}
+    )
+    assert project.status_code == 410, project.text
 
     agent = await client.post(
         "/agents",
         headers=auth_headers,
-        json={"name": f"ceo-m0-{project_id}", "role": "ceo"},
+        json={"name": "ceo-m0", "role": "ceo"},
     )
-    assert agent.status_code == 201
-    agent_id = agent.json()["id"]
+    assert agent.status_code == 410, agent.text
 
     task = await client.post(
         "/tasks",
         headers=auth_headers,
-        json={"project_id": project_id, "title": "First task", "assigned_agent_id": agent_id},
+        json={"project_id": "00000000-0000-0000-0000-000000000001", "title": "x"},
     )
-    assert task.status_code == 201
-    task_id = task.json()["id"]
-    assert task.json()["status"] == "CREATED"
+    assert task.status_code == 410, task.text
 
-    bad = await client.post(
-        f"/tasks/{task_id}/transition",
-        headers=auth_headers,
-        json={"target": "RUNNING"},
-    )
-    assert bad.status_code == 409
 
-    for target in ("READY", "LEASED", "RUNNING", "SUCCEEDED"):
-        tr = await client.post(
-            f"/tasks/{task_id}/transition",
-            headers=auth_headers,
-            json={"target": target},
-        )
-        assert tr.status_code == 200, tr.text
-        assert tr.json()["status"] == target
-
-    run = await client.post(
-        f"/tasks/{task_id}/runs",
-        headers=auth_headers,
-        json={},
-    )
-    assert run.status_code == 201
-    run_id = run.json()["id"]
-
-    for target in ("READY", "LEASED", "RUNNING", "SUCCEEDED"):
-        rtr = await client.post(
-            f"/task-runs/{run_id}/transition",
-            headers=auth_headers,
-            json={"target": target},
-        )
-        assert rtr.status_code == 200, rtr.text
-
+@pytest.mark.asyncio
+async def test_ops_audit_still_direct(
+    client: AsyncClient, auth_headers: dict[str, str]
+):
+    """RESEARCH Q1: /audit/events and /ops/* remain Owner Bearer ops allowlist."""
     pending = await client.get("/ops/outbox/pending", headers=auth_headers)
     assert pending.status_code == 200
-    assert pending.json()["pending"] >= 1
+    assert "pending" in pending.json()
 
-    # Dispatch is batched (limit=100); shared compose DB may hold backlog from prior runs.
-    published_total = 0
-    for _ in range(50):
-        dispatched = await client.post("/ops/outbox/dispatch", headers=auth_headers)
-        assert dispatched.status_code == 200
-        batch = dispatched.json()["published"]
-        published_total += batch
-        if batch == 0:
-            break
-    assert published_total >= 1
-
-    pending2 = await client.get("/ops/outbox/pending", headers=auth_headers)
-    assert pending2.json()["pending"] == 0
+    dispatched = await client.post("/ops/outbox/dispatch", headers=auth_headers)
+    assert dispatched.status_code == 200
+    assert "published" in dispatched.json()
 
     audit = await client.get("/audit/events", headers=auth_headers)
     assert audit.status_code == 200
-    types = {e["event_type"] for e in audit.json()}
-    assert "project.created" in types
-    assert "task.transitioned" in types
-
-    # Restart recovery smoke: new session still sees committed state
-    async with SessionLocal() as session:
-        await session.execute(text("SELECT 1"))
-        outbox = await session.execute(
-            select(OutboxEvent).where(OutboxEvent.published_at.is_not(None))
-        )
-        assert len(list(outbox.scalars().all())) >= 1
-        audits = await session.execute(select(AuditEvent).limit(1))
-        assert audits.scalar_one_or_none() is not None
+    assert isinstance(audit.json(), list)
 
 
 @pytest.mark.asyncio
@@ -154,7 +105,7 @@ async def test_dispatcher_direct():
     await dispatcher.connect()
     try:
         async with SessionLocal() as session:
-            # no unpublished required — should return 0 cleanly
+            await session.execute(text("SELECT 1"))
             n = await dispatcher.dispatch_once(session)
             assert n >= 0
     finally:
