@@ -1,32 +1,311 @@
-"""AgentRuntime M2 Wave 0 stubs (not-SoT + OWNER_DIRECTED).
-
-Unskip in plan 04-07. Skip reason locked:
-`M3 Wave 0 stub — unskip in later plan`
-"""
+"""AgentRuntime M2 — not-SoT + OWNER_DIRECTED (plan 04-07)."""
 
 from __future__ import annotations
 
+import asyncio
+import os
+import uuid
+
+import httpx
 import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 
-_SKIP = pytest.mark.skip(reason="M3 Wave 0 stub — unskip in later plan")
+os.environ.setdefault("OWNER_API_TOKEN", "dev-owner-token")
+os.environ.setdefault(
+    "DATABASE_URL", "postgresql+asyncpg://uprava:uprava@127.0.0.1:5434/uprava"
+)
+os.environ.setdefault(
+    "DATABASE_URL_SYNC",
+    "postgresql+psycopg://uprava:uprava@127.0.0.1:5434/uprava",
+)
+os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:6381/0")
+os.environ["DISABLE_ALL_EXTERNAL_WRITES"] = "false"
+os.environ["DISABLE_FINANCIAL_ACTIONS"] = "false"
+os.environ["DISABLE_WORKERS"] = "false"
+os.environ["DISABLE_SELF_MODIFICATION"] = "false"
+os.environ["DISABLE_PRODUCTION_DEPLOY"] = "false"
+os.environ["DISABLE_OUTBOUND_NETWORK"] = "false"
+
+from apps.api.deps import get_opa_client, get_policy_service
+from apps.api.main import create_app
+from apps.api.settings import Settings, get_settings
+from domain.tools.registry import reset_registry_for_tests
+from governance.policy_client import OpaClient
+from governance.policy_service import PolicyService
+from orchestration.langgraph.checkpointer import setup_checkpointer
+from orchestration.runtime.service import (
+    reset_runtime_service_for_tests,
+    set_runtime_policy_override,
+)
+from storage.db.models import AuditEvent, Initiative, Project, Task, TaskRun
+from storage.db.session import get_session_factory
+from storage.repositories import commands
+from tests.conftest import gateway_execute, issue_agent_token
 
 
-@_SKIP
+def _settings() -> Settings:
+    get_settings.cache_clear()
+    return Settings(
+        disable_all_external_writes=False,
+        disable_financial_actions=False,
+        disable_workers=False,
+        disable_self_modification=False,
+        disable_production_deploy=False,
+        disable_outbound_network=False,
+        owner_api_token="dev-owner-token",
+        opa_url="http://opa.test",
+        external_read_mode="fixture",
+        external_read_allowlist="example.com,httpbin.org",
+    )
+
+
+@pytest.fixture
+def auth_headers() -> dict[str, str]:
+    return {"Authorization": "Bearer dev-owner-token"}
+
+
+@pytest.fixture
+async def runtime_client(opa_mock_transport):
+    """ASGI client + in-process PolicyService override for Runtime→Gateway."""
+    reset_registry_for_tests()
+    reset_runtime_service_for_tests()
+    settings = _settings()
+    get_settings.cache_clear()
+    http = httpx.AsyncClient(
+        transport=opa_mock_transport("allow"), base_url="http://opa.test"
+    )
+    svc = PolicyService(settings=settings, http_client=http)
+    opa = OpaClient(settings=settings, http_client=http)
+    set_runtime_policy_override(svc)
+    await setup_checkpointer(settings)
+
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_policy_service] = lambda: svc
+    app.dependency_overrides[get_opa_client] = lambda: opa
+
+    client = AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+    try:
+        yield client, settings
+    finally:
+        await client.aclose()
+        await http.aclose()
+        app.dependency_overrides.clear()
+        set_runtime_policy_override(None)
+        reset_runtime_service_for_tests()
+        reset_registry_for_tests()
+
+
+async def _seed_owner_directed_task(
+    *,
+    initiative_type: str = "OWNER_DIRECTED",
+    with_agent: bool = True,
+) -> tuple[uuid.UUID, uuid.UUID | None, str | None]:
+    """Create Initiative + Project + Task (+ Agent credential). Returns task_id, agent_id, token."""
+    suffix = uuid.uuid4().hex[:8]
+    agent_id = None
+    token = None
+    if with_agent:
+        agent_id, token = await issue_agent_token(agent_name=f"rt-agent-{suffix}")
+
+    factory = get_session_factory()
+    async with factory() as session:
+        init = Initiative(
+            name=f"rt-init-{suffix}",
+            initiative_type=initiative_type,
+            status="active",
+            client_source="inbound" if initiative_type == "CLIENT_DELIVERY" else None,
+        )
+        session.add(init)
+        await session.flush()
+        project = await commands.create_project(
+            session, name=f"rt-proj-{suffix}", actor_id="owner"
+        )
+        # create_project commits — reattach and link initiative
+        proj = await session.get(Project, project.id)
+        assert proj is not None
+        proj.initiative_id = init.id
+        await session.commit()
+        task = await commands.create_task(
+            session,
+            project_id=proj.id,
+            title=f"rt-task-{suffix}",
+            assigned_agent_id=agent_id,
+            actor_id="owner",
+        )
+        return task.id, agent_id, token
+
+
+async def _wait_inspect(
+    client: AsyncClient,
+    headers: dict[str, str],
+    task_run_id: str,
+    *,
+    terminal: set[str],
+    timeout: float = 15.0,
+) -> dict:
+    deadline = asyncio.get_event_loop().time() + timeout
+    last: dict = {}
+    while asyncio.get_event_loop().time() < deadline:
+        resp = await gateway_execute(
+            client,
+            "runtime.inspect",
+            {"task_run_id": task_run_id},
+            headers=headers,
+        )
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["status"] == "ok"
+        last = body["result"]
+        if last.get("status") in terminal or last.get("cancelled"):
+            return last
+        await asyncio.sleep(0.15)
+    return last
+
+
 @pytest.mark.asyncio
-async def test_runtime_start_inspect_cancel_not_sot():
-    """D-19: start/inspect/cancel; Task.status unchanged unless Gateway task.transition."""
-    assert False, "unskip in plan 04-07"
+async def test_runtime_start_inspect_cancel_not_sot(runtime_client, auth_headers):
+    """D-19: cancel/inspect affect TaskRun; Task.status unchanged by cancel itself."""
+    client, _settings = runtime_client
+    task_id, agent_id, _token = await _seed_owner_directed_task()
+    assert agent_id is not None
+
+    factory = get_session_factory()
+    async with factory() as session:
+        task_before = await session.get(Task, task_id)
+        status_before = task_before.status
+
+    # Slow the graph slightly so cancel can win the race.
+    import orchestration.langgraph.owner_directed as od
+
+    original = od.run_owner_directed
+
+    async def _slow(**kwargs):
+        await asyncio.sleep(2.0)
+        if kwargs["cancel_flag"].is_set():
+            return {"status": "CANCELLED", "cancelled": True}
+        return await original(**kwargs)
+
+    od.run_owner_directed = _slow  # type: ignore[assignment]
+    try:
+        start = await gateway_execute(
+            client,
+            "runtime.start",
+            {"task_id": str(task_id)},
+            headers=auth_headers,
+        )
+        assert start.status_code == 200, start.text
+        body = start.json()
+        assert body["status"] == "ok"
+        task_run_id = body["result"]["task_run_id"]
+        assert body["result"]["status"] in {"CREATED", "READY", "RUNNING"}
+
+        cancel = await gateway_execute(
+            client,
+            "runtime.cancel",
+            {"task_run_id": task_run_id},
+            headers=auth_headers,
+        )
+        assert cancel.status_code == 200, cancel.text
+        assert cancel.json()["status"] == "ok"
+        assert cancel.json()["result"]["cancelled"] is True
+
+        inspected = await _wait_inspect(
+            client,
+            auth_headers,
+            task_run_id,
+            terminal={"CANCELLED", "SUCCEEDED", "FAILED"},
+        )
+        assert inspected["cancelled"] is True or inspected["status"] == "CANCELLED"
+
+        async with factory() as session:
+            task_after = await session.get(Task, task_id)
+            # Cancel must not write Task.status (D-19 not-SoT).
+            assert task_after.status == status_before
+            run = await session.get(TaskRun, uuid.UUID(task_run_id))
+            assert run is not None
+            assert run.status == "CANCELLED" or inspected["cancelled"] is True
+    finally:
+        od.run_owner_directed = original  # type: ignore[assignment]
 
 
-@_SKIP
 @pytest.mark.asyncio
-async def test_owner_directed_happy_path():
-    """OWNER_DIRECTED happy path via Runtime start."""
-    assert False, "unskip in plan 04-07"
+async def test_owner_directed_happy_path(runtime_client, auth_headers):
+    """OWNER_DIRECTED: LiteLLM mock + Task.status via Gateway Agent subject (D-14/D-19)."""
+    client, _ = runtime_client
+    task_id, agent_id, _token = await _seed_owner_directed_task()
+    assert agent_id is not None
+
+    start = await gateway_execute(
+        client,
+        "runtime.start",
+        {"task_id": str(task_id), "enable_external_read": True},
+        headers=auth_headers,
+    )
+    assert start.status_code == 200, start.text
+    body = start.json()
+    assert body["status"] == "ok", body
+    task_run_id = body["result"]["task_run_id"]
+
+    # D-17: start returned before completion (status not yet SUCCEEDED on handle).
+    assert body["result"]["status"] != "SUCCEEDED"
+
+    inspected = await _wait_inspect(
+        client,
+        auth_headers,
+        task_run_id,
+        terminal={"SUCCEEDED", "FAILED", "CANCELLED"},
+        timeout=30.0,
+    )
+    assert inspected["status"] == "SUCCEEDED", inspected
+
+    factory = get_session_factory()
+    async with factory() as session:
+        task = await session.get(Task, task_id)
+        assert task is not None
+        assert task.status == "SUCCEEDED"
+        # D-14: transitions audited as agent subject (Gateway), not silent SQL.
+        audits = (
+            await session.execute(
+                select(AuditEvent)
+                .where(
+                    AuditEvent.event_type == "gateway.execute.post",
+                    AuditEvent.resource_id == "task.transition",
+                    AuditEvent.actor_type == "agent",
+                    AuditEvent.actor_id == str(agent_id),
+                )
+                .order_by(AuditEvent.occurred_at.desc())
+                .limit(20)
+            )
+        ).scalars().all()
+        assert audits, "expected task.transition via Task agent credential (D-14)"
 
 
-@_SKIP
 @pytest.mark.asyncio
-async def test_owner_directed_unsupported_type():
-    """Non-OWNER_DIRECTED start → explicit unsupported / 4xx."""
-    assert False, "unskip in plan 04-07"
+async def test_owner_directed_unsupported_type(runtime_client, auth_headers):
+    """Non-OWNER_DIRECTED start → explicit unsupported deny (not silent no-op)."""
+    client, _ = runtime_client
+    task_id, agent_id, _ = await _seed_owner_directed_task(
+        initiative_type="CLIENT_DELIVERY"
+    )
+    assert agent_id is not None
+
+    start = await gateway_execute(
+        client,
+        "runtime.start",
+        {"task_id": str(task_id)},
+        headers=auth_headers,
+    )
+    assert start.status_code == 200, start.text
+    body = start.json()
+    assert body["status"] == "deny"
+    assert body.get("code") == "unsupported"
+    assert "OWNER_DIRECTED" in (body.get("message") or "")
+
+    factory = get_session_factory()
+    async with factory() as session:
+        runs = (
+            await session.execute(select(TaskRun).where(TaskRun.task_id == task_id))
+        ).scalars().all()
+        assert runs == []

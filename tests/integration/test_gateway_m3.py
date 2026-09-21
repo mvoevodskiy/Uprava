@@ -556,8 +556,86 @@ async def test_cost_skip(monkeypatch):
     assert cost_writer.uprava_cost_write_failed_total == fail_before + 1
 
 
-@_SKIP
 @pytest.mark.asyncio
-async def test_external_read():
+async def test_external_read(opa_mock_transport, auth_headers):
     """allow → result; deny → no outbound; simulated break → UNKNOWN (not silent SUCCESS)."""
-    assert False, "unskip in plan 04-07"
+    from domain.tools.registry import reset_registry_for_tests
+
+    reset_registry_for_tests()
+    settings = _settings()
+    settings.external_read_mode = "fixture"
+    settings.external_read_allowlist = "example.com"
+    get_settings.cache_clear()
+
+    http = httpx.AsyncClient(
+        transport=opa_mock_transport("allow"), base_url="http://opa.test"
+    )
+    svc = PolicyService(settings=settings, http_client=http)
+    opa = OpaClient(settings=settings, http_client=http)
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_policy_service] = lambda: svc
+    app.dependency_overrides[get_opa_client] = lambda: opa
+
+    outbound_calls: list[str] = []
+
+    import domain.tools.executors.external_read as er_mod
+
+    real_async_client = er_mod.httpx.AsyncClient
+
+    class _TrackingClient(real_async_client):
+        async def get(self, url, *args, **kwargs):  # type: ignore[no-untyped-def]
+            outbound_calls.append(str(url))
+            return await super().get(url, *args, **kwargs)
+
+    er_mod.httpx.AsyncClient = _TrackingClient  # type: ignore[assignment]
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            # allowlisted fixture → SUCCESS
+            ok_resp = await gateway_execute(
+                client,
+                "http.get_allowlisted",
+                {"url": "https://example.com/data"},
+                headers=auth_headers,
+            )
+            assert ok_resp.status_code == 200, ok_resp.text
+            ok_body = ok_resp.json()
+            assert ok_body["status"] == "ok"
+            assert ok_body["result"]["outcome"] == "SUCCESS"
+            assert ok_body["result"]["mode"] == "fixture"
+            assert outbound_calls == []
+
+            # deny host → no outbound
+            deny_resp = await gateway_execute(
+                client,
+                "http.get_allowlisted",
+                {"url": "https://evil.example.net/secret"},
+                headers=auth_headers,
+            )
+            assert deny_resp.status_code == 200, deny_resp.text
+            deny_body = deny_resp.json()
+            assert deny_body["status"] == "deny"
+            assert deny_body.get("code") == "host_not_allowlisted"
+            assert outbound_calls == []
+
+            # simulated break → UNKNOWN (not SUCCESS)
+            unk = await gateway_execute(
+                client,
+                "http.get_allowlisted",
+                {"url": "https://example.com/x", "simulate_break": True},
+                headers=auth_headers,
+            )
+            assert unk.status_code == 200, unk.text
+            unk_body = unk.json()
+            assert unk_body["status"] == "ok"
+            assert unk_body["result"]["outcome"] == "UNKNOWN"
+            assert unk_body["result"]["outcome"] != "SUCCESS"
+            assert outbound_calls == []
+    finally:
+        er_mod.httpx.AsyncClient = real_async_client  # type: ignore[assignment]
+        await http.aclose()
+        app.dependency_overrides.clear()
+        reset_registry_for_tests()

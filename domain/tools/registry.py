@@ -10,6 +10,7 @@ from domain.tools.executors.agent_credentials import AGENT_CREDENTIAL_EXECUTORS
 from domain.tools.executors.approvals_policies import APPROVAL_POLICY_EXECUTORS
 from domain.tools.executors.domain_initiatives import DOMAIN_INITIATIVE_EXECUTORS
 from domain.tools.executors.domain_projects_tasks import DOMAIN_PROJECT_TASK_EXECUTORS
+from domain.tools.executors.external_read import EXTERNAL_READ_EXECUTORS
 from domain.tools.executors.runtime import RUNTIME_EXECUTORS
 from domain.tools.executors.stubs import (
     execute_echo,
@@ -21,13 +22,14 @@ from governance.protected_actions.registry import ACTION_TYPES
 
 Executor = Callable[[Any, dict[str, Any]], Awaitable[GatewayResult]]
 
-# Domain / approvals / policies / agent credentials / runtime — live; external until 04-07 Task 2.
+# Domain / approvals / policies / agent credentials / runtime / external — live.
 _LIVE_EXECUTORS: dict[str, Executor] = {
     **DOMAIN_INITIATIVE_EXECUTORS,
     **DOMAIN_PROJECT_TASK_EXECUTORS,
     **APPROVAL_POLICY_EXECUTORS,
     **AGENT_CREDENTIAL_EXECUTORS,
     **RUNTIME_EXECUTORS,
+    **EXTERNAL_READ_EXECUTORS,
 }
 
 # Domain / runtime / approval / policy / agent / cost / project / task /
@@ -173,12 +175,13 @@ def _build_registry() -> ToolRegistry:
             )
         )
     for tool_id, risk, is_write in _EXTERNAL:
+        executor = _LIVE_EXECUTORS.get(tool_id) or not_implemented_executor(tool_id)
         reg.register(
             ToolSpec(
                 tool_id=tool_id,
                 risk_class=risk,
                 is_write=is_write,
-                executor=not_implemented_executor(tool_id),
+                executor=executor,
                 enabled=True,
             )
         )
