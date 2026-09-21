@@ -77,7 +77,7 @@ Each task was committed atomically:
 
 1. **Task 1: Domain + approvals/policies executors** - `a6dc113` (feat)
 
-**Plan metadata:** see final docs commit after this SUMMARY
+**Plan metadata:** `b415283` (docs: complete plan)
 
 ## Files Created/Modified
 
