@@ -27,9 +27,11 @@
     "approval.get": {"risk_class": "R0", "owner_allow": true},
     "approval.approve": {"risk_class": "R2", "owner_allow": true},
     "approval.reject": {"risk_class": "R2", "owner_allow": true},
+    "policy.list": {"risk_class": "R0", "owner_allow": true},
     "policy.always_allow": {"risk_class": "R2", "owner_allow": true},
     "policy.revoke": {"risk_class": "R2", "owner_allow": true},
     "agent.list": {"risk_class": "R0", "owner_allow": true},
+    "agent.credential.list": {"risk_class": "R0", "owner_allow": true},
     "agent.credential.issue": {"risk_class": "R2", "owner_allow": true},
     "agent.credential.revoke": {"risk_class": "R2", "owner_allow": true},
     "http.get_allowlisted": {"risk_class": "R1", "owner_allow": true}

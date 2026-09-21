@@ -138,6 +138,7 @@ async def execute_agent_credential_list(ctx: Any, payload: dict[str, Any]) -> Ga
 # Bind after defs for registry import.
 AGENT_CREDENTIAL_EXECUTORS = {
     "agent.list": execute_agent_list,
+    "agent.credential.list": execute_agent_credential_list,
     "agent.credential.issue": execute_agent_credential_issue,
     "agent.credential.revoke": execute_agent_credential_revoke,
 }

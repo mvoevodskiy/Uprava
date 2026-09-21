@@ -1,5 +1,6 @@
 /**
- * Owner Approvals / Policies UI — strings via UpravaI18n.t (D-19/D-20).
+ * Owner Approvals / Policies UI via Tool Gateway (D-09…D-12, D-35/D-36).
+ * Strings via UpravaI18n.t only.
  */
 (function () {
   "use strict";
@@ -52,9 +53,11 @@
     if (!message) {
       el.hidden = true;
       el.textContent = "";
+      el.className = "error-banner";
       return;
     }
     el.hidden = false;
+    el.className = "error-banner";
     el.textContent = "";
     el.appendChild(document.createTextNode(message));
     if (showRetry) {
@@ -161,18 +164,33 @@
     });
   }
 
-  async function parseError(res) {
-    if (res.status === 409) return t("approvals.error409");
-    if (res.status === 401) return t("common.error401");
-    try {
-      var body = await res.json();
-      if (body && body.detail) {
-        if (typeof body.detail === "string") return body.detail;
-      }
-    } catch (_) {
-      /* ignore */
+  /** Domain ops via Gateway only (D-09); fresh UUID per call inside gatewayExecute. */
+  async function callGw(toolKey, payload, bannerEl, onReload) {
+    var map = UpravaToolMap;
+    var toolId = map[toolKey] || toolKey;
+    var res = await UpravaGateway.gatewayExecute(toolId, payload || {});
+    var parsed = await UpravaGateway.parseGatewayResponse(res);
+    if (parsed.status === "unauthorized") {
+      showTokenGate(t("common.error401"));
+      return { ok: false, unauthorized: true };
     }
-    return t("common.errorGeneric");
+    if (parsed.status === "ok") {
+      if (bannerEl) setBanner(bannerEl, null);
+      return { ok: true, result: parsed.result || {}, parsed: parsed };
+    }
+    if (parsed.status === "conflict") {
+      if (bannerEl) {
+        setBanner(bannerEl, t("approvals.error409"), true);
+      }
+      return { ok: false, parsed: parsed };
+    }
+    if (bannerEl) {
+      UpravaGateway.showGatewayBanner(bannerEl, parsed, {
+        onReload: onReload,
+        fallbackMessage: t("common.errorGeneric"),
+      });
+    }
+    return { ok: false, parsed: parsed };
   }
 
   function renderList() {
@@ -294,16 +312,23 @@
     setBanner($("error-banner"), null);
     setToast("");
     try {
-      var res = await UpravaAuth.apiFetch("/approvals?status=PENDING");
-      if (res.status === 401) {
-        showTokenGate(t("common.error401"));
+      var out = await callGw(
+        "APPROVAL_LIST",
+        { status: "PENDING" },
+        $("error-banner"),
+        loadPending
+      );
+      if (!out.ok) {
+        if (!out.unauthorized) {
+          /* Gateway banner already shown; keep page-specific load hint if generic */
+          if (!out.parsed || out.parsed.status === "error") {
+            setBanner($("error-banner"), t("approvals.errorLoad"), true);
+          }
+        }
         return;
       }
-      if (!res.ok) {
-        setBanner($("error-banner"), t("approvals.errorLoad"), true);
-        return;
-      }
-      state.list = await res.json();
+      var items = (out.result && out.result.items) || [];
+      state.list = Array.isArray(items) ? items : [];
       renderList();
       if (state.selectedId) {
         var still = state.list.some(function (x) {
@@ -320,24 +345,31 @@
     }
   }
 
-  async function openDetail(id) {
+  async function openDetail(id, opts) {
+    var options = opts || {};
     state.selectedId = id;
     state.showRejectPanel = false;
-    state.showAlwaysAllow = false;
+    if (!options.keepAlwaysAllow) state.showAlwaysAllow = false;
     setToast("");
     setBanner($("error-banner"), null);
     renderList();
     try {
-      var res = await UpravaAuth.apiFetch("/approvals/" + encodeURIComponent(id));
-      if (res.status === 401) {
-        showTokenGate(t("common.error401"));
+      var out = await callGw(
+        "APPROVAL_GET",
+        { approval_id: id },
+        $("error-banner"),
+        loadPending
+      );
+      if (!out.ok) {
+        if (
+          out.parsed &&
+          out.parsed.code === "not_found"
+        ) {
+          setBanner($("error-banner"), t("approvals.errorNotFound"), true);
+        }
         return;
       }
-      if (!res.ok) {
-        setBanner($("error-banner"), t("common.errorGeneric"), false);
-        return;
-      }
-      state.detail = await res.json();
+      state.detail = out.result;
       renderDetail();
     } catch (_) {
       setBanner($("error-banner"), t("common.errorGeneric"), false);
@@ -350,26 +382,17 @@
     setControlsDisabled(true);
     setBanner($("error-banner"), null);
     try {
-      var res = await UpravaAuth.apiFetch(
-        "/approvals/" + encodeURIComponent(state.detail.id) + "/approve",
+      var out = await callGw(
+        "APPROVAL_APPROVE",
         {
-          method: "POST",
-          body: JSON.stringify({ version: state.detail.version }),
-        }
+          approval_id: state.detail.id,
+          version: state.detail.version,
+        },
+        $("error-banner"),
+        loadPending
       );
-      if (res.status === 401) {
-        showTokenGate(t("common.error401"));
-        return;
-      }
-      if (res.status === 409) {
-        setBanner($("error-banner"), t("approvals.error409"), true);
-        return;
-      }
-      if (!res.ok) {
-        setBanner($("error-banner"), await parseError(res), false);
-        return;
-      }
-      state.detail = await res.json();
+      if (!out.ok) return;
+      state.detail = out.result;
       state.showAlwaysAllow = true;
       state.showRejectPanel = false;
       var toggleEl = $("btn-always-allow");
@@ -402,29 +425,18 @@
     setControlsDisabled(true);
     setBanner($("error-banner"), null);
     try {
-      var res = await UpravaAuth.apiFetch(
-        "/approvals/" + encodeURIComponent(state.detail.id) + "/reject",
+      var out = await callGw(
+        "APPROVAL_REJECT",
         {
-          method: "POST",
-          body: JSON.stringify({
-            version: state.detail.version,
-            reason: reason.trim(),
-          }),
-        }
+          approval_id: state.detail.id,
+          version: state.detail.version,
+          reason: reason.trim(),
+        },
+        $("error-banner"),
+        loadPending
       );
-      if (res.status === 401) {
-        showTokenGate(t("common.error401"));
-        return;
-      }
-      if (res.status === 409) {
-        setBanner($("error-banner"), t("approvals.error409"), true);
-        return;
-      }
-      if (!res.ok) {
-        setBanner($("error-banner"), await parseError(res), false);
-        return;
-      }
-      state.detail = await res.json();
+      if (!out.ok) return;
+      state.detail = out.result;
       state.showRejectPanel = false;
       state.showAlwaysAllow = false;
       setToast(t("approvals.rejected"));
@@ -469,21 +481,16 @@
     setControlsDisabled(true);
     setBanner($("error-banner"), null);
     try {
-      var res = await UpravaAuth.apiFetch("/policies/matrix/promote", {
-        method: "POST",
-        body: JSON.stringify({
+      var out = await callGw(
+        "POLICY_ALWAYS_ALLOW",
+        {
           action_type: state.detail.action_type,
           scope: scope,
-        }),
-      });
-      if (res.status === 401) {
-        showTokenGate(t("common.error401"));
-        return;
-      }
-      if (!res.ok) {
-        setBanner($("error-banner"), await parseError(res), false);
-        return;
-      }
+        },
+        $("error-banner"),
+        loadPending
+      );
+      if (!out.ok) return;
       setToast(t("approvals.promoted"));
       state.showAlwaysAllow = false;
       renderDetail();
@@ -502,16 +509,9 @@
     if (!listEl) return;
     setBanner(banner, null);
     try {
-      var res = await UpravaAuth.apiFetch("/policies/matrix");
-      if (res.status === 401) {
-        showTokenGate(t("common.error401"));
-        return;
-      }
-      if (!res.ok) {
-        setBanner(banner, t("common.errorGeneric"), false);
-        return;
-      }
-      var rows = await res.json();
+      var out = await callGw("POLICY_LIST", {}, banner, loadMatrix);
+      if (!out.ok) return;
+      var rows = (out.result && out.result.items) || [];
       var scoped = rows.filter(function (r) {
         return r.enabled && r.autonomous === true;
       });
@@ -554,18 +554,13 @@
     setControlsDisabled(true);
     setBanner($("matrix-error"), null);
     try {
-      var res = await UpravaAuth.apiFetch(
-        "/policies/matrix/" + encodeURIComponent(actionType) + "/revoke",
-        { method: "POST" }
+      var out = await callGw(
+        "POLICY_REVOKE",
+        { action_type: actionType },
+        $("matrix-error"),
+        loadMatrix
       );
-      if (res.status === 401) {
-        showTokenGate(t("common.error401"));
-        return;
-      }
-      if (!res.ok) {
-        setBanner($("matrix-error"), await parseError(res), false);
-        return;
-      }
+      if (!out.ok) return;
       setToast(t("policies.ruleRevoked"));
       var toast = $("status-toast");
       if (toast) toast.textContent = t("policies.ruleRevoked");
@@ -578,6 +573,26 @@
     }
   }
 
+  function deepLinkId() {
+    try {
+      var params = new URLSearchParams(window.location.search);
+      return params.get("id");
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function startApprovals() {
+    await loadPending();
+    var id = deepLinkId();
+    if (id) {
+      await openDetail(id);
+      if (!state.detail) {
+        setBanner($("error-banner"), t("approvals.errorNotFound"), true);
+      }
+    }
+  }
+
   function wireApprovalsPage() {
     $("token-form").addEventListener("submit", function (e) {
       e.preventDefault();
@@ -587,7 +602,7 @@
       UpravaAuth.setToken(val.trim());
       input.value = "";
       showApp();
-      loadPending();
+      startApprovals();
     });
 
     $("btn-approve").addEventListener("click", doApprove);
@@ -610,7 +625,7 @@
 
     if (UpravaAuth.getToken()) {
       showApp();
-      loadPending();
+      startApprovals();
     } else {
       showTokenGate(null);
     }

@@ -71,9 +71,11 @@
     if (!message) {
       el.hidden = true;
       el.textContent = "";
+      el.className = "error-banner";
       return;
     }
     el.hidden = false;
+    el.className = "error-banner";
     el.textContent = "";
     el.appendChild(document.createTextNode(message));
     if (showRetry) {
@@ -224,17 +226,25 @@
     });
   }
 
-  async function parseError(res) {
-    if (res.status === 401) return t("common.error401");
-    try {
-      var body = await res.json();
-      if (body && body.detail) {
-        if (typeof body.detail === "string") return body.detail;
-      }
-    } catch (_) {
-      /* ignore */
+  /** Domain ops via Gateway only (D-09); fresh UUID per call inside gatewayExecute. */
+  async function callGw(toolKey, payload, onReload) {
+    var map = UpravaToolMap;
+    var toolId = map[toolKey] || toolKey;
+    var res = await UpravaGateway.gatewayExecute(toolId, payload || {});
+    var parsed = await UpravaGateway.parseGatewayResponse(res);
+    if (parsed.status === "unauthorized") {
+      showTokenGate(t("common.error401"));
+      return { ok: false, unauthorized: true };
     }
-    return t("common.errorGeneric");
+    if (parsed.status === "ok") {
+      setBanner(null);
+      return { ok: true, result: parsed.result || {} };
+    }
+    UpravaGateway.showGatewayBanner($("error-banner"), parsed, {
+      onReload: onReload || loadList,
+      fallbackMessage: t("common.errorGeneric"),
+    });
+    return { ok: false, parsed: parsed };
   }
 
   function renderList() {
@@ -471,38 +481,26 @@
   }
 
   async function loadProfiles() {
-    var res = await UpravaAuth.apiFetch("/pipeline-profiles");
-    if (res.status === 401) {
-      showTokenGate(t("common.error401"));
-      return;
-    }
-    if (!res.ok) return;
-    state.profiles = await res.json();
+    var out = await callGw("PIPELINE_PROFILE_LIST", {});
+    if (!out.ok) return;
+    var items = (out.result && out.result.items) || [];
+    state.profiles = Array.isArray(items) ? items : [];
   }
 
   async function loadProjects() {
-    var res = await UpravaAuth.apiFetch("/projects");
-    if (res.status === 401) {
-      showTokenGate(t("common.error401"));
-      return;
-    }
-    if (!res.ok) return;
-    state.projects = await res.json();
+    var out = await callGw("PROJECT_LIST", {});
+    if (!out.ok) return;
+    var items = (out.result && out.result.items) || [];
+    state.projects = Array.isArray(items) ? items : [];
   }
 
   async function loadList() {
     setBanner(null);
     try {
-      var res = await UpravaAuth.apiFetch("/initiatives");
-      if (res.status === 401) {
-        showTokenGate(t("common.error401"));
-        return;
-      }
-      if (!res.ok) {
-        setBanner(t("initiatives.errorLoad"), true);
-        return;
-      }
-      state.list = await res.json();
+      var out = await callGw("INITIATIVE_LIST", {});
+      if (!out.ok) return;
+      var items = (out.result && out.result.items) || [];
+      state.list = Array.isArray(items) ? items : [];
       refreshParentAndProfileSelects();
       renderList();
     } catch (_) {
@@ -517,30 +515,23 @@
     setBanner(null);
     renderList();
     try {
-      var res = await UpravaAuth.apiFetch(
-        "/initiatives/" + encodeURIComponent(id)
-      );
-      if (res.status === 401) {
-        showTokenGate(t("common.error401"));
-        return;
-      }
-      if (!res.ok) {
-        setBanner(t("common.errorGeneric"), false);
-        return;
-      }
-      state.detail = await res.json();
+      var out = await callGw("INITIATIVE_GET", { initiative_id: id });
+      if (!out.ok) return;
+      state.detail = out.result;
 
-      var costsRes = await UpravaAuth.apiFetch(
-        "/initiatives/" + encodeURIComponent(id) + "/costs"
-      );
-      var costsBody = costsRes.ok ? await costsRes.json() : [];
-      state.costs = Array.isArray(costsBody) ? costsBody : [];
+      var costsOut = await callGw("COST_LIST", { initiative_id: id });
+      var costsItems =
+        costsOut.ok && costsOut.result && costsOut.result.items
+          ? costsOut.result.items
+          : [];
+      state.costs = Array.isArray(costsItems) ? costsItems : [];
 
-      var tasksRes = await UpravaAuth.apiFetch(
-        "/initiatives/" + encodeURIComponent(id) + "/tasks"
-      );
-      var tasksBody = tasksRes.ok ? await tasksRes.json() : [];
-      state.tasks = Array.isArray(tasksBody) ? tasksBody : [];
+      var tasksOut = await callGw("TASK_LIST", { initiative_id: id });
+      var tasksItems =
+        tasksOut.ok && tasksOut.result && tasksOut.result.items
+          ? tasksOut.result.items
+          : [];
+      state.tasks = Array.isArray(tasksItems) ? tasksItems : [];
 
       await loadProjects();
       renderDetail();
@@ -574,24 +565,16 @@
     setMutating(true);
     setBanner(null);
     try {
-      var res = await UpravaAuth.apiFetch("/initiatives", {
-        method: "POST",
-        body: JSON.stringify(body),
-      });
-      if (res.status === 401) {
-        showTokenGate(t("common.error401"));
-        return;
-      }
-      if (!res.ok) {
-        setBanner(await parseError(res), false);
-        return;
-      }
-      var created = await res.json();
+      var out = await callGw("INITIATIVE_CREATE", body);
+      if (!out.ok) return;
+      var created = out.result;
       $("create-form").reset();
       syncClientSourceVisibility();
       setToast(t("initiatives.toast.created"));
       await loadList();
       if (
+        created &&
+        created.id &&
         !state.list.some(function (row) {
           return row.id === created.id;
         })
@@ -600,7 +583,7 @@
         renderList();
         refreshParentAndProfileSelects();
       }
-      await openDetail(created.id);
+      if (created && created.id) await openDetail(created.id);
     } catch (_) {
       setBanner(t("common.errorGeneric"), false);
     } finally {
@@ -622,22 +605,12 @@
     setMutating(true);
     setBanner(null);
     try {
-      var res = await UpravaAuth.apiFetch(
-        "/initiatives/" + encodeURIComponent(state.detail.id) + "/profile",
-        {
-          method: "POST",
-          body: JSON.stringify({ pipeline_profile_id: profileId }),
-        }
-      );
-      if (res.status === 401) {
-        showTokenGate(t("common.error401"));
-        return;
-      }
-      if (!res.ok) {
-        setBanner(await parseError(res), false);
-        return;
-      }
-      state.detail = await res.json();
+      var out = await callGw("INITIATIVE_PROFILE_ASSIGN", {
+        initiative_id: state.detail.id,
+        pipeline_profile_id: profileId,
+      });
+      if (!out.ok) return;
+      state.detail = out.result;
       setToast(t("initiatives.toast.profileAssigned"));
       renderDetail();
       await loadList();
@@ -653,26 +626,16 @@
     setMutating(true);
     setBanner(null);
     try {
-      var res = await UpravaAuth.apiFetch(
-        "/initiatives/" +
-          encodeURIComponent(state.detail.id) +
-          "/stages/" +
-          encodeURIComponent(stageId),
-        {
-          method: "PATCH",
-          body: JSON.stringify({ enabled: enabled }),
-        }
-      );
-      if (res.status === 401) {
-        showTokenGate(t("common.error401"));
-        return;
-      }
-      if (!res.ok) {
+      var out = await callGw("INITIATIVE_STAGE_TOGGLE", {
+        initiative_id: state.detail.id,
+        stage_id: stageId,
+        enabled: enabled,
+      });
+      if (!out.ok) {
         checkbox.checked = !enabled;
-        setBanner(await parseError(res), false);
         return;
       }
-      var updated = await res.json();
+      var updated = out.result;
       state.detail.stages = (state.detail.stages || []).map(function (s) {
         return s.id === updated.id ? updated : s;
       });
@@ -702,27 +665,14 @@
     setMutating(true);
     setBanner(null);
     try {
-      var res = await UpravaAuth.apiFetch(
-        "/initiatives/" + encodeURIComponent(state.detail.id) + "/costs",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            task_id: taskId,
-            kind: $("cost-kind").value,
-            amount_minor: amountMinor,
-            currency: "RUB",
-          }),
-        }
-      );
-      if (res.status === 401) {
-        showTokenGate(t("common.error401"));
-        return;
-      }
-      if (!res.ok) {
-        setBanner(await parseError(res), false);
-        return;
-      }
-      await res.json();
+      var out = await callGw("COST_CREATE", {
+        initiative_id: state.detail.id,
+        task_id: taskId,
+        kind: $("cost-kind").value,
+        amount_minor: amountMinor,
+        currency: "RUB",
+      });
+      if (!out.ok) return;
       $("cost-amount").value = "";
       setToast(t("initiatives.toast.costSaved"));
       await openDetail(state.detail.id, { keepToast: true });
@@ -756,21 +706,11 @@
     setMutating(true);
     setBanner(null);
     try {
-      var res = await UpravaAuth.apiFetch(
-        "/projects/" + encodeURIComponent(projectId) + "/link-initiative",
-        {
-          method: "PATCH",
-          body: JSON.stringify({ initiative_id: state.detail.id }),
-        }
-      );
-      if (res.status === 401) {
-        showTokenGate(t("common.error401"));
-        return;
-      }
-      if (!res.ok) {
-        setBanner(await parseError(res), false);
-        return;
-      }
+      var out = await callGw("PROJECT_LINK", {
+        project_id: projectId,
+        initiative_id: state.detail.id,
+      });
+      if (!out.ok) return;
       setToast(t("initiatives.toast.projectLinked"));
       await openDetail(state.detail.id, { keepToast: true });
     } catch (_) {
@@ -796,24 +736,12 @@
     if (orderMinor != null) body.order_value_minor = orderMinor;
     if (reworkMinor != null) body.rework_cost_minor = reworkMinor;
 
+    body.project_id = linked.id;
     setMutating(true);
     setBanner(null);
     try {
-      var res = await UpravaAuth.apiFetch(
-        "/projects/" + encodeURIComponent(linked.id) + "/economics",
-        {
-          method: "PATCH",
-          body: JSON.stringify(body),
-        }
-      );
-      if (res.status === 401) {
-        showTokenGate(t("common.error401"));
-        return;
-      }
-      if (!res.ok) {
-        setBanner(await parseError(res), false);
-        return;
-      }
+      var out = await callGw("PROJECT_ECONOMICS", body);
+      if (!out.ok) return;
       setToast(t("initiatives.toast.economicsSaved"));
       await openDetail(state.detail.id);
     } catch (_) {

@@ -21,6 +21,7 @@ from domain.tools.responses import GatewayResult, ok
 from governance.policy_client import OpaClient
 from storage.db.models import Approval
 from storage.repositories import approvals as approvals_repo
+from storage.repositories import policies as policies_repo
 
 
 async def _approval_dict(session: Any, approval: Approval) -> dict[str, Any]:
@@ -135,6 +136,14 @@ async def execute_approval_reject(ctx: Any, payload: dict[str, Any]) -> GatewayR
         raise
 
 
+async def execute_policy_list(ctx: Any, payload: dict[str, Any]) -> GatewayResult:
+    """List approval_matrix rows for Owner Policies UI (after REST 410)."""
+    tool_id = "policy.list"
+    rows = await policies_repo.list_matrix_rows(ctx.session)
+    items = [MatrixRowOut.model_validate(r).model_dump(mode="json") for r in rows]
+    return ok(tool_id, {"items": items})
+
+
 async def execute_policy_always_allow(ctx: Any, payload: dict[str, Any]) -> GatewayResult:
     """D-36: map to promote_scoped (Phase 2 D-16)."""
     tool_id = "policy.always_allow"
@@ -182,6 +191,7 @@ APPROVAL_POLICY_EXECUTORS: dict[str, Any] = {
     "approval.get": execute_approval_get,
     "approval.approve": execute_approval_approve,
     "approval.reject": execute_approval_reject,
+    "policy.list": execute_policy_list,
     "policy.always_allow": execute_policy_always_allow,
     "policy.revoke": execute_policy_revoke,
 }

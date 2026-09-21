@@ -42,7 +42,9 @@ _DOMAIN_READS: tuple[tuple[str, str], ...] = (
     ("runtime.inspect", "R0"),
     ("approval.list", "R0"),
     ("approval.get", "R0"),
+    ("policy.list", "R0"),
     ("agent.list", "R0"),
+    ("agent.credential.list", "R0"),
 )
 
 _DOMAIN_WRITES: tuple[tuple[str, str], ...] = (

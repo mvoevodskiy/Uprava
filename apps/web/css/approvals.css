@@ -390,3 +390,40 @@ textarea {
 .cost-row:last-child {
   border-bottom: none;
 }
+
+/* Phase 4 — Gateway banners + agent credential reveal */
+.gateway-banner-warning {
+  color: var(--warning);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.gateway-banner a {
+  color: var(--accent);
+}
+
+.credential-reveal {
+  margin-top: var(--space-md);
+  padding: var(--space-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.credential-reveal .mono-token {
+  display: block;
+  margin-top: var(--space-sm);
+  padding: var(--space-sm);
+  font-family: var(--mono);
+  font-size: var(--label);
+  line-height: 1.4;
+  word-break: break-all;
+  user-select: all;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.credential-status {
+  font-size: var(--label);
+  color: var(--muted);
+  margin-bottom: var(--space-md);
+}

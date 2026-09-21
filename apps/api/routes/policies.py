@@ -1,6 +1,6 @@
 """Retired policies matrix JSON — /policies/matrix* → 410 Gone (PLT-03).
 
-Use Gateway tools: policy.always_allow / policy.revoke.
+Use Gateway tools: policy.list / policy.always_allow / policy.revoke.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/policies", tags=["policies"])
 
 @router.get("/matrix")
 async def list_matrix_gone() -> None:
-    raise_gone(tool_hint="policy.always_allow")
+    raise_gone(tool_hint="policy.list")
 
 
 @router.post("/matrix/promote")

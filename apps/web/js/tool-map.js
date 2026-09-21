@@ -1,0 +1,32 @@
+/**
+ * UI operation → Gateway tool_id map (D-10). English ids only.
+ */
+(function (global) {
+  "use strict";
+
+  global.UpravaToolMap = {
+    INITIATIVE_LIST: "initiative.list",
+    INITIATIVE_GET: "initiative.get",
+    INITIATIVE_CREATE: "initiative.create",
+    INITIATIVE_PROFILE_ASSIGN: "initiative.profile.assign",
+    INITIATIVE_STAGE_TOGGLE: "initiative.stage.toggle",
+    COST_LIST: "cost.list",
+    COST_CREATE: "cost.create",
+    PROJECT_LIST: "project.list",
+    PROJECT_LINK: "project.link_initiative",
+    PROJECT_ECONOMICS: "project.economics.update",
+    TASK_LIST: "task.list",
+    PIPELINE_PROFILE_LIST: "pipeline_profile.list",
+    APPROVAL_LIST: "approval.list",
+    APPROVAL_GET: "approval.get",
+    APPROVAL_APPROVE: "approval.approve",
+    APPROVAL_REJECT: "approval.reject",
+    POLICY_LIST: "policy.list",
+    POLICY_ALWAYS_ALLOW: "policy.always_allow",
+    POLICY_REVOKE: "policy.revoke",
+    AGENT_LIST: "agent.list",
+    AGENT_CREDENTIAL_LIST: "agent.credential.list",
+    AGENT_CREDENTIAL_ISSUE: "agent.credential.issue",
+    AGENT_CREDENTIAL_REVOKE: "agent.credential.revoke",
+  };
+})(window);
