@@ -79,7 +79,7 @@ Each task was committed atomically:
 1. **Task 1: Checkpointer + AgentRuntime service + runtime executors** - `9816944` (feat)
 2. **Task 2: OWNER_DIRECTED graph + external read + unskip tests** - `3108905` (feat)
 
-**Plan metadata:** (see docs commit below)
+**Plan metadata:** `8ce3615` (docs: complete plan)
 
 ## Files Created/Modified
 
