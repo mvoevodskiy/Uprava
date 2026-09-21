@@ -6,12 +6,13 @@ Full matrix unskipped across 04-03..04-10. Plan 04-10: allow/deny + gone_410.
 from __future__ import annotations
 
 import os
+import hashlib
 import uuid
 
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 os.environ.setdefault("OWNER_API_TOKEN", "dev-owner-token")
 os.environ.setdefault(
@@ -34,9 +35,9 @@ from apps.api.main import create_app
 from apps.api.settings import Settings, get_settings
 from governance.policy_client import OpaClient
 from governance.policy_service import PolicyService
-from storage.db.models import Initiative
+from storage.db.models import Agent, AgentCredential, Initiative
 from storage.db.session import get_session_factory
-from tests.conftest import gateway_execute
+from tests.conftest import agent_auth_headers, gateway_execute, issue_agent_token
 
 _SKIP = pytest.mark.skip(reason="M3 Wave 0 stub — unskip in later plan")
 
@@ -206,11 +207,136 @@ async def test_gone_410(gateway_client, auth_headers):
     assert gw.json()["status"] == "ok"
 
 
-@_SKIP
 @pytest.mark.asyncio
-async def test_agent_deny():
-    """Agent cannot Owner-only tools (credential issue / policy revoke); Owner allow."""
-    assert False, "unskip in plan 04-05"
+async def test_agent_deny(opa_mock_transport, auth_headers):
+    """Agent cannot Owner-only tools (credential issue / policy revoke); Owner allow.
+
+    D-14: credential is per-Agent FK; after revoke Agent Bearer → 401 (D-16/D-22).
+    """
+    settings = _settings()
+    get_settings.cache_clear()
+    http = httpx.AsyncClient(
+        transport=opa_mock_transport("capability"), base_url="http://opa.test"
+    )
+    svc = PolicyService(settings=settings, http_client=http)
+    opa = OpaClient(settings=settings, http_client=http)
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_policy_service] = lambda: svc
+    app.dependency_overrides[get_opa_client] = lambda: opa
+
+    agent_id, plaintext = await issue_agent_token()
+    agent_headers = agent_auth_headers(plaintext)
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        # Agent denied on credential issue (Owner-only)
+        denied_issue = await gateway_execute(
+            client,
+            "agent.credential.issue",
+            {"agent_id": str(agent_id)},
+            headers=agent_headers,
+        )
+        assert denied_issue.status_code == 200, denied_issue.text
+        assert denied_issue.json()["status"] == "deny"
+
+        # Agent denied on policy.revoke (Owner-only)
+        denied_revoke = await gateway_execute(
+            client,
+            "policy.revoke",
+            {"action_type": "outbound_inside_limit"},
+            headers=agent_headers,
+        )
+        assert denied_revoke.status_code == 200, denied_revoke.text
+        assert denied_revoke.json()["status"] == "deny"
+
+        # Owner can issue a credential for the same agent
+        owner_issue = await gateway_execute(
+            client,
+            "agent.credential.issue",
+            {"agent_id": str(agent_id)},
+            headers=auth_headers,
+        )
+        assert owner_issue.status_code == 200, owner_issue.text
+        assert owner_issue.json()["status"] == "ok"
+        issued = owner_issue.json()["result"]
+        assert "token" in issued
+        assert issued["agent_id"] == str(agent_id)
+        second_token = issued["token"]
+        second_cred_id = issued["credential_id"]
+
+        # Agent allowed on a capability they hold (runtime.inspect stub → ok/not_implemented)
+        agent_ok = await gateway_execute(
+            client,
+            "gateway.echo",
+            {"ping": True},
+            headers=agent_headers,
+        )
+        assert agent_ok.status_code == 200, agent_ok.text
+        assert agent_ok.json()["status"] == "ok"
+
+        # Owner revokes the first (inserted) credential matching issue_agent_token hash
+        factory = get_session_factory()
+        async with factory() as session:
+            rows = (
+                await session.execute(
+                    select(AgentCredential).where(AgentCredential.agent_id == agent_id)
+                )
+            ).scalars().all()
+            first_hash = hashlib.sha256(plaintext.encode("utf-8")).hexdigest()
+            first_cred = next(r for r in rows if r.token_hash == first_hash)
+
+        rev = await gateway_execute(
+            client,
+            "agent.credential.revoke",
+            {"credential_id": str(first_cred.id), "agent_id": str(agent_id)},
+            headers=auth_headers,
+        )
+        assert rev.status_code == 200, rev.text
+        assert rev.json()["status"] == "ok"
+
+        # After revoke: first Agent Bearer → 401
+        after = await client.post(
+            "/v1/gateway/execute",
+            headers=agent_headers,
+            json={
+                "tool_id": "gateway.echo",
+                "payload": {},
+                "idempotency_key": str(uuid.uuid4()),
+            },
+        )
+        assert after.status_code == 401, after.text
+
+        # Second issued token still works until revoked
+        second_headers = agent_auth_headers(second_token)
+        still = await gateway_execute(
+            client,
+            "gateway.echo",
+            {"still": True},
+            headers=second_headers,
+        )
+        assert still.status_code == 200, still.text
+        assert still.json()["status"] == "ok"
+
+        # Cleanup second cred + agent
+        await gateway_execute(
+            client,
+            "agent.credential.revoke",
+            {"credential_id": second_cred_id, "agent_id": str(agent_id)},
+            headers=auth_headers,
+        )
+
+    await http.aclose()
+    app.dependency_overrides.clear()
+
+    factory = get_session_factory()
+    async with factory() as session:
+        await session.execute(
+            delete(AgentCredential).where(AgentCredential.agent_id == agent_id)
+        )
+        await session.execute(delete(Agent).where(Agent.id == agent_id))
+        await session.commit()
 
 
 @pytest.mark.asyncio

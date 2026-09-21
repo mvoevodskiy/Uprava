@@ -57,6 +57,20 @@ _OWNER_GATEWAY_CAPABILITIES: tuple[str, ...] = (
     "gateway.echo_write",
 )
 
+# D-22 Agent allowlist: runtime.* + external read + selected reads.
+# Explicitly EXCLUDES agent.credential.* and policy.* (Owner-only).
+_AGENT_GATEWAY_CAPABILITIES: tuple[str, ...] = (
+    "runtime.inspect",
+    "runtime.start",
+    "runtime.resume",
+    "runtime.cancel",
+    "http.get_allowlisted",
+    "task.list",
+    "task.get",
+    "task.transition",
+    "gateway.echo",
+)
+
 
 def capabilities_for_actor(actor_id: str) -> list[str]:
     """Derive capabilities server-side from authenticated actor_id (T-02-03).
@@ -70,9 +84,10 @@ def capabilities_for_actor(actor_id: str) -> list[str]:
 
 
 def capabilities_for_subject(subject: dict[str, str] | object) -> list[str]:
-    """Capabilities for Gateway subject (D-21/D-22). Agent set lands in plan 04-05.
+    """Capabilities for Gateway subject (D-21/D-22).
 
-    Owner → capabilities_for_actor (incl. domain Gateway tools); other types → empty.
+    Owner → full Owner Gateway set; Agent → runtime/external/selected reads only.
+    subject.id for agents is the agent_id (D-14); capabilities are type-based.
     """
     if isinstance(subject, dict):
         stype = subject.get("type", "")
@@ -82,5 +97,6 @@ def capabilities_for_subject(subject: dict[str, str] | object) -> list[str]:
         sid = getattr(subject, "id", "")
     if stype == "owner":
         return capabilities_for_actor(str(sid) or "owner")
-    # TODO(04-05): return Agent capability allowlist (runtime.* + external read).
+    if stype == "agent":
+        return list(_AGENT_GATEWAY_CAPABILITIES)
     return []

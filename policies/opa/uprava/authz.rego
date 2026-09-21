@@ -157,7 +157,6 @@ capability_ok(row) if {
 row := data.uprava.approval_matrix[input.action.tool]
 
 # D-21/D-22/D-23: Owner Gateway domain tools — allow R0/R1/R2 when tool is known.
-# Agent catalog capabilities land in plan 04-05 (empty caps → default deny here).
 owner_gateway_domain_allow if {
 	input.subject.type == "owner"
 	gateway_domain_tools[input.action.tool]
@@ -166,9 +165,24 @@ owner_gateway_domain_allow if {
 	count(caps) > 0
 }
 
+# D-22: Agent Gateway tools — allow only when tool is in server-derived capabilities.
+# Owner-only tools (agent.credential.*, policy.*) are absent from Agent caps → deny.
+agent_gateway_domain_allow if {
+	input.subject.type == "agent"
+	gateway_domain_tools[input.action.tool]
+	input.action.risk in {"R0", "R1", "R2"}
+	caps := object.get(input.actor, "capabilities", [])
+	input.action.tool in caps
+}
+
 decision := {"allow": true, "approval_required": false, "constraints": {}} if {
 	not killed
 	owner_gateway_domain_allow
+}
+
+decision := {"allow": true, "approval_required": false, "constraints": {}} if {
+	not killed
+	agent_gateway_domain_allow
 }
 
 # Autonomous allow (no human gate) — §22 matrix path.
