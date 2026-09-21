@@ -31,7 +31,7 @@ async def list_initiatives(
     session: AsyncSession, *, limit: int = 200
 ) -> list[Initiative]:
     result = await session.execute(
-        select(Initiative).order_by(Initiative.created_at).limit(limit)
+        select(Initiative).order_by(Initiative.created_at.desc()).limit(limit)
     )
     return list(result.scalars().all())
 

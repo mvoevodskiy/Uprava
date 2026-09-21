@@ -25,6 +25,7 @@ REQUIRED_KEYS = (
     "initiatives.glossary.body",
     "initiatives.glossary.parentHint",
     "initiatives.fields.profile",
+    "initiatives.card.name",
     "approvals.title",
 )
 

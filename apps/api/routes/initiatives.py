@@ -142,7 +142,7 @@ async def post_initiative(
 async def list_initiatives(
     session: AsyncSession = Depends(get_session),
     _: str = Depends(require_owner),
-    limit: int = Query(default=100, ge=1, le=200),
+    limit: int = Query(default=200, ge=1, le=500),
 ) -> list[InitiativeOut]:
     rows = await initiatives_repo.list_initiatives(session, limit=limit)
     return [await _to_initiative_out(session, row) for row in rows]

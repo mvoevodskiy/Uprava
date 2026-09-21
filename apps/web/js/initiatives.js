@@ -256,16 +256,20 @@
       btn.className =
         "pending-row" + (state.selectedId === item.id ? " is-selected" : "");
       var title = document.createElement("div");
-      title.textContent = item.name || "";
+      title.className = "row-title";
+      title.textContent = item.name || t("common.emDash");
+      var meta = document.createElement("div");
+      meta.className = "row-meta";
       var badge = document.createElement("span");
       badge.className = "badge";
       badge.textContent = enumLabel("enums.initiative_type", item.initiative_type);
-      title.appendChild(badge);
       var st = document.createElement("span");
       st.className = "badge";
       st.textContent = enumLabel("enums.initiative_status", item.status);
-      title.appendChild(st);
+      meta.appendChild(badge);
+      meta.appendChild(st);
       btn.appendChild(title);
+      btn.appendChild(meta);
       btn.addEventListener("click", function () {
         openDetail(item.id);
       });
@@ -561,6 +565,15 @@
       syncClientSourceVisibility();
       setToast(t("initiatives.toast.created"));
       await loadList();
+      if (
+        !state.list.some(function (row) {
+          return row.id === created.id;
+        })
+      ) {
+        state.list.unshift(created);
+        renderList();
+        refreshParentAndProfileSelects();
+      }
       await openDetail(created.id);
     } catch (_) {
       setBanner(t("common.errorGeneric"), false);
