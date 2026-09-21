@@ -67,3 +67,42 @@ test_empty_capabilities_denies if {
 
 	result.allow == false
 }
+
+# D-21/D-22: Owner + initiative.create R2 → allow (domain path, not §22 matrix)
+test_owner_gateway_domain_allows if {
+	result := authz.decision with input as {
+		"actor": {"id": "owner", "capabilities": ["initiative.create"]},
+		"subject": {"type": "owner", "id": "owner"},
+		"action": {"tool": "initiative.create", "risk": "R2"},
+		"kill_flags": {},
+	}
+		with data.uprava.approval_matrix as {}
+
+	result == {"allow": true, "approval_required": false, "constraints": {}}
+}
+
+# D-22: agent subject with empty caps → deny on domain tool
+test_agent_gateway_domain_denies_without_caps if {
+	result := authz.decision with input as {
+		"actor": {"id": "agent-1", "capabilities": []},
+		"subject": {"type": "agent", "id": "agent-1"},
+		"action": {"tool": "initiative.create", "risk": "R2"},
+		"kill_flags": {},
+	}
+		with data.uprava.approval_matrix as {}
+
+	result.allow == false
+}
+
+# Unknown domain tool → default deny
+test_unknown_gateway_tool_denies if {
+	result := authz.decision with input as {
+		"actor": {"id": "owner", "capabilities": ["initiative.create"]},
+		"subject": {"type": "owner", "id": "owner"},
+		"action": {"tool": "initiative.explode", "risk": "R2"},
+		"kill_flags": {},
+	}
+		with data.uprava.approval_matrix as {}
+
+	result.allow == false
+}

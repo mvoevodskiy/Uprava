@@ -17,12 +17,53 @@
 #
 # Data path: data.uprava.approval_matrix[action_type] (PUT /v1/data/uprava/approval_matrix).
 # Repo seed JSON is reference only — DB is SoT (D-14).
+#
+# Gateway domain tools (D-21/D-22/D-23): keyed by action.tool + action.risk + subject.type.
+# Do NOT expand §22 ACTION_TYPES for initiative.* etc. — see policies/opa/data/gateway_tools.seed.json.
 
 package uprava.authz
 
 import rego.v1
 
 default decision := {"allow": false, "approval_required": false, "constraints": {}}
+
+# Domain / runtime / approval / policy Gateway tools (not §22 matrix rows).
+# Keep in sync with policies/opa/data/gateway_tools.seed.json + domain/tools/registry.py.
+gateway_domain_tools := {
+	"gateway.echo",
+	"gateway.echo_write",
+	"initiative.list",
+	"initiative.get",
+	"initiative.create",
+	"initiative.update",
+	"initiative.profile.assign",
+	"initiative.stage.toggle",
+	"cost.list",
+	"cost.create",
+	"project.list",
+	"project.link_initiative",
+	"project.economics.update",
+	"task.list",
+	"task.get",
+	"task.create",
+	"task.transition",
+	"pipeline_profile.list",
+	"economics.commercial_ai_cost.get",
+	"runtime.inspect",
+	"runtime.start",
+	"runtime.resume",
+	"runtime.cancel",
+	"approval.list",
+	"approval.get",
+	"approval.approve",
+	"approval.reject",
+	"policy.always_allow",
+	"policy.revoke",
+	"agent.list",
+	"agent.credential.issue",
+	"agent.credential.revoke",
+	"http.get_allowlisted",
+}
 
 # Mutating / external-write class (§22 tools blocked by disable_all_external_writes).
 external_write_tools := {
@@ -115,7 +156,22 @@ capability_ok(row) if {
 
 row := data.uprava.approval_matrix[input.action.tool]
 
-# Autonomous allow (no human gate).
+# D-21/D-22/D-23: Owner Gateway domain tools — allow R0/R1/R2 when tool is known.
+# Agent catalog capabilities land in plan 04-05 (empty caps → default deny here).
+owner_gateway_domain_allow if {
+	input.subject.type == "owner"
+	gateway_domain_tools[input.action.tool]
+	input.action.risk in {"R0", "R1", "R2"}
+	caps := object.get(input.actor, "capabilities", [])
+	count(caps) > 0
+}
+
+decision := {"allow": true, "approval_required": false, "constraints": {}} if {
+	not killed
+	owner_gateway_domain_allow
+}
+
+# Autonomous allow (no human gate) — §22 matrix path.
 decision := {"allow": true, "approval_required": false, "constraints": object.get(row, "scope", {})} if {
 	not killed
 	row.enabled == true
