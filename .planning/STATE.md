@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 4 executed — human UAT required
-last_updated: "2026-09-21T15:34:19Z"
+status: Phase 4 gap_closure — 04-11 done, 04-12 + UAT open
+last_updated: "2026-09-21T21:30:00Z"
 progress:
   total_phases: 9
-  completed_phases: 4
-  total_plans: 26
-  completed_plans: 26
-  percent: 100
+  completed_phases: 3
+  total_plans: 28
+  completed_plans: 27
+  percent: 96
 ---
 
 # STATE — Управа
@@ -24,9 +24,12 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 4 complete** (2026-09-21) — Runtime & Gateway (M2–M3); plans 04-01..04-10; Nyquist `pytest tests -q` 87 passed; `04-VALIDATION.md` nyquist_compliant true. Human UI UAT still open.
 
+**Gap closure:** 04-11 Auth UX «Сменить токен» on deny — done; 04-12 OPA recreate + real-Rego — remaining.
+
 ## Now
 
-- **Phase 4:** automated verification PASSED (`04-VERIFICATION.md`); next `/gsd-verify-work 4` (UI UAT)
+- **Phase 4 gap_closure:** 04-11 SUMMARY done; execute/finish 04-12; retest UAT Gap B (test 2)
+- **Phase 4:** automated verification PASSED (`04-VERIFICATION.md`); human UI UAT still open
 - Optional: `/gsd-secure-phase 4` — security review Phase 4
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
@@ -41,6 +44,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-21 | 04-11: no auto-clear on deny — Owner clicks «Сменить токен»; no /login (per-page #token-gate) |
+| 2026-09-21 | 04-11: changeTokenHint — paste Owner API token, not agent credential |
 | 2026-09-21 | 04-09: §22 allow-path side effect = auditable `section22.executed` (parity with M1 PEP allow) |
 | 2026-09-21 | 04-09: Post-approve execute uses `approved_approval_id` (OPA may still report approval_required) |
 | 2026-09-21 | 04-09: OWNER_DIRECTED §22 three nodes so Approval id is checkpointed before interrupt (Pitfall 6) |
@@ -118,6 +123,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| 04 | 11 | 2min | 2 | 6 |
 | 04 | 09 | 16min | 2 | 11 |
 | 04 | 07 | 10min | 2 | 11 |
 | 04 | 08 | 7min | 2 | 20 |
