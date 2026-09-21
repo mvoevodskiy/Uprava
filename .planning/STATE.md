@@ -2,13 +2,13 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Ready to execute
-last_updated: "2026-09-21T13:49:51.090Z"
+status: Executing Phase 4
+last_updated: "2026-09-21T14:06:09Z"
 progress:
   total_phases: 9
   completed_phases: 3
   total_plans: 26
-  completed_plans: 16
+  completed_plans: 17
   percent: 33
 ---
 
@@ -24,7 +24,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Now
 
-- **Phase 4:** Runtime & Gateway — 10 plans verified; executing `/gsd-execute-phase 4`
+- **Phase 4:** Runtime & Gateway — **04-01 complete** (Wave 0 stubs); next **04-02** (DDL/deps)
 - Optional: `/gsd-secure-phase 3` — security review Phase 3
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
@@ -39,6 +39,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-21 | 04-01: Wave 0 stubs only — no Gateway/Runtime production modules; nyquist_compliant false until 04-09 |
 | 2026-09-21 | Phase 4 planned: 10 plans (04-01..04-10), plan-check passed; execute next |
 | 2026-09-21 | Phase 4 UI-SPEC approved (gateway.js + Agents credentials; extend Phase 3 visual language) |
 | 2026-09-21 | Phase 4 discuss: `/v1/gateway/execute`, in-process Gateway/Runtime/LiteLLM, gateway.js UI, opaque Agent tokens, async start + PG checkpoint (D-01..D-37) |
@@ -95,6 +96,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| 04 | 01 | 15min | 2 | 6 |
 | 03 | 06 | 3min | 2 | 2 |
 | 03 | 05 | 4min | 2 | 13 |
 | 03 | 04 | 5min | 2 | 7 |

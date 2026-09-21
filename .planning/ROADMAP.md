@@ -126,13 +126,13 @@ Plans:
   2. Domain JSON and side effects only through Tool Gateway + OPA; former Owner CRUD and `/actions/request` return 410
   3. Live model completions attribute COST-01 (`kind=model`) best-effort from YAML RUB prices
 
-**Plans:** 10 plans
+**Plans:** 1/10 plans executed
 
 Plans:
 
 **Wave 0**
 
-- [ ] 04-01-PLAN.md — Nyquist Wave 0 stubs + conftest helpers
+- [x] 04-01-PLAN.md — Nyquist Wave 0 stubs + conftest helpers
 
 **Wave 1** *(blocked on Wave 0)*
 
