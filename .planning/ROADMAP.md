@@ -146,6 +146,17 @@ Plans:
 - 999.1 VK transport parity for shop intake
 - 999.2 Dogfood Управа self-mod via INTERNAL_CAPABILITY + coding kernel
 - 999.3 Contract/billing depth for CLIENT_DELIVERY agency mode
+- 999.4 Owner Initiatives list: pagination + filter (UAT Phase 3 — вне минимального list/create/card)
+
+### Phase 999.4: Owner Initiatives list pagination and filters (BACKLOG)
+
+**Goal:** Постраничный список инициатив с навигацией и фильтром (тип / статус / поиск по названию), когда портфель станет рабочим, а не UAT/тестовым.
+**Requirements:** TBD
+**Plans:** 0 plans
+**Source:** Owner UAT Phase 3 (2026-09-21) — отклонено для текущей фазы как out of scope минимального UI.
+
+Plans:
+- [ ] TBD (promote with /gsd:review-backlog when ready)
 
 ## Success criteria (near-term)
 
@@ -154,4 +165,4 @@ Plans:
 3. Next schema migration can add Initiative without breaking M0 Task model
 
 ---
-*Last updated: 2026-09-19*
+*Last updated: 2026-09-21*
