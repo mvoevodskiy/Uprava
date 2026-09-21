@@ -46,4 +46,45 @@ API lifespan runs idempotent `seed_approval_matrix` then `sync_enabled_matrix_to
 
 ## Policy Rego updates (D-15)
 
-**Hot-reload is out of scope for M1.** Rego under `policies/opa/` changes only via **PR → redeploy** (rsync + `docker compose up -d api opa`). Do not edit Rego on the host and expect live reload.
+**Hot-reload is out of scope for M1** and is not implemented. Rego under `policies/opa/` changes only via **PR → redeploy**.
+
+Deploy **must** `--force-recreate opa` after rsync (not only `up -d`). Ansible `uprava_core` does this on every deploy: rsync updates files on disk; recreate refreshes the OPA process so in-memory Rego cannot stay pre-Phase-4 (UAT Gap A / DEBUG-04). A plain `up -d api opa` without recreate can leave stale policy in memory even when the volume has new files.
+
+Manual recreate on core (same as Ansible):
+
+```bash
+docker compose -f infra/compose/compose.prod.core.yml --env-file infra/compose/.env \
+  up -d --force-recreate opa
+docker compose -f infra/compose/compose.prod.core.yml --env-file infra/compose/.env \
+  up -d api
+```
+
+### Optional Decision probe (live Variant A)
+
+From the API container on the compose network (port **8181 stays unpublished** on the host). Path matches `OpaClient` (`POST /v1/data/uprava/authz/decision`):
+
+```bash
+# Owner + agent.list R0 → expect result.allow == true
+docker compose -f infra/compose/compose.prod.core.yml --env-file infra/compose/.env exec api \
+  python -c "
+import json, urllib.request
+body = json.dumps({
+  'input': {
+    'subject': {'type': 'owner', 'id': 'owner'},
+    'actor': {'id': 'owner', 'capabilities': ['agent.list']},
+    'action': {'tool': 'agent.list', 'risk': 'R0'},
+    'resource': {},
+    'environment': 'dev',
+    'kill_flags': {},
+  }
+}).encode()
+req = urllib.request.Request(
+  'http://opa:8181/v1/data/uprava/authz/decision',
+  data=body, headers={'Content-Type': 'application/json'}, method='POST')
+print(urllib.request.urlopen(req).read().decode())
+"
+```
+
+Repeat with `"tool": "approval.list"` and `"capabilities": ["approval.list"]` — also expect `allow: true`.
+
+If `allow` is false after recreate, check identity next: `OWNER_API_TOKEN` in `infra/compose/.env` must **exactly** match the Owner Bearer pasted in UI. An Agent credential pasted as «Owner» authenticates as `subject.type=agent` and yields the **same** RU deny string as OPA default-deny (not HTTP 401) — see `.planning/debug/DEBUG-04-owner-gateway-deny.md` Gap A.
