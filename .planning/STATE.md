@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: Executing Phase 4
-last_updated: "2026-09-21T14:48:17.047Z"
+last_updated: "2026-09-21T14:54:58.508Z"
 progress:
   total_phases: 9
   completed_phases: 3
   total_plans: 26
-  completed_plans: 22
-  percent: 85
+  completed_plans: 23
+  percent: 88
 ---
 
 # STATE — Управа
@@ -24,7 +24,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Now
 
-- **Phase 4:** Runtime & Gateway — **04-01..04-05 + 04-10 complete** (Agent credentials D-13..D-16); next **04-06** (LiteLLM/COST) ∥ **04-08** (UI) sequentially on main
+- **Phase 4:** Runtime & Gateway — **04-01..04-06 + 04-10 complete** (LiteLLM/COST-01 live); next **04-08** (UI) then **04-07** (Runtime)
 - Optional: `/gsd-secure-phase 3` — security review Phase 3
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
@@ -39,6 +39,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-21 | 04-06: Floor amount_minor `(in*rate+out*rate)//1000`; bare aliases → `custom_llm_provider=openai` |
+| 2026-09-21 | 04-06: COST-01 best-effort — skip metric on no price; writer fail ≠ model fail (D-26) |
 | 2026-09-21 | 04-05: D-14 per-Agent FK; Runtime (04-07) uses Task agent credential — not shared token |
 | 2026-09-21 | 04-05: Identity = Owner Bearer exact match first, else active Agent token_hash (D-16) |
 | 2026-09-21 | 04-05: Agent caps exclude credential/policy tools; OPA agent_gateway when tool∈caps (D-22) |
@@ -106,6 +108,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| 04 | 06 | 5min | 2 | 6 |
 | 04 | 05 | 5min | 2 | 9 |
 | 04 | 10 | 8min | 2 | 15 |
 | 04 | 04 | 4min | 1 | 5 |
