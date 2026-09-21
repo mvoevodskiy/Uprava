@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 4 gap_closure — 04-11 done, 04-12 + UAT open
-last_updated: "2026-09-21T21:30:00Z"
+status: Phase 4 gap_closure 04-11+04-12 done — human UAT retest open
+last_updated: "2026-09-21T21:31:00Z"
 progress:
   total_phases: 9
   completed_phases: 3
   total_plans: 28
-  completed_plans: 27
-  percent: 96
+  completed_plans: 28
+  percent: 100
 ---
 
 # STATE — Управа
@@ -24,14 +24,14 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 4 complete** (2026-09-21) — Runtime & Gateway (M2–M3); plans 04-01..04-10; Nyquist `pytest tests -q` 87 passed; `04-VALIDATION.md` nyquist_compliant true. Human UI UAT still open.
 
-**Gap closure:** 04-11 Auth UX «Сменить токен» on deny — done; 04-12 OPA recreate + real-Rego — remaining.
+**Gap closure:** 04-11 Auth UX «Сменить токен» + 04-12 OPA `--force-recreate` + real-Rego owner_gateway tests — both done. Redeploy Variant A (or manual recreate opa) then retest UAT Gap A/B.
 
 ## Now
 
-- **Phase 4 gap_closure:** 04-11 SUMMARY done; execute/finish 04-12; retest UAT Gap B (test 2)
+- **Phase 4 UAT retest:** after core redeploy, Decision probe + Owner Bearer for Gap A (tests 4+6); Gap B via «Сменить токен»
 - **Phase 4:** automated verification PASSED (`04-VERIFICATION.md`); human UI UAT still open
 - Optional: `/gsd-secure-phase 4` — security review Phase 4
-- Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
+- Ops: `docs/ops/opa-m1.md` (force-recreate + Decision probe)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
 - Optional: off-box encrypted backup destination (still TODO)
 - Backlog 999.4: Initiatives list pagination + filter (не сейчас)
@@ -44,6 +44,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-21 | 04-12: Ansible force-recreates opa (not api) after policies rsync so in-memory Rego reloads (Gap A) |
+| 2026-09-21 | 04-12: Real Rego pytest via opa eval or docker opa:1.20.2; skip only if both missing |
 | 2026-09-21 | 04-11: no auto-clear on deny — Owner clicks «Сменить токен»; no /login (per-page #token-gate) |
 | 2026-09-21 | 04-11: changeTokenHint — paste Owner API token, not agent credential |
 | 2026-09-21 | 04-09: §22 allow-path side effect = auditable `section22.executed` (parity with M1 PEP allow) |
@@ -123,6 +125,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| 04 | 12 | 3min | 2 | 3 |
 | 04 | 11 | 2min | 2 | 6 |
 | 04 | 09 | 16min | 2 | 11 |
 | 04 | 07 | 10min | 2 | 11 |
