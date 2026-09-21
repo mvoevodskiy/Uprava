@@ -32,7 +32,7 @@ Requirements below include locked domain decisions (modes, CLIENT_DELIVERY, codi
 
 - [x] **PLT-01** Variant A deploy (core + data) — LAN done; EDGE nginx deferred
 - [x] **PLT-02** OPA default-deny wired (M1)
-- [ ] **PLT-03** Tool Gateway mandatory boundary (M3)
+- [x] **PLT-03** Tool Gateway mandatory boundary (M3)
 - [ ] **PLT-04** Workers untrusted, no Data plane access (M4)
 
 ## Out of scope (explicit)

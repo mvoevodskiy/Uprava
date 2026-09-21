@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: Executing Phase 4
-last_updated: "2026-09-21T14:31:00Z"
+last_updated: "2026-09-21T14:40:36.745Z"
 progress:
   total_phases: 9
   completed_phases: 3
   total_plans: 26
-  completed_plans: 20
-  percent: 77
+  completed_plans: 21
+  percent: 81
 ---
 
 # STATE — Управа
@@ -24,7 +24,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Now
 
-- **Phase 4:** Runtime & Gateway — **04-01..04-04 complete**; next **04-10** (OPA seed + 410 Gone)
+- **Phase 4:** Runtime & Gateway — **04-01..04-04 + 04-10 complete** (PLT-03 domain boundary); next **04-05** (Agent credentials)
 - Optional: `/gsd-secure-phase 3` — security review Phase 3
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
@@ -39,6 +39,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-21 | 04-10: Domain tools via OPA tool_id+risk+subject; hard 410 on retired Owner JSON (D-21/D-35); PLT-03 closed |
+| 2026-09-21 | 04-10: Health/ops stay direct; project.create still Core-seeded in tests until Gateway tool exists |
 | 2026-09-21 | 04-04: Domain/approvals/policies executors wrap Core SoT; registry live; OPA/410 deferred to 04-10 |
 | 2026-09-21 | 04-04: validation/not_found via deny+code; ConflictError → conflict status |
 | 2026-09-21 | 04-03: Gateway PEP live (`POST /v1/gateway/execute` + evaluate_tool + idempotency + D-28 lifespan purge); PLT-03 kept open until 410/domain waves |
@@ -101,6 +103,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| 04 | 10 | 8min | 2 | 15 |
 | 04 | 04 | 4min | 1 | 5 |
 | 04 | 03 | 6min | 2 | 14 |
 | 04 | 02 | 4min | 3 | 6 |
