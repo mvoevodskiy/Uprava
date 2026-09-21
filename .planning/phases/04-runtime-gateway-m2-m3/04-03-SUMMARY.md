@@ -89,7 +89,7 @@ Each task was committed atomically:
 1. **Task 1: Registry + responses + Owner identity + idempotency** - `c9caf5e` (feat)
 2. **Task 2: Pipeline + evaluate_tool + allowlist shrink + mount router** - `7591e18` (feat)
 
-**Plan metadata:** _(pending final docs commit)_
+**Plan metadata:** `cb900e1` (docs: complete plan)
 
 ## Files Created/Modified
 
