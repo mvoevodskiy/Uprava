@@ -187,6 +187,10 @@
     if (bannerEl) {
       UpravaGateway.showGatewayBanner(bannerEl, parsed, {
         onReload: onReload,
+        onChangeToken: function () {
+          UpravaAuth.clearToken();
+          showTokenGate(t("gateway.changeTokenHint"));
+        },
         fallbackMessage: t("common.errorGeneric"),
       });
     }

@@ -123,10 +123,12 @@
           parsed.message && String(parsed.message).length < 400
             ? String(parsed.message)
             : t("common.errorGeneric");
+        el.appendChild(document.createTextNode(msg));
       } else {
         msg = t("gateway.deny");
+        el.appendChild(document.createTextNode(msg));
+        _appendChangeToken(el, opts.onChangeToken);
       }
-      el.appendChild(document.createTextNode(msg));
       return true;
     }
 
@@ -185,6 +187,19 @@
     el.appendChild(a);
   }
 
+  function _appendChangeToken(el, onChangeToken) {
+    if (typeof onChangeToken !== "function") return;
+    el.appendChild(document.createTextNode(" "));
+    var a = document.createElement("a");
+    a.href = "#";
+    a.textContent = t("gateway.changeToken");
+    a.addEventListener("click", function (e) {
+      e.preventDefault();
+      onChangeToken();
+    });
+    el.appendChild(a);
+  }
+
   /**
    * Call tool via map key or raw tool_id; parse + banner.
    * @returns {Promise<{ok:boolean, result?:object, parsed?:object}>}
@@ -210,6 +225,7 @@
     if (bannerOptions && bannerOptions.el) {
       showGatewayBanner(bannerOptions.el, parsed, {
         onReload: bannerOptions.onReload,
+        onChangeToken: bannerOptions.onChangeToken,
         fallbackMessage: bannerOptions.fallbackMessage,
       });
     }

@@ -242,6 +242,10 @@
     }
     UpravaGateway.showGatewayBanner($("error-banner"), parsed, {
       onReload: onReload || loadList,
+      onChangeToken: function () {
+        UpravaAuth.clearToken();
+        showTokenGate(t("gateway.changeTokenHint"));
+      },
       fallbackMessage: t("common.errorGeneric"),
     });
     return { ok: false, parsed: parsed };
