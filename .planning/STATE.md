@@ -3,14 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: ready_to_plan
-last_updated: "2026-09-21T10:31:25Z"
+last_updated: "2026-09-21T12:37:01.077Z"
 progress:
-  total_phases: 8
-  completed_phases: 4
-  total_plans: 22
-  completed_plans: 22
-  percent: 50
-stopped_at: Phase 3 complete — UAT pass; ready to plan Phase 4
+  total_phases: 9
+  completed_phases: 3
+  total_plans: 16
+  completed_plans: 16
+  percent: 33
 ---
 
 # STATE — Управа
