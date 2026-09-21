@@ -158,6 +158,7 @@ Downstream agents MUST read `03-SPEC.md` before planning or implementing. Requir
 - Live LiteLLM cost writers — Phase 4
 - Coding kernel / workers / preview — Phase 5
 - Telegram / shop intake — Phase 6
+- Постраничный список инициатив + фильтр — backlog **999.4** (не Phase 3)
 
 </deferred>
 
