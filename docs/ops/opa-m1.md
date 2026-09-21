@@ -70,7 +70,8 @@ From the API container on the compose network (port **8181 stays unpublished** o
 
 ```bash
 # Owner + agent.list R0 → expect result.allow == true
-docker compose -f infra/compose/compose.prod.core.yml --env-file infra/compose/.env exec api \
+# Run on uprava-core from /opt/uprava/infra/compose
+docker compose -f compose.prod.core.yml --env-file .env exec api \
   python -c "
 import json, urllib.request
 body = json.dumps({
