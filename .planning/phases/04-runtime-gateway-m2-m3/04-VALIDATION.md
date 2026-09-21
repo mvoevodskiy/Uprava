@@ -1,0 +1,102 @@
+---
+phase: 4
+slug: runtime-gateway-m2-m3
+status: draft
+nyquist_compliant: false
+wave_0_complete: false
+created: 2026-09-21
+---
+
+# Phase 4 — Validation Strategy
+
+> Per-phase validation contract for feedback sampling during execution.
+> Derived from `04-RESEARCH.md` ## Validation Architecture.
+
+---
+
+## Test Infrastructure
+
+| Property | Value |
+|----------|-------|
+| **Framework** | pytest 9.1.1 + pytest-asyncio 1.4.0 |
+| **Config file** | `pyproject.toml` `[tool.pytest.ini_options]` |
+| **Quick run command** | `pytest tests/unit -q` |
+| **Full suite command** | `pytest tests -q` (Postgres/`DATABASE_URL` on `:5434`; OPA for policy waves) |
+| **Estimated runtime** | ~60–180 seconds full suite |
+
+---
+
+## Sampling Rate
+
+- **After every task commit:** Run `pytest tests/unit -q`
+- **After every plan wave:** Run `pytest tests -q`
+- **Before `/gsd:verify-work`:** Full suite must be green
+- **Max feedback latency:** 180 seconds
+
+---
+
+## Per-Task Verification Map
+
+| Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
+|---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
+| 04-01-01 | 01 | 0 | PLT-03 | T-04-01 | Gateway stubs red | integration | `pytest tests/integration/test_gateway_m3.py -q` | ❌ W0 | ⬜ pending |
+| 04-01-02 | 01 | 0 | COST-01 / SPEC | T-04-02 | Runtime stubs red | integration | `pytest tests/integration/test_runtime_m2.py -q` | ❌ W0 | ⬜ pending |
+| 04-02-* | 02 | 1 | PLT-03 | T-04-01..03 | execute+OPA+idempotency | integration | `pytest tests/integration/test_gateway_m3.py -q -k 'gateway or idempotency'` | ❌ W0 | ⬜ pending |
+| 04-03-* | 03 | 2 | PLT-03 | T-04-01 | domain tools + 410 | integration | `pytest tests/integration/test_gateway_m3.py -q -k gone_410` | ❌ W0 | ⬜ pending |
+| 04-04-* | 04 | 3 | SPEC-10 | T-04-01 | Agent creds hash/revoke | integration | `pytest tests/integration/test_gateway_m3.py -q -k agent_deny` | ❌ W0 | ⬜ pending |
+| 04-05-* | 05 | 4 | COST-01 | T-04-05 | LiteLLM→cost best-effort | unit+int | `pytest tests/unit/test_pricing.py tests/integration/test_gateway_m3.py -q -k cost` | ❌ W0 | ⬜ pending |
+| 04-06-* | 06 | 5 | SPEC-1/2 | T-04-07 | Runtime not-SoT | integration | `pytest tests/integration/test_runtime_m2.py -q` | ❌ W0 | ⬜ pending |
+| 04-07-* | 07 | 6 | UI-SPEC | — | gateway.js + Agents UI | unit | `pytest tests/unit/test_i18n_dictionary.py -q` | ✅ extend | ⬜ pending |
+| 04-08-* | 08 | 7 | PLT-03 §22 | T-04-03 | §22 + approval_required | integration | `pytest tests/integration/test_gateway_m3.py -q -k section22` | ❌ W0 | ⬜ pending |
+
+*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+
+*Planner MUST refine Task IDs to match actual PLAN frontmatter; Wave 0 plan creates missing stubs first.*
+
+---
+
+## Wave 0 Requirements
+
+- [ ] `tests/integration/test_gateway_m3.py` — PLT-03 / idempotency / 410 / identity / external read / cost live
+- [ ] `tests/integration/test_runtime_m2.py` — AgentRuntime not-SoT + OWNER_DIRECTED
+- [ ] `tests/unit/test_pricing.py` — YAML × usage → minor; skip path
+- [ ] `tests/unit/test_gateway_idempotency.py` — concurrent in_progress
+- [ ] `tests/conftest.py` — `gateway_execute` helper + Agent token fixture
+- [ ] Update `test_api_m0.py` / `test_initiatives_m2.py` / `test_approvals_m1.py` for 410 + Gateway
+- [ ] `.venv/bin/pip install langgraph==1.2.11 langgraph-checkpoint-postgres==3.1.2 litellm==1.102.0` (+ pyproject deps)
+
+---
+
+## Manual-Only Verifications
+
+| Behavior | Requirement | Why Manual | Test Instructions |
+|----------|-------------|------------|-------------------|
+| Owner UI create initiative via gateway.js | UI-SPEC / SPEC-11 | Browser sessionStorage + visual banners | Open `/ui/initiatives.html`, create initiative, confirm no REST `/initiatives` in network; deny/`approval_required` banners RU |
+| Agent credential one-time reveal | D-15 / UI-SPEC | Secrets UX | Issue token on `/ui/agents.html`; plaintext once; revoke clears |
+
+---
+
+## Threat → Test Cross-Ref (from RESEARCH Security Domain)
+
+| Threat | ID | Secure Behavior | Covered By |
+|--------|-----|-----------------|------------|
+| Agent elevates to Owner | T-04-01 | Server-side capabilities; Agent deny Owner-only | `agent_deny` |
+| Double side effect | T-04-02 | Idempotency no double execute | `idempotency` |
+| OPA down → allow | T-04-03 | Fail-closed | existing + gateway deny tests |
+| SSRF external read | T-04-04 | Allowlist / fixture CI | `external_read` |
+| Token in audit | T-04-05 | Redact + payload hash | unit audit assertions |
+| Checkpoint Spoofs Task.status | T-04-06 | Runtime not-SoT | `test_runtime_m2` |
+| Cost fail fails model | T-04-07 | Best-effort | `cost_skip` |
+
+---
+
+## Validation Sign-Off
+
+- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
+- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
+- [ ] Wave 0 covers all MISSING references
+- [ ] No watch-mode flags
+- [ ] Feedback latency < 180s
+- [ ] `nyquist_compliant: true` set in frontmatter after Wave 0 green
+
+**Approval:** pending
