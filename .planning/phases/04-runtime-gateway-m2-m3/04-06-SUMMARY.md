@@ -78,7 +78,7 @@ Each task was committed atomically:
 1. **Task 1: Pricing loader + unit tests** - `c77342a` (test RED) → `6673959` (feat GREEN)
 2. **Task 2: LiteLLM client + best-effort writer + cost tests** - `b1c321f` (feat)
 
-**Plan metadata:** _(pending final docs commit)_
+**Plan metadata:** `58eec92` (docs: complete LiteLLM COST-01 plan)
 
 ## Files Created/Modified
 
