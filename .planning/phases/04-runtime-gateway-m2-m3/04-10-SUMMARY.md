@@ -88,7 +88,7 @@ Each task was committed atomically:
 1. **Task 1: OPA Rego seed + Owner capabilities** - `3012ff2` (feat)
 2. **Task 2: 410 Gone + rewrite M0/M1/M2 tests + unskip allow/deny** - `599363c` (feat)
 
-**Plan metadata:** _(final docs commit below)_
+**Plan metadata:** `2b1c289` (docs: complete plan)
 
 ## Files Created/Modified
 
