@@ -43,6 +43,15 @@
         <div id="error-banner" class="error-banner" hidden></div>
         <div id="status-toast" class="status-toast" aria-live="polite"></div>
 
+        <section class="surface glossary" aria-labelledby="glossary-heading">
+          <h2
+            id="glossary-heading"
+            class="section-title"
+            data-i18n="initiatives.glossary.heading"
+          ></h2>
+          <p class="helper" data-i18n="initiatives.glossary.body"></p>
+        </section>
+
         <section aria-labelledby="create-heading" class="surface create-section">
           <h2
             id="create-heading"
@@ -80,6 +89,7 @@
                 for="create-parent"
                 data-i18n="initiatives.fields.parent"
               ></label>
+              <p class="helper" data-i18n="initiatives.glossary.parentHint"></p>
               <select id="create-parent" name="parent_initiative_id"></select>
             </div>
             <div class="field">
@@ -88,6 +98,7 @@
                 for="create-profile"
                 data-i18n="initiatives.fields.profile"
               ></label>
+              <p class="helper" data-i18n="initiatives.glossary.routeHint"></p>
               <select id="create-profile" name="pipeline_profile_id"></select>
             </div>
             <button

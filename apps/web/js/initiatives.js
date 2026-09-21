@@ -185,14 +185,22 @@
   function refreshParentAndProfileSelects() {
     var parentOpts = [emptyOption()].concat(
       state.list.map(function (i) {
-        return { value: i.id, label: i.name };
+        var typeRu = enumLabel("enums.initiative_type", i.initiative_type);
+        var label = t("initiatives.parentOption", {
+          name: i.name || t("common.emDash"),
+          type: typeRu,
+        });
+        return { value: i.id, label: label };
       })
     );
     fillSelect($("create-parent"), parentOpts);
 
     var profileOpts = [emptyOption()].concat(
       state.profiles.map(function (p) {
-        return { value: p.id, label: p.name || p.code };
+        return {
+          value: p.id,
+          label: enumLabel("enums.pipeline_profile", p.code),
+        };
       })
     );
     fillSelect($("create-profile"), profileOpts);
@@ -255,7 +263,7 @@
       title.appendChild(badge);
       var st = document.createElement("span");
       st.className = "badge";
-      st.textContent = item.status || "";
+      st.textContent = enumLabel("enums.initiative_status", item.status);
       title.appendChild(st);
       btn.appendChild(title);
       btn.addEventListener("click", function () {
@@ -289,7 +297,7 @@
         toggleStage(stage.id, cb.checked, cb);
       });
       var span = document.createElement("span");
-      span.textContent = stage.stage_code || "";
+      span.textContent = enumLabel("enums.stage_code", stage.stage_code);
       label.appendChild(cb);
       label.appendChild(span);
       li.appendChild(label);
@@ -410,12 +418,20 @@
     card.hidden = false;
     $("field-name").textContent = d.name || "";
     $("field-type").textContent = enumLabel("enums.initiative_type", d.initiative_type);
-    $("field-status").textContent = d.status || "";
+    $("field-status").textContent = enumLabel("enums.initiative_status", d.status);
     $("field-id").textContent = d.id || "";
     var parentWrap = $("field-parent-wrap");
     if (d.parent_initiative_id) {
       parentWrap.hidden = false;
-      $("field-parent").textContent = d.parent_initiative_id;
+      var parentRow = state.list.find(function (i) {
+        return i.id === d.parent_initiative_id;
+      });
+      $("field-parent").textContent = parentRow
+        ? t("initiatives.parentOption", {
+            name: parentRow.name || t("common.emDash"),
+            type: enumLabel("enums.initiative_type", parentRow.initiative_type),
+          })
+        : d.parent_initiative_id;
     } else {
       parentWrap.hidden = true;
     }

@@ -19,6 +19,12 @@ REQUIRED_KEYS = (
     "enums.initiative_type.CLIENT_DELIVERY",
     "enums.client_source.owner_provided",
     "enums.client_source.inbound",
+    "enums.pipeline_profile.OWNER_DIRECTED",
+    "enums.pipeline_profile.CLIENT_DELIVERY",
+    "enums.stage_code.IMPLEMENTATION",
+    "initiatives.glossary.body",
+    "initiatives.glossary.parentHint",
+    "initiatives.fields.profile",
     "approvals.title",
 )
 
