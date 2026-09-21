@@ -126,7 +126,7 @@ Plans:
   2. Domain JSON and side effects only through Tool Gateway + OPA; former Owner CRUD and `/actions/request` return 410
   3. Live model completions attribute COST-01 (`kind=model`) best-effort from YAML RUB prices
 
-**Plans:** 5/10 plans executed
+**Plans:** 6/10 plans executed
 
 Plans:
 
@@ -152,7 +152,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4)*
 
-- [ ] 04-05-PLAN.md — Agent credentials + subject.type=agent
+- [x] 04-05-PLAN.md — Agent credentials + subject.type=agent
 
 **Wave 6** *(blocked on Wave 5; 06 ∥ 08)*
 
@@ -211,4 +211,4 @@ Plans:
 3. Next schema migration can add Initiative without breaking M0 Task model
 
 ---
-*Last updated: 2026-09-21 (Phase 4: 04-10 OPA+410 complete / PLT-03; next 04-05 Agent credentials)*
+*Last updated: 2026-09-21 (Phase 4: 04-05 Agent credentials complete; next 04-06 ∥ 04-08)*

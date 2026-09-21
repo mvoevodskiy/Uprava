@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: Executing Phase 4
-last_updated: "2026-09-21T14:40:36.745Z"
+last_updated: "2026-09-21T14:48:17.047Z"
 progress:
   total_phases: 9
   completed_phases: 3
   total_plans: 26
-  completed_plans: 21
-  percent: 81
+  completed_plans: 22
+  percent: 85
 ---
 
 # STATE — Управа
@@ -24,7 +24,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Now
 
-- **Phase 4:** Runtime & Gateway — **04-01..04-04 + 04-10 complete** (PLT-03 domain boundary); next **04-05** (Agent credentials)
+- **Phase 4:** Runtime & Gateway — **04-01..04-05 + 04-10 complete** (Agent credentials D-13..D-16); next **04-06** (LiteLLM/COST) ∥ **04-08** (UI) sequentially on main
 - Optional: `/gsd-secure-phase 3` — security review Phase 3
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
@@ -39,6 +39,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-21 | 04-05: D-14 per-Agent FK; Runtime (04-07) uses Task agent credential — not shared token |
+| 2026-09-21 | 04-05: Identity = Owner Bearer exact match first, else active Agent token_hash (D-16) |
+| 2026-09-21 | 04-05: Agent caps exclude credential/policy tools; OPA agent_gateway when tool∈caps (D-22) |
 | 2026-09-21 | 04-10: Domain tools via OPA tool_id+risk+subject; hard 410 on retired Owner JSON (D-21/D-35); PLT-03 closed |
 | 2026-09-21 | 04-10: Health/ops stay direct; project.create still Core-seeded in tests until Gateway tool exists |
 | 2026-09-21 | 04-04: Domain/approvals/policies executors wrap Core SoT; registry live; OPA/410 deferred to 04-10 |
@@ -103,6 +106,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| 04 | 05 | 5min | 2 | 9 |
 | 04 | 10 | 8min | 2 | 15 |
 | 04 | 04 | 4min | 1 | 5 |
 | 04 | 03 | 6min | 2 | 14 |
