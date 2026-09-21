@@ -41,13 +41,15 @@ created: 2026-09-21
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
 | 04-01-01 | 01 | 0 | PLT-03 | T-04-01 | Gateway stubs red | integration | `pytest tests/integration/test_gateway_m3.py -q` | ❌ W0 | ⬜ pending |
 | 04-01-02 | 01 | 0 | COST-01 / SPEC | T-04-02 | Runtime stubs red | integration | `pytest tests/integration/test_runtime_m2.py -q` | ❌ W0 | ⬜ pending |
-| 04-02-* | 02 | 1 | PLT-03 | T-04-01..03 | execute+OPA+idempotency | integration | `pytest tests/integration/test_gateway_m3.py -q -k 'gateway or idempotency'` | ❌ W0 | ⬜ pending |
-| 04-03-* | 03 | 2 | PLT-03 | T-04-01 | domain tools + 410 | integration | `pytest tests/integration/test_gateway_m3.py -q -k gone_410` | ❌ W0 | ⬜ pending |
-| 04-04-* | 04 | 3 | SPEC-10 | T-04-01 | Agent creds hash/revoke | integration | `pytest tests/integration/test_gateway_m3.py -q -k agent_deny` | ❌ W0 | ⬜ pending |
-| 04-05-* | 05 | 4 | COST-01 | T-04-05 | LiteLLM→cost best-effort | unit+int | `pytest tests/unit/test_pricing.py tests/integration/test_gateway_m3.py -q -k cost` | ❌ W0 | ⬜ pending |
-| 04-06-* | 06 | 5 | SPEC-1/2 | T-04-07 | Runtime not-SoT | integration | `pytest tests/integration/test_runtime_m2.py -q` | ❌ W0 | ⬜ pending |
-| 04-07-* | 07 | 6 | UI-SPEC | — | gateway.js + Agents UI | unit | `pytest tests/unit/test_i18n_dictionary.py -q` | ✅ extend | ⬜ pending |
-| 04-08-* | 08 | 7 | PLT-03 §22 | T-04-03 | §22 + approval_required | integration | `pytest tests/integration/test_gateway_m3.py -q -k section22` | ❌ W0 | ⬜ pending |
+| 04-02-* | 02 | 1 | PLT-03 / COST-01 | T-04-SC | deps + DDL + price YAML | unit | `.venv/bin/python -c "import langgraph, litellm"` | ❌ W0 | ⬜ pending |
+| 04-03-* | 03 | 2 | PLT-03 | T-04-01..03 | Gateway pipeline + idempotency | unit+int | `pytest tests/unit/test_gateway_idempotency.py -q` | ❌ W0 | ⬜ pending |
+| 04-04-* | 04 | 3 | PLT-03 | T-04-01 | domain executors + registry | unit | `python -c "from domain.tools.registry import get_registry"` | ❌ W0 | ⬜ pending |
+| 04-10-* | 10 | 4 | PLT-03 | T-04-01..03 | OPA seed + 410 Gone | integration | `pytest tests/integration/test_gateway_m3.py -q -k 'gateway_allow_deny or gone_410'` | ❌ W0 | ⬜ pending |
+| 04-05-* | 05 | 5 | PLT-03 | T-04-01 | Agent creds hash/revoke | integration | `pytest tests/integration/test_gateway_m3.py -q -k agent_deny` | ❌ W0 | ⬜ pending |
+| 04-06-* | 06 | 6 | COST-01 | T-04-07 | LiteLLM→cost best-effort | unit+int | `pytest tests/unit/test_pricing.py tests/integration/test_gateway_m3.py -q -k cost` | ❌ W0 | ⬜ pending |
+| 04-08-* | 08 | 6 | UI-SPEC | T-04-05 | gateway.js + Agents UI | unit | `pytest tests/unit/test_i18n_dictionary.py -q` | ✅ extend | ⬜ pending |
+| 04-07-* | 07 | 7 | PLT-03 / COST-01 | T-04-06 | Runtime not-SoT | integration | `pytest tests/integration/test_runtime_m2.py -q` | ❌ W0 | ⬜ pending |
+| 04-09-* | 09 | 8 | PLT-03 §22 | T-04-03 | §22 + Nyquist green | integration | `pytest tests -q` | ❌ W0 | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 

@@ -126,7 +126,7 @@ Plans:
   2. Domain JSON and side effects only through Tool Gateway + OPA; former Owner CRUD and `/actions/request` return 410
   3. Live model completions attribute COST-01 (`kind=model`) best-effort from YAML RUB prices
 
-**Plans:** 9 plans
+**Plans:** 10 plans
 
 Plans:
 
@@ -144,19 +144,26 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2)*
 
-- [ ] 04-04-PLAN.md — Domain executors + OPA seed + 410 Gone
+- [ ] 04-04-PLAN.md — Domain executors + registry wiring
 
-**Wave 4** *(blocked on Wave 3; 05 ∥ 06)*
+**Wave 4** *(blocked on Wave 3)*
+
+- [ ] 04-10-PLAN.md — OPA seed + 410 Gone + M0/M1/M2 test rewrites
+
+**Wave 5** *(blocked on Wave 4)*
 
 - [ ] 04-05-PLAN.md — Agent credentials + subject.type=agent
+
+**Wave 6** *(blocked on Wave 5; 06 ∥ 08)*
+
 - [ ] 04-06-PLAN.md — LiteLLM + YAML pricing + best-effort COST-01 writer
-
-**Wave 5** *(blocked on Wave 4; 07 ∥ 08)*
-
-- [ ] 04-07-PLAN.md — LangGraph OWNER_DIRECTED + external read
 - [ ] 04-08-PLAN.md — Owner UI gateway.js + Agents page
 
-**Wave 6** *(blocked on Wave 5)*
+**Wave 7** *(blocked on Wave 6 / 04-06)*
+
+- [ ] 04-07-PLAN.md — LangGraph OWNER_DIRECTED + external read
+
+**Wave 8** *(blocked on Wave 7 + 04-08)*
 
 - [ ] 04-09-PLAN.md — §22 Gateway tools + interrupt/resume + Nyquist green
 
@@ -204,4 +211,4 @@ Plans:
 3. Next schema migration can add Initiative without breaking M0 Task model
 
 ---
-*Last updated: 2026-09-21 (Phase 4 planned: 04-01..04-09)*
+*Last updated: 2026-09-21 (Phase 4 plans revised: 04-01..04-10)*

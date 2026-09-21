@@ -549,22 +549,19 @@ Parallelism: Waves 4 and 3 can start after Wave 2; Wave 6 after 2–3.
 
 **If empty of critical locks:** A2 needs Owner confirm only if allowlist interpretation contested; others are implementer defaults.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Ops / audit routes allowlist**
+1. **Ops / audit routes allowlist** — **RESOLVED**
    - What we know: SPEC lists health/version/ui/auth only; code today treats `/audit/events` as non-protected.
-   - What's unclear: Must Phase 4 410 them?
-   - Recommendation: Keep Owner Bearer ops allowlist; document in PLAN as explicit allowlist extension.
+   - Resolution (used in plans 04-03 / 04-10): Keep Owner Bearer ops allowlist for `/audit/events` + `/ops/*`; do **not** 410 them. Document as explicit allowlist extension in Gateway allowlist shrink + 410 surface. Domain JSON still 410.
 
-2. **In-process vs HTTP loopback for Runtime→Gateway**
+2. **In-process vs HTTP loopback for Runtime→Gateway** — **RESOLVED**
    - What we know: Same process (D-05/D-07); identity must be Agent Bearer (D-16).
-   - What's unclear: Call `pipeline.execute` directly with forged subject vs full ASGI.
-   - Recommendation: Shared `gateway_execute()` function used by router **and** Runtime (same code path); inject subject from verified token — no network hop.
+   - Resolution (used in plans 04-03 / 04-07): Shared `gateway_execute()` / `pipeline.gateway_execute` used by router **and** Runtime (same code path); inject subject from verified Agent token — **no network hop**, no ASGI loopback.
 
-3. **Minimum model providers for M2 “≥2 providers”**
+3. **Minimum model providers for M2 “≥2 providers”** — **RESOLVED**
    - What we know: Tech Spec M2 mentions ≥2 providers; Phase 4 SPEC requires ≥1 completion via LiteLLM.
-   - What's unclear: Must Phase 4 configure two real providers?
-   - Recommendation: One real or mock provider in CI + aliases in Settings; second provider config stub — full multi-provider routing Phase later.
+   - Resolution (used in plans 04-06 / 04-07): One mock/`mock_response` provider in CI + aliases in Settings; second provider config stub only — full multi-provider routing deferred beyond Phase 4.
 
 ## Environment Availability
 
