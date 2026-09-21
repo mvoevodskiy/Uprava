@@ -434,12 +434,22 @@ async def create_cost_attribution(
     amount_minor: int,
     actor_id: str,
     currency: str = "RUB",
+    actor_type: str = "owner",
+    commit: bool = True,
 ) -> CostAttribution:
-    """Write cost attribution; task_id required; do not mutate spent_minor (SoT=attributions)."""
+    """Write cost attribution; task_id required; do not mutate spent_minor (SoT=attributions).
+
+    ``actor_type`` defaults to ``owner`` (Phase 3 Owner UI/tool). Gateway/Runtime pass
+    ``agent`` when attributing model spend. ``commit=False`` for nested session ownership
+    (Pitfall 4 — avoid double-commit).
+    """
     if task_id is None:
         raise ValidationError("task_id is required")
     if amount_minor < 0:
         raise ValidationError("amount_minor must be >= 0")
+    actor_type_v = (actor_type or "owner").strip().lower()
+    if actor_type_v not in {"owner", "agent"}:
+        raise ValidationError("actor_type must be owner or agent")
     try:
         kind_v = validate_cost_kind(kind)
     except ValueError as exc:
@@ -479,7 +489,7 @@ async def create_cost_attribution(
     await write_audit(
         session,
         event_type="cost.created",
-        actor_type="owner",
+        actor_type=actor_type_v,
         actor_id=actor_id,
         resource_type="cost_attribution",
         resource_id=str(row.id),
@@ -499,11 +509,14 @@ async def create_cost_attribution(
             "initiative_id": str(initiative.id),
             "amount_minor": int(amount_minor),
         },
-        actor_type="owner",
+        actor_type=actor_type_v,
         actor_id=actor_id,
     )
-    await session.commit()
-    await session.refresh(row)
+    if commit:
+        await session.commit()
+        await session.refresh(row)
+    else:
+        await session.flush()
     return row
 
 

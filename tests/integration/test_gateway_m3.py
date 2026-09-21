@@ -387,18 +387,173 @@ async def test_section22():
     assert False, "unskip in plan 04-09"
 
 
-@_SKIP
 @pytest.mark.asyncio
 async def test_cost_live():
     """COST-01: N priced completions → N kind=model attributions."""
-    assert False, "unskip in plan 04-06"
+    import os
+
+    os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+
+    from domain.initiatives.enums import InitiativeType
+    from domain.initiatives.service import create_initiative
+    from llm.accounting.writer import reset_cost_metrics
+    from llm.gateway import client as llm_client
+    from llm.pricing.loader import load_price_table
+    from storage.db.models import AuditEvent, CostAttribution, Project, Task
+
+    reset_cost_metrics()
+    table = load_price_table()
+    suffix = uuid.uuid4().hex[:8]
+    factory = get_session_factory()
+
+    async with factory() as session:
+        init = await create_initiative(
+            session,
+            name=f"cost-live-{suffix}",
+            initiative_type=InitiativeType.OWNER_DIRECTED.value,
+            actor_id="owner",
+        )
+        project = Project(name=f"p-cost-live-{suffix}", initiative_id=init.id)
+        session.add(project)
+        await session.flush()
+        task = Task(project_id=project.id, title="cost-live-task", status="CREATED")
+        session.add(task)
+        await session.commit()
+        await session.refresh(task)
+        initiative_id = init.id
+        task_id = task.id
+
+    n = 3
+    async with factory() as session:
+        for _ in range(n):
+            resp = await llm_client.acompletion(
+                model="research-cheap",
+                messages=[{"role": "user", "content": "ping"}],
+                mock_response="pong",
+                session=session,
+                initiative_id=initiative_id,
+                task_id=task_id,
+                actor_id="agent-cost-live",
+                actor_type="agent",
+                price_table=table,
+            )
+            assert resp is not None
+            assert getattr(resp, "choices", None)
+
+    async with factory() as session:
+        result = await session.execute(
+            select(func.count())
+            .select_from(CostAttribution)
+            .where(
+                CostAttribution.initiative_id == initiative_id,
+                CostAttribution.task_id == task_id,
+                CostAttribution.kind == "model",
+            )
+        )
+        assert int(result.scalar_one()) == n
+
+        audit = await session.execute(
+            select(func.count())
+            .select_from(AuditEvent)
+            .where(
+                AuditEvent.event_type == "cost.created",
+                AuditEvent.actor_type == "agent",
+                AuditEvent.actor_id == "agent-cost-live",
+            )
+        )
+        assert int(audit.scalar_one()) >= n
 
 
-@_SKIP
 @pytest.mark.asyncio
-async def test_cost_skip():
+async def test_cost_skip(monkeypatch):
     """COST-01: no price → completion OK + skip signal; writer fail ≠ model fail."""
-    assert False, "unskip in plan 04-06"
+    import os
+
+    os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+
+    from domain.initiatives.enums import InitiativeType
+    from domain.initiatives.service import create_initiative
+    from llm.accounting import writer as cost_writer
+    from llm.gateway import client as llm_client
+    from llm.pricing.loader import load_price_table
+    from storage.db.models import CostAttribution, Project, Task
+
+    cost_writer.reset_cost_metrics()
+    table = load_price_table()
+    suffix = uuid.uuid4().hex[:8]
+    factory = get_session_factory()
+
+    async with factory() as session:
+        init = await create_initiative(
+            session,
+            name=f"cost-skip-{suffix}",
+            initiative_type=InitiativeType.OWNER_DIRECTED.value,
+            actor_id="owner",
+        )
+        project = Project(name=f"p-cost-skip-{suffix}", initiative_id=init.id)
+        session.add(project)
+        await session.flush()
+        task = Task(project_id=project.id, title="cost-skip-task", status="CREATED")
+        session.add(task)
+        await session.commit()
+        await session.refresh(task)
+        initiative_id = init.id
+        task_id = task.id
+
+    skip_before = cost_writer.uprava_cost_skip_no_price_total
+    async with factory() as session:
+        resp = await llm_client.acompletion(
+            model="no-such-priced-model",
+            messages=[{"role": "user", "content": "ping"}],
+            mock_response="pong",
+            session=session,
+            initiative_id=initiative_id,
+            task_id=task_id,
+            actor_id="agent-cost-skip",
+            actor_type="agent",
+            price_table=table,
+        )
+        assert resp is not None
+        assert getattr(resp.choices[0].message, "content", None) == "pong"
+
+    assert cost_writer.uprava_cost_skip_no_price_total == skip_before + 1
+
+    async with factory() as session:
+        result = await session.execute(
+            select(func.count())
+            .select_from(CostAttribution)
+            .where(
+                CostAttribution.initiative_id == initiative_id,
+                CostAttribution.task_id == task_id,
+                CostAttribution.kind == "model",
+            )
+        )
+        assert int(result.scalar_one()) == 0
+
+    # Writer failure must not fail successful completion (D-26 / T-04-07).
+    fail_before = cost_writer.uprava_cost_write_failed_total
+
+    async def _boom(*_a, **_k):
+        raise RuntimeError("injected writer failure")
+
+    monkeypatch.setattr(cost_writer, "create_cost_attribution", _boom)
+
+    async with factory() as session:
+        resp2 = await llm_client.acompletion(
+            model="research-cheap",
+            messages=[{"role": "user", "content": "ping"}],
+            mock_response="still-ok",
+            session=session,
+            initiative_id=initiative_id,
+            task_id=task_id,
+            actor_id="agent-cost-skip",
+            actor_type="agent",
+            price_table=table,
+        )
+        assert resp2 is not None
+        assert getattr(resp2.choices[0].message, "content", None) == "still-ok"
+
+    assert cost_writer.uprava_cost_write_failed_total == fail_before + 1
 
 
 @_SKIP
