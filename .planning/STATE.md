@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: Executing Phase 4
-last_updated: "2026-09-21T14:15:04.605Z"
+last_updated: "2026-09-21T14:25:00Z"
 progress:
   total_phases: 9
   completed_phases: 3
   total_plans: 26
-  completed_plans: 18
-  percent: 69
+  completed_plans: 19
+  percent: 73
 ---
 
 # STATE — Управа
@@ -24,7 +24,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Now
 
-- **Phase 4:** Runtime & Gateway — **04-01..04-02 complete**; next **04-03** (Gateway pipeline + idempotency)
+- **Phase 4:** Runtime & Gateway — **04-01..04-03 complete**; next **04-04** (Domain executors + registry wiring)
 - Optional: `/gsd-secure-phase 3` — security review Phase 3
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
@@ -39,6 +39,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-21 | 04-03: Gateway PEP live (`POST /v1/gateway/execute` + evaluate_tool + idempotency + D-28 lifespan purge); PLT-03 kept open until 410/domain waves |
+| 2026-09-21 | 04-03: Smoke tools `gateway.echo` / `gateway.echo_write` for pipeline/idempotency tests |
 | 2026-09-21 | 04-02: Owner approved PyPI pins; PyYAML transitive; in-process libs only (D-05/D-07/D-08); token_hash only (D-13) |
 | 2026-09-21 | 04-01: Wave 0 stubs only — no Gateway/Runtime production modules; nyquist_compliant false until 04-09 |
 | 2026-09-21 | Phase 4 planned: 10 plans (04-01..04-10), plan-check passed; execute next |
@@ -97,6 +99,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| 04 | 03 | 6min | 2 | 14 |
 | 04 | 02 | 4min | 3 | 6 |
 | 04 | 01 | 15min | 2 | 6 |
 | 03 | 06 | 3min | 2 | 2 |
