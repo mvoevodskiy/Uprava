@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="agents.title"></title>
+    <link rel="stylesheet" href="css/approvals.css" />
+  </head>
+  <body data-page="agents">
+    <main class="page">
+      <nav class="nav" data-i18n-aria-label="nav.ariaLabel">
+        <a href="approvals.html" data-i18n="nav.approvals"></a>
+        <a href="policies.html" data-i18n="nav.policies"></a>
+        <a href="initiatives.html" data-i18n="nav.initiatives"></a>
+        <a href="agents.html" aria-current="page" data-i18n="nav.agents"></a>
+      </nav>
+
+      <h1 class="page-title" data-i18n="agents.title"></h1>
+
+      <section id="token-gate" class="token-gate surface" hidden>
+        <h2 class="section-title" data-i18n="common.tokenHeading"></h2>
+        <p class="helper" data-i18n="common.tokenBody"></p>
+        <div id="token-error" class="error-banner" hidden></div>
+        <form id="token-form">
+          <div class="field">
+            <label class="label" for="token-input" data-i18n="common.tokenLabel"></label>
+            <input
+              id="token-input"
+              name="token"
+              type="password"
+              autocomplete="off"
+              required
+            />
+          </div>
+          <button type="submit" class="btn btn-primary" data-i18n="common.saveToken"></button>
+        </form>
+      </section>
+
+      <div id="app-main" hidden>
+        <div id="error-banner" class="error-banner" hidden></div>
+        <div id="status-toast" class="status-toast" aria-live="polite"></div>
+
+        <section aria-labelledby="list-heading">
+          <h2
+            id="list-heading"
+            class="section-title"
+            data-i18n="agents.listHeading"
+          ></h2>
+          <div id="empty-state" class="empty-state" hidden>
+            <h2 data-i18n="agents.empty.heading"></h2>
+            <p class="muted" data-i18n="agents.empty.body"></p>
+          </div>
+          <ul id="agent-list" class="pending-list"></ul>
+        </section>
+
+        <section id="detail-card" class="surface detail-card" hidden>
+          <h2 class="section-title" data-i18n="agents.card.heading"></h2>
+          <div id="field-name" class="row-title"></div>
+          <div class="field">
+            <span class="label" data-i18n="agents.fields.id"></span>
+            <div id="field-id" class="mono muted"></div>
+          </div>
+
+          <section class="credentials-block" aria-labelledby="cred-heading">
+            <h3
+              id="cred-heading"
+              class="section-title"
+              data-i18n="agents.credentials.heading"
+            ></h3>
+            <p id="cred-status" class="credential-status"></p>
+            <div class="actions">
+              <button
+                type="button"
+                id="btn-issue"
+                class="btn btn-primary"
+                data-i18n="agents.credentials.issue"
+              ></button>
+              <button
+                type="button"
+                id="btn-revoke"
+                class="btn btn-destructive"
+                data-i18n="agents.credentials.revoke"
+                hidden
+              ></button>
+            </div>
+            <div id="credential-reveal" class="credential-reveal" hidden>
+              <span class="label" data-i18n="agents.credentials.tokenLabel"></span>
+              <code id="reveal-token" class="mono-token" tabindex="0"></code>
+              <p class="helper warning-text" data-i18n="agents.credentials.revealHelper"></p>
+            </div>
+          </section>
+        </section>
+      </div>
+    </main>
+    <script src="js/auth.js"></script>
+    <script src="js/tool-map.js"></script>
+    <script src="js/gateway.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/agents.js"></script>
+  </body>
+</html>
