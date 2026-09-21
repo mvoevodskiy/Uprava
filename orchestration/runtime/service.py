@@ -112,6 +112,13 @@ class AgentRuntimeService:
             meta["enable_external_read"] = bool(request.enable_external_read)
             meta["initiative_type"] = initiative_type
             meta["agent_id"] = str(task.assigned_agent_id)
+            s22_tool = (request.metadata or {}).get("section22_tool_id")
+            s22_payload = (request.metadata or {}).get("section22_payload") or {}
+            if s22_tool:
+                meta["section22_tool_id"] = str(s22_tool)
+                meta["section22_payload"] = (
+                    dict(s22_payload) if isinstance(s22_payload, dict) else {}
+                )
             run.metadata_json = meta
             await session.commit()
             await session.refresh(run)
@@ -138,6 +145,8 @@ class AgentRuntimeService:
                 enable_external_read=enable_er,
                 cancel_flag=cancel_flag,
                 settings=settings,
+                section22_tool_id=str(s22_tool) if s22_tool else None,
+                section22_payload=dict(s22_payload) if isinstance(s22_payload, dict) else {},
             ),
             name=f"owner-directed-{task_run_id}",
         )
@@ -164,6 +173,18 @@ class AgentRuntimeService:
             agent_id = task.assigned_agent_id
             task_id = run.task_id
             enable_er = bool((run.metadata_json or {}).get("enable_external_read"))
+            s22_tool = (run.metadata_json or {}).get("section22_tool_id")
+            s22_payload = (run.metadata_json or {}).get("section22_payload") or {}
+            if run.status == TaskStatus.WAITING_APPROVAL.value:
+                try:
+                    await commands.transition_task_run(
+                        session,
+                        run_id=run_id,
+                        target=TaskStatus.RUNNING,
+                        actor_id="runtime",
+                    )
+                except Exception:
+                    logger.warning("TaskRun resume transition failed", exc_info=True)
 
         if run_id in self._bg_tasks and not self._bg_tasks[run_id].done():
             raise AgentRuntimeError("conflict", "TaskRun is already executing")
@@ -179,6 +200,8 @@ class AgentRuntimeService:
                 cancel_flag=cancel_flag,
                 settings=settings,
                 resume_value=input.value,
+                section22_tool_id=str(s22_tool) if s22_tool else None,
+                section22_payload=dict(s22_payload) if isinstance(s22_payload, dict) else {},
             ),
             name=f"owner-directed-resume-{run_id}",
         )
@@ -266,6 +289,8 @@ class AgentRuntimeService:
         cancel_flag: asyncio.Event,
         settings: Settings,
         resume_value: Any | None = None,
+        section22_tool_id: str | None = None,
+        section22_payload: dict[str, Any] | None = None,
     ) -> None:
         """Background OWNER_DIRECTED graph (lazy import — implemented in owner_directed)."""
         self._inspect[task_run_id] = {
@@ -279,27 +304,29 @@ class AgentRuntimeService:
                 await setup_checkpointer(settings)
 
             factory = get_session_factory()
-            async with factory() as session:
-                await commands.transition_task_run(
-                    session,
-                    run_id=task_run_id,
-                    target=TaskStatus.READY,
-                    actor_id="runtime",
-                )
-            async with factory() as session:
-                await commands.transition_task_run(
-                    session,
-                    run_id=task_run_id,
-                    target=TaskStatus.LEASED,
-                    actor_id="runtime",
-                )
-            async with factory() as session:
-                await commands.transition_task_run(
-                    session,
-                    run_id=task_run_id,
-                    target=TaskStatus.RUNNING,
-                    actor_id="runtime",
-                )
+            # Fresh start: CREATED→READY→LEASED→RUNNING. Resume already RUNNING.
+            if resume_value is None:
+                async with factory() as session:
+                    await commands.transition_task_run(
+                        session,
+                        run_id=task_run_id,
+                        target=TaskStatus.READY,
+                        actor_id="runtime",
+                    )
+                async with factory() as session:
+                    await commands.transition_task_run(
+                        session,
+                        run_id=task_run_id,
+                        target=TaskStatus.LEASED,
+                        actor_id="runtime",
+                    )
+                async with factory() as session:
+                    await commands.transition_task_run(
+                        session,
+                        run_id=task_run_id,
+                        target=TaskStatus.RUNNING,
+                        actor_id="runtime",
+                    )
 
             if cancel_flag.is_set():
                 await self._mark_cancelled(task_run_id)
@@ -315,6 +342,8 @@ class AgentRuntimeService:
                 settings=settings,
                 cancel_flag=cancel_flag,
                 resume_value=resume_value,
+                section22_tool_id=section22_tool_id,
+                section22_payload=section22_payload,
             )
             if cancel_flag.is_set() or (result or {}).get("cancelled"):
                 await self._mark_cancelled(task_run_id)
@@ -326,7 +355,19 @@ class AgentRuntimeService:
                 "status": status,
                 "graph_result": result,
                 "cancelled": False,
+                "interrupt_payload": (result or {}).get("interrupt_payload"),
             }
+            if status == TaskStatus.WAITING_APPROVAL.value:
+                async with factory() as session:
+                    run = await session.get(TaskRun, task_run_id)
+                    if run is not None and run.status == TaskStatus.RUNNING.value:
+                        await commands.transition_task_run(
+                            session,
+                            run_id=task_run_id,
+                            target=TaskStatus.WAITING_APPROVAL,
+                            actor_id="runtime",
+                        )
+                return
             if status == TaskStatus.SUCCEEDED.value:
                 async with factory() as session:
                     run = await session.get(TaskRun, task_run_id)

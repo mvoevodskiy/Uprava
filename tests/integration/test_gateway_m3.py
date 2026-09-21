@@ -39,8 +39,6 @@ from storage.db.models import Agent, AgentCredential, Initiative
 from storage.db.session import get_session_factory
 from tests.conftest import agent_auth_headers, gateway_execute, issue_agent_token
 
-_SKIP = pytest.mark.skip(reason="M3 Wave 0 stub — unskip in later plan")
-
 
 def _settings() -> Settings:
     get_settings.cache_clear()
@@ -380,11 +378,230 @@ async def test_idempotency(gateway_client, auth_headers):
     assert replay.json()["result"]["echo"]["hello"] == "world"
 
 
-@_SKIP
 @pytest.mark.asyncio
-async def test_section22():
-    """§22 tool via Gateway; approval_required returns D-04 shape with no side effect."""
-    assert False, "unskip in plan 04-09"
+async def test_section22(opa_mock_transport, auth_headers):
+    """§22 via Gateway: registry coverage, D-04 no side effect, approve→effect, 410 (D-35/D-37)."""
+    import json
+
+    from domain.tools.registry import get_registry, reset_registry_for_tests
+    from governance.protected_actions.registry import ACTION_TYPES
+    from storage.db.models import Approval, AuditEvent
+    from tests.conftest import OPA_DECISION_PATH, OPA_MATRIX_PATH
+
+    reset_registry_for_tests()
+    reg = get_registry()
+    s22_ids = {tid for tid in reg.ids() if tid in ACTION_TYPES}
+    assert len(s22_ids) == len(ACTION_TYPES)
+    for tid in ACTION_TYPES:
+        spec = reg.require(tid)
+        assert spec.is_write is True
+        assert spec.risk_class == "R2"
+
+    settings = _settings()
+    get_settings.cache_clear()
+
+    def section22_gate_handler(request: httpx.Request) -> httpx.Response:
+        """approval_required only for §22 ACTION_TYPES; allow approval.* / other tools."""
+        path = request.url.path
+        if path == OPA_MATRIX_PATH and request.method == "PUT":
+            return httpx.Response(204)
+        if path == OPA_DECISION_PATH and request.method == "POST":
+            try:
+                body = json.loads(request.content.decode("utf-8") or "{}")
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                body = {}
+            tool = ((body.get("input") or {}).get("action") or {}).get("tool")
+            if tool in ACTION_TYPES:
+                return httpx.Response(
+                    200,
+                    json={
+                        "result": {
+                            "allow": True,
+                            "approval_required": True,
+                            "constraints": {},
+                        }
+                    },
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "result": {
+                        "allow": True,
+                        "approval_required": False,
+                        "constraints": {},
+                    }
+                },
+            )
+        return httpx.Response(404)
+
+    # --- approval_required: D-04 body, Approval SoT, NO section22.executed ---
+    ar_http = httpx.AsyncClient(
+        transport=httpx.MockTransport(section22_gate_handler),
+        base_url="http://opa.test",
+    )
+    ar_svc = PolicyService(settings=settings, http_client=ar_http)
+    ar_opa = OpaClient(settings=settings, http_client=ar_http)
+    ar_app = create_app()
+    ar_app.dependency_overrides[get_settings] = lambda: settings
+    ar_app.dependency_overrides[get_policy_service] = lambda: ar_svc
+    ar_app.dependency_overrides[get_opa_client] = lambda: ar_opa
+
+    marker = uuid.uuid4().hex[:8]
+    tool_id = "spend_above_limit"
+    async with AsyncClient(
+        transport=ASGITransport(app=ar_app), base_url="http://test"
+    ) as client:
+        # POST /actions/request remains 410
+        gone = await client.post(
+            "/actions/request",
+            headers=auth_headers,
+            json={"action_type": tool_id, "resource": {}, "environment": "dev"},
+        )
+        assert gone.status_code == 410, gone.text
+
+        factory = get_session_factory()
+        async with factory() as session:
+            before_fx = int(
+                (
+                    await session.execute(
+                        select(func.count())
+                        .select_from(AuditEvent)
+                        .where(
+                            AuditEvent.event_type == "section22.executed",
+                            AuditEvent.resource_id == tool_id,
+                        )
+                    )
+                ).scalar_one()
+            )
+
+        resp = await gateway_execute(
+            client,
+            tool_id,
+            {"resource": {"marker": marker}, "environment": "dev"},
+            headers=auth_headers,
+        )
+        assert resp.status_code in (200, 202), resp.text
+        body = resp.json()
+        assert body["status"] == "approval_required"
+        assert body.get("approval_id"), body
+        approval_id = body["approval_id"]
+
+        async with factory() as session:
+            after_fx = int(
+                (
+                    await session.execute(
+                        select(func.count())
+                        .select_from(AuditEvent)
+                        .where(
+                            AuditEvent.event_type == "section22.executed",
+                            AuditEvent.resource_id == tool_id,
+                        )
+                    )
+                ).scalar_one()
+            )
+            assert after_fx == before_fx, "approval_required must not execute side effect"
+            approval = await session.get(Approval, uuid.UUID(str(approval_id)))
+            assert approval is not None
+            assert approval.status == "PENDING"
+
+        # Owner approve via Gateway
+        get_ap = await gateway_execute(
+            client,
+            "approval.get",
+            {"approval_id": approval_id},
+            headers=auth_headers,
+        )
+        assert get_ap.status_code == 200, get_ap.text
+        assert get_ap.json()["status"] == "ok"
+        version = get_ap.json()["result"]["version"]
+
+        approved = await gateway_execute(
+            client,
+            "approval.approve",
+            {"approval_id": approval_id, "version": version},
+            headers=auth_headers,
+        )
+        assert approved.status_code == 200, approved.text
+        assert approved.json()["status"] == "ok"
+        assert approved.json()["result"]["status"] == "APPROVED"
+
+        # Still no effect until explicit post-approve execute
+        async with factory() as session:
+            mid_fx = int(
+                (
+                    await session.execute(
+                        select(func.count())
+                        .select_from(AuditEvent)
+                        .where(
+                            AuditEvent.event_type == "section22.executed",
+                            AuditEvent.resource_id == tool_id,
+                        )
+                    )
+                ).scalar_one()
+            )
+            assert mid_fx == before_fx
+
+        # Effect proceeds with approved_approval_id (D-37) even though OPA still
+        # reports approval_required.
+        effect = await gateway_execute(
+            client,
+            tool_id,
+            {
+                "resource": {"marker": marker},
+                "environment": "dev",
+                "approved_approval_id": approval_id,
+            },
+            headers=auth_headers,
+        )
+        assert effect.status_code == 200, effect.text
+        assert effect.json()["status"] == "ok"
+        assert effect.json()["result"]["executed"] is True
+
+        async with factory() as session:
+            after_ok = int(
+                (
+                    await session.execute(
+                        select(func.count())
+                        .select_from(AuditEvent)
+                        .where(
+                            AuditEvent.event_type == "section22.executed",
+                            AuditEvent.resource_id == tool_id,
+                        )
+                    )
+                ).scalar_one()
+            )
+            assert after_ok == before_fx + 1
+
+    await ar_http.aclose()
+    ar_app.dependency_overrides.clear()
+
+    # --- allow path: direct side effect without Approval ---
+    allow_http = httpx.AsyncClient(
+        transport=opa_mock_transport("allow"), base_url="http://opa.test"
+    )
+    allow_svc = PolicyService(settings=settings, http_client=allow_http)
+    allow_opa = OpaClient(settings=settings, http_client=allow_http)
+    allow_app = create_app()
+    allow_app.dependency_overrides[get_settings] = lambda: settings
+    allow_app.dependency_overrides[get_policy_service] = lambda: allow_svc
+    allow_app.dependency_overrides[get_opa_client] = lambda: allow_opa
+
+    async with AsyncClient(
+        transport=ASGITransport(app=allow_app), base_url="http://test"
+    ) as client:
+        direct = await gateway_execute(
+            client,
+            "research_inside_task_budget",
+            {"resource": {"q": "ok"}, "environment": "dev"},
+            headers=auth_headers,
+        )
+        assert direct.status_code == 200, direct.text
+        assert direct.json()["status"] == "ok"
+        assert direct.json()["result"]["executed"] is True
+
+    await allow_http.aclose()
+    allow_app.dependency_overrides.clear()
+    reset_registry_for_tests()
 
 
 @pytest.mark.asyncio

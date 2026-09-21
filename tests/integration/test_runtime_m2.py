@@ -9,7 +9,7 @@ import uuid
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 os.environ.setdefault("OWNER_API_TOKEN", "dev-owner-token")
 os.environ.setdefault(
@@ -309,3 +309,188 @@ async def test_owner_directed_unsupported_type(runtime_client, auth_headers):
             await session.execute(select(TaskRun).where(TaskRun.task_id == task_id))
         ).scalars().all()
         assert runs == []
+
+
+@pytest.mark.asyncio
+async def test_section22_agent_interrupt_resume(opa_mock_transport, auth_headers):
+    """D-37: Agent §22 → approval_required interrupt; Owner approve; resume → effect."""
+    import json
+
+    from governance.protected_actions.registry import ACTION_TYPES
+    from storage.db.models import AuditEvent
+    from tests.conftest import OPA_DECISION_PATH, OPA_MATRIX_PATH
+
+    reset_registry_for_tests()
+    reset_runtime_service_for_tests()
+    settings = _settings()
+    get_settings.cache_clear()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == OPA_MATRIX_PATH and request.method == "PUT":
+            return httpx.Response(204)
+        if path == OPA_DECISION_PATH and request.method == "POST":
+            try:
+                body = json.loads(request.content.decode("utf-8") or "{}")
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                body = {}
+            tool = ((body.get("input") or {}).get("action") or {}).get("tool")
+            if tool in ACTION_TYPES:
+                return httpx.Response(
+                    200,
+                    json={
+                        "result": {
+                            "allow": True,
+                            "approval_required": True,
+                            "constraints": {},
+                        }
+                    },
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "result": {
+                        "allow": True,
+                        "approval_required": False,
+                        "constraints": {},
+                    }
+                },
+            )
+        return httpx.Response(404)
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://opa.test")
+    svc = PolicyService(settings=settings, http_client=http)
+    opa = OpaClient(settings=settings, http_client=http)
+    set_runtime_policy_override(svc)
+    await setup_checkpointer(settings)
+
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_policy_service] = lambda: svc
+    app.dependency_overrides[get_opa_client] = lambda: opa
+
+    tool_id = "spend_above_limit"
+    marker = uuid.uuid4().hex[:8]
+    client = AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+    try:
+        task_id, agent_id, _token = await _seed_owner_directed_task()
+        assert agent_id is not None
+
+        factory = get_session_factory()
+        async with factory() as session:
+            before_fx = int(
+                (
+                    await session.execute(
+                        select(func.count())
+                        .select_from(AuditEvent)
+                        .where(
+                            AuditEvent.event_type == "section22.executed",
+                            AuditEvent.resource_id == tool_id,
+                        )
+                    )
+                ).scalar_one()
+            )
+
+        start = await gateway_execute(
+            client,
+            "runtime.start",
+            {
+                "task_id": str(task_id),
+                "section22_tool_id": tool_id,
+                "section22_payload": {
+                    "resource": {"marker": marker},
+                    "environment": "dev",
+                },
+            },
+            headers=auth_headers,
+        )
+        assert start.status_code == 200, start.text
+        assert start.json()["status"] == "ok"
+        task_run_id = start.json()["result"]["task_run_id"]
+
+        waiting = await _wait_inspect(
+            client,
+            auth_headers,
+            task_run_id,
+            terminal={"WAITING_APPROVAL", "FAILED", "SUCCEEDED", "CANCELLED"},
+            timeout=30.0,
+        )
+        assert waiting["status"] == "WAITING_APPROVAL", waiting
+        interrupt_payload = (waiting.get("detail") or {}).get("interrupt_payload") or {}
+        approval_id = interrupt_payload.get("approval_id")
+        assert approval_id, waiting
+
+        async with factory() as session:
+            mid_fx = int(
+                (
+                    await session.execute(
+                        select(func.count())
+                        .select_from(AuditEvent)
+                        .where(
+                            AuditEvent.event_type == "section22.executed",
+                            AuditEvent.resource_id == tool_id,
+                        )
+                    )
+                ).scalar_one()
+            )
+            assert mid_fx == before_fx, "no §22 side effect before Owner approve"
+
+        get_ap = await gateway_execute(
+            client,
+            "approval.get",
+            {"approval_id": approval_id},
+            headers=auth_headers,
+        )
+        assert get_ap.json()["status"] == "ok", get_ap.text
+        version = get_ap.json()["result"]["version"]
+        appr = await gateway_execute(
+            client,
+            "approval.approve",
+            {"approval_id": approval_id, "version": version},
+            headers=auth_headers,
+        )
+        assert appr.json()["status"] == "ok", appr.text
+
+        resume = await gateway_execute(
+            client,
+            "runtime.resume",
+            {"task_run_id": task_run_id, "resume": True},
+            headers=auth_headers,
+        )
+        assert resume.status_code == 200, resume.text
+        assert resume.json()["status"] == "ok"
+
+        done = await _wait_inspect(
+            client,
+            auth_headers,
+            task_run_id,
+            terminal={"SUCCEEDED", "FAILED", "CANCELLED"},
+            timeout=30.0,
+        )
+        assert done["status"] == "SUCCEEDED", done
+        effect = ((done.get("detail") or {}).get("graph_result") or {}).get(
+            "section22_effect"
+        )
+        assert effect and effect.get("executed") is True, done
+
+        async with factory() as session:
+            after_fx = int(
+                (
+                    await session.execute(
+                        select(func.count())
+                        .select_from(AuditEvent)
+                        .where(
+                            AuditEvent.event_type == "section22.executed",
+                            AuditEvent.resource_id == tool_id,
+                        )
+                    )
+                ).scalar_one()
+            )
+            assert after_fx == before_fx + 1
+    finally:
+        await client.aclose()
+        await http.aclose()
+        app.dependency_overrides.clear()
+        set_runtime_policy_override(None)
+        reset_runtime_service_for_tests()
+        reset_registry_for_tests()

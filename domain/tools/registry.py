@@ -12,6 +12,7 @@ from domain.tools.executors.domain_initiatives import DOMAIN_INITIATIVE_EXECUTOR
 from domain.tools.executors.domain_projects_tasks import DOMAIN_PROJECT_TASK_EXECUTORS
 from domain.tools.executors.external_read import EXTERNAL_READ_EXECUTORS
 from domain.tools.executors.runtime import RUNTIME_EXECUTORS
+from domain.tools.executors.section22 import SECTION22_EXECUTORS
 from domain.tools.executors.stubs import (
     execute_echo,
     execute_echo_write,
@@ -22,7 +23,7 @@ from governance.protected_actions.registry import ACTION_TYPES
 
 Executor = Callable[[Any, dict[str, Any]], Awaitable[GatewayResult]]
 
-# Domain / approvals / policies / agent credentials / runtime / external — live.
+# Domain / approvals / policies / agent credentials / runtime / external / §22 — live.
 _LIVE_EXECUTORS: dict[str, Executor] = {
     **DOMAIN_INITIATIVE_EXECUTORS,
     **DOMAIN_PROJECT_TASK_EXECUTORS,
@@ -30,6 +31,7 @@ _LIVE_EXECUTORS: dict[str, Executor] = {
     **AGENT_CREDENTIAL_EXECUTORS,
     **RUNTIME_EXECUTORS,
     **EXTERNAL_READ_EXECUTORS,
+    **SECTION22_EXECUTORS,
 }
 
 # Domain / runtime / approval / policy / agent / cost / project / task /
@@ -186,14 +188,15 @@ def _build_registry() -> ToolRegistry:
             )
         )
 
-    # §22 — tool_id == ACTION_TYPES string (HIGH confidence RESEARCH)
+    # §22 — tool_id == ACTION_TYPES string (HIGH confidence RESEARCH / D-35)
     for action_type in sorted(ACTION_TYPES):
+        executor = _LIVE_EXECUTORS.get(action_type) or not_implemented_executor(action_type)
         reg.register(
             ToolSpec(
                 tool_id=action_type,
                 risk_class="R2",
                 is_write=True,
-                executor=not_implemented_executor(action_type),
+                executor=executor,
                 enabled=True,
             )
         )

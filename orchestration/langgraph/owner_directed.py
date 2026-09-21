@@ -1,6 +1,7 @@
-"""OWNER_DIRECTED LangGraph program (D-07/D-16/D-19/D-20 / COST-01).
+"""OWNER_DIRECTED LangGraph program (D-07/D-16/D-19/D-20 / COST-01 / D-37).
 
-Model node via LiteLLM wrapper → optional ``http.get_allowlisted`` via Gateway →
+Model node via LiteLLM wrapper → optional §22 Gateway tool with interrupt/resume
+(Pitfall 6: mutate only after interrupt) → optional ``http.get_allowlisted`` →
 Task.status transitions only via Gateway ``task.transition`` with Task's Agent
 credential (D-14). Runtime never UPDATEs tasks.status directly.
 """
@@ -10,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
@@ -32,12 +33,19 @@ class OwnerDirectedState(TypedDict, total=False):
     task_run_id: str
     agent_id: str
     enable_external_read: bool
+    section22_tool_id: str
+    section22_payload: dict[str, Any]
+    section22_approval_id: str
+    section22_awaiting: bool
+    section22_approved: bool
+    section22_effect: dict[str, Any]
     model_output: str
     external_read: dict[str, Any]
     last_gateway_status: str
     error: str
     cancelled: bool
     status: str
+    interrupt_payload: dict[str, Any]
 
 
 async def _gw(
@@ -115,7 +123,101 @@ def _build_graph(settings: Settings):
             content = str(resp)
         return {"model_output": content}
 
+    async def section22_request(state: OwnerDirectedState) -> dict[str, Any]:
+        """Call §22 Gateway tool; on approval_required stash Approval id (no mutate yet)."""
+        tool_id = state.get("section22_tool_id") or ""
+        if not tool_id:
+            return {"section22_awaiting": False}
+        agent_id = uuid.UUID(state["agent_id"])
+        task_run_id = state["task_run_id"]
+        payload = dict(state.get("section22_payload") or {})
+        result = await _gw(
+            agent_id=agent_id,
+            tool_id=tool_id,
+            payload=payload,
+            settings=settings,
+            idempotency_key=f"od-s22-{task_run_id}-pre",
+        )
+        status = getattr(result, "status", None)
+        if status == "approval_required":
+            return {
+                "section22_awaiting": True,
+                "section22_approval_id": str(getattr(result, "approval_id", "")),
+                "last_gateway_status": status,
+            }
+        if status == "ok":
+            body = getattr(result, "result", None) or {}
+            return {
+                "section22_awaiting": False,
+                "section22_effect": body if isinstance(body, dict) else {"raw": body},
+                "last_gateway_status": status,
+            }
+        return {
+            "status": TaskStatus.FAILED.value,
+            "error": getattr(result, "message", None) or f"§22 {tool_id} failed",
+            "last_gateway_status": status or "",
+        }
+
+    async def section22_gate(state: OwnerDirectedState) -> dict[str, Any]:
+        """Interrupt for Owner Approval (D-37). State from request node is checkpointed."""
+        if not state.get("section22_awaiting"):
+            return {}
+        if state.get("status") == TaskStatus.FAILED.value:
+            return {}
+        approved = interrupt(
+            {
+                "approval_id": state.get("section22_approval_id"),
+                "tool_id": state.get("section22_tool_id"),
+            }
+        )
+        if not approved:
+            return {
+                "status": TaskStatus.FAILED.value,
+                "error": "approval rejected",
+                "section22_approved": False,
+            }
+        return {"section22_approved": True}
+
+    async def section22_apply(state: OwnerDirectedState) -> dict[str, Any]:
+        """Side effect AFTER interrupt returns (Pitfall 6) using approved_approval_id."""
+        if state.get("status") == TaskStatus.FAILED.value:
+            return {}
+        if not state.get("section22_awaiting"):
+            return {}
+        if not state.get("section22_approved"):
+            return {
+                "status": TaskStatus.FAILED.value,
+                "error": "approval not granted",
+            }
+        tool_id = state.get("section22_tool_id") or ""
+        agent_id = uuid.UUID(state["agent_id"])
+        task_run_id = state["task_run_id"]
+        payload = dict(state.get("section22_payload") or {})
+        payload["approved_approval_id"] = state.get("section22_approval_id")
+        result = await _gw(
+            agent_id=agent_id,
+            tool_id=tool_id,
+            payload=payload,
+            settings=settings,
+            idempotency_key=f"od-s22-{task_run_id}-post",
+        )
+        status = getattr(result, "status", None)
+        if status != "ok":
+            return {
+                "status": TaskStatus.FAILED.value,
+                "error": getattr(result, "message", None)
+                or f"§22 apply after approve failed ({status})",
+                "last_gateway_status": status or "",
+            }
+        body = getattr(result, "result", None) or {}
+        return {
+            "section22_effect": body if isinstance(body, dict) else {"raw": body},
+            "last_gateway_status": status,
+        }
+
     async def maybe_external_read(state: OwnerDirectedState) -> dict[str, Any]:
+        if state.get("status") == TaskStatus.FAILED.value:
+            return {}
         if not state.get("enable_external_read"):
             return {"external_read": {"skipped": True}}
         agent_id = uuid.UUID(state["agent_id"])
@@ -129,7 +231,7 @@ def _build_graph(settings: Settings):
         )
         status = getattr(result, "status", None)
         if status == "approval_required":
-            # Pitfall 6: interrupt AFTER side-effect decision; do not re-GET before resume.
+            # Prefer dedicated gate node for §22; keep minimal interrupt here for R1 tools.
             approved = interrupt(
                 {
                     "approval_id": str(getattr(result, "approval_id", "")),
@@ -141,7 +243,6 @@ def _build_graph(settings: Settings):
                     "external_read": {"denied_after_interrupt": True},
                     "last_gateway_status": status,
                 }
-            # Re-run once after approval (idempotency_key distinct).
             result = await _gw(
                 agent_id=agent_id,
                 tool_id="http.get_allowlisted",
@@ -156,6 +257,11 @@ def _build_graph(settings: Settings):
         }
 
     async def advance_status(state: OwnerDirectedState) -> dict[str, Any]:
+        if state.get("status") == TaskStatus.FAILED.value:
+            return {
+                "status": TaskStatus.FAILED.value,
+                "error": state.get("error") or "failed",
+            }
         task_id = uuid.UUID(state["task_id"])
         agent_id = uuid.UUID(state["agent_id"])
         # Drive Task FSM exclusively via Gateway (D-19).
@@ -214,12 +320,25 @@ def _build_graph(settings: Settings):
                 }
         return {"status": TaskStatus.SUCCEEDED.value}
 
+    def after_model(
+        state: OwnerDirectedState,
+    ) -> Literal["section22_request", "external_read"]:
+        if state.get("section22_tool_id"):
+            return "section22_request"
+        return "external_read"
+
     graph = StateGraph(OwnerDirectedState)
     graph.add_node("model", model_node)
+    graph.add_node("section22_request", section22_request)
+    graph.add_node("section22_gate", section22_gate)
+    graph.add_node("section22_apply", section22_apply)
     graph.add_node("external_read", maybe_external_read)
     graph.add_node("advance_status", advance_status)
     graph.add_edge(START, "model")
-    graph.add_edge("model", "external_read")
+    graph.add_conditional_edges("model", after_model)
+    graph.add_edge("section22_request", "section22_gate")
+    graph.add_edge("section22_gate", "section22_apply")
+    graph.add_edge("section22_apply", "external_read")
     graph.add_edge("external_read", "advance_status")
     graph.add_edge("advance_status", END)
 
@@ -239,6 +358,8 @@ async def run_owner_directed(
     settings: Settings,
     cancel_flag: asyncio.Event,
     resume_value: Any | None = None,
+    section22_tool_id: str | None = None,
+    section22_payload: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Execute OWNER_DIRECTED graph; thread_id = str(task_run_id) (D-18)."""
     if cancel_flag.is_set():
@@ -253,6 +374,9 @@ async def run_owner_directed(
         "agent_id": str(agent_id),
         "enable_external_read": bool(enable_external_read),
     }
+    if section22_tool_id:
+        initial["section22_tool_id"] = section22_tool_id
+        initial["section22_payload"] = dict(section22_payload or {})
 
     if resume_value is not None:
         out = await app.ainvoke(Command(resume=resume_value), config)
@@ -262,10 +386,26 @@ async def run_owner_directed(
     if cancel_flag.is_set():
         return {"status": TaskStatus.CANCELLED.value, "cancelled": True}
 
+    # LangGraph HITL: ainvoke returns __interrupt__ when paused (does not raise).
+    interrupts = out.get("__interrupt__") if isinstance(out, dict) else None
+    if interrupts:
+        first = interrupts[0]
+        value = getattr(first, "value", first)
+        return {
+            "status": TaskStatus.WAITING_APPROVAL.value,
+            "cancelled": False,
+            "interrupt_payload": value if isinstance(value, dict) else {"value": value},
+            "model_output": out.get("model_output"),
+            "section22_approval_id": (value or {}).get("approval_id")
+            if isinstance(value, dict)
+            else None,
+        }
+
     return {
         "status": out.get("status") or TaskStatus.SUCCEEDED.value,
         "cancelled": False,
         "model_output": out.get("model_output"),
         "external_read": out.get("external_read"),
+        "section22_effect": out.get("section22_effect"),
         "error": out.get("error"),
     }

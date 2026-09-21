@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api.settings import Settings
 from domain.approvals.service import create_action_request_with_approval
+from domain.approvals.states import ApprovalStatus
 from domain.tools.identity import GatewaySubject
 from domain.tools.idempotency import (
     IdempotencyConflictError,
@@ -33,6 +34,7 @@ from domain.tools.responses import (
 from governance.policy_service import PolicyService
 from observability.audit.writer import write_audit
 from storage.outbox.service import enqueue_outbox
+from storage.repositories import approvals as approvals_repo
 from storage.repositories import policies as policies_repo
 
 _SECRET_KEYS = frozenset(
@@ -98,6 +100,26 @@ def _decision_payload(decision: Any) -> dict[str, Any]:
 
 def _result_dict(result: GatewayResult) -> dict[str, Any]:
     return result.model_dump(mode="json")
+
+
+async def _approved_gate_satisfied(
+    ctx: GatewayContext, *, tool_id: str, payload: dict[str, Any]
+) -> bool:
+    """True when payload carries an APPROVED approval for this tool_id (D-37)."""
+    raw = payload.get("approved_approval_id")
+    if raw is None:
+        return False
+    try:
+        approval_id = uuid.UUID(str(raw))
+    except (ValueError, TypeError):
+        return False
+    approval = await approvals_repo.get_approval(ctx.session, approval_id)
+    if approval is None or approval.status != ApprovalStatus.APPROVED.value:
+        return False
+    ar = await approvals_repo.get_action_request(ctx.session, approval.action_request_id)
+    if ar is None or ar.action_type != tool_id:
+        return False
+    return True
 
 
 async def _audit(
@@ -240,47 +262,55 @@ async def gateway_execute(
         return result
 
     if decision.approval_required:
-        matrix = await policies_repo.get_matrix_row(ctx.session, tool_id)
-        required_actor_type = (
-            matrix.required_actor_type if matrix is not None else "owner"
+        # D-37: after Owner approve + Runtime resume, caller may pass the APPROVED
+        # approval_id so the §22 (or other gated) side effect runs once without a
+        # new Approval — OPA still said approval_required; human gate already done.
+        skip_gate = await _approved_gate_satisfied(
+            ctx, tool_id=tool_id, payload=payload
         )
-        task_raw = payload.get("task_id")
-        task_id: uuid.UUID | None = None
-        if task_raw is not None:
-            try:
-                task_id = uuid.UUID(str(task_raw))
-            except (ValueError, TypeError):
-                task_id = None
-        _ar, approval = await create_action_request_with_approval(
-            ctx.session,
-            action_type=tool_id,
-            actor_id=ctx.subject.id,
-            actor_type=ctx.subject.type,
-            resource=resource if isinstance(resource, dict) else {},
-            constraints=decision.constraints or {},
-            required_actor_type=required_actor_type or "owner",
-            opa_decision=opa_doc,
-            task_id=task_id,
-        )
-        result = approval_required(
-            tool_id,
-            approval.id,
-            constraints=decision.constraints or {},
-            decision=opa_doc,
-        )
-        await _audit(
-            ctx,
-            event_type="gateway.execute.post",
-            tool_id=tool_id,
-            idempotency_key=idempotency_key,
-            req_hash=req_hash,
-            decision=opa_doc,
-            result_status=result.status,
-            latency_ms=(time.perf_counter() - started) * 1000,
-            payload=payload,
-        )
-        await ctx.session.commit()
-        return result
+        if not skip_gate:
+            matrix = await policies_repo.get_matrix_row(ctx.session, tool_id)
+            required_actor_type = (
+                matrix.required_actor_type if matrix is not None else "owner"
+            )
+            task_raw = payload.get("task_id")
+            task_id: uuid.UUID | None = None
+            if task_raw is not None:
+                try:
+                    task_id = uuid.UUID(str(task_raw))
+                except (ValueError, TypeError):
+                    task_id = None
+            _ar, approval = await create_action_request_with_approval(
+                ctx.session,
+                action_type=tool_id,
+                actor_id=ctx.subject.id,
+                actor_type=ctx.subject.type,
+                resource=resource if isinstance(resource, dict) else {},
+                constraints=decision.constraints or {},
+                required_actor_type=required_actor_type or "owner",
+                opa_decision=opa_doc,
+                task_id=task_id,
+            )
+            result = approval_required(
+                tool_id,
+                approval.id,
+                constraints=decision.constraints or {},
+                decision=opa_doc,
+            )
+            await _audit(
+                ctx,
+                event_type="gateway.execute.post",
+                tool_id=tool_id,
+                idempotency_key=idempotency_key,
+                req_hash=req_hash,
+                decision=opa_doc,
+                result_status=result.status,
+                latency_ms=(time.perf_counter() - started) * 1000,
+                payload=payload,
+            )
+            await ctx.session.commit()
+            return result
+        # Fall through to idempotency + executor (side effect after Owner approve).
 
     # Writes: claim idempotency slot before side effects (D-27..D-29)
     if spec.is_write:
