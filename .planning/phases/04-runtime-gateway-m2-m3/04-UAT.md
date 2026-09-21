@@ -7,7 +7,7 @@ source:
   - 04-10-SUMMARY.md
   - 04-VERIFICATION.md
 started: 2026-09-21T23:59:00+03:00
-updated: 2026-09-22T00:13:56+03:00
+updated: 2026-09-22T00:30:00+03:00
 ---
 
 ## Current Test
@@ -76,28 +76,28 @@ blocked: 1
   reason: "User reported: Страница авторизации отсутствует, негде входить в систему."
   severity: major
   test: 2
-  root_cause: ""
+  root_cause: "No /login by design; #token-gate hidden when sessionStorage has any token; OPA deny (200) does not re-open gate (only 401 does) — stale/wrong token looks like missing login until storage cleared."
   artifacts: []
   missing: []
-  debug_session: ""
-  notes: "By design Phase 3/4: per-page token-gate (common.tokenHeading), not /login. User may have stale sessionStorage token → app opens with OPA deny, or did not find gate form."
+  debug_session: ".planning/debug/DEBUG-04-owner-gateway-deny.md"
+  notes: "By design Phase 3/4: per-page token-gate (common.tokenHeading), not /login. Fix hint: «Сменить токен» on deny + clearer auth entry."
 
 - truth: "Owner видит список агентов и может выпустить credential (plaintext один раз)"
   status: failed
   reason: "User reported: Список не загружается, формы нет. Ошибка: Не удалось загрузить агентов. Проверьте токен и сеть, затем обновите. Обновить список"
   severity: major
   test: 4
-  root_cause: ""
+  root_cause: "Same as test 6 family: Gateway deny / load failure for agent.list — live OPA likely missing owner_gateway_domain_allow (stale OPA process after rsync) or Bearer resolved as agent; CI mocks OPA so tests stay green. agents.errorLoad is catch/network path; later deny is clearer."
   artifacts: []
   missing: []
-  debug_session: ""
+  debug_session: ".planning/debug/DEBUG-04-owner-gateway-deny.md"
 
 - truth: "Owner с валидным Bearer видит approvals list через Gateway (без OPA deny)"
   status: failed
   reason: "User reported: Токен верный; ошибка «Действие запрещено политикой…»; форм и списка нет."
   severity: major
   test: 6
-  root_cause: ""
+  root_cause: "Authenticated Gateway call got OPA default-deny for approval.list — prefer stale live Rego (no owner_gateway_domain_allow / OPA not restarted) or Agent token mistaken for Owner; repo Rego+evaluate_tool OK; test_gateway_allow_deny uses opa_mock_transport."
   artifacts: []
   missing: []
-  debug_session: ""
+  debug_session: ".planning/debug/DEBUG-04-owner-gateway-deny.md"
