@@ -251,6 +251,15 @@ async def gateway_execute(
             payload=payload,
         )
         if decision.error == "opa_unavailable":
+            await write_audit(
+                ctx.session,
+                event_type="opa.unavailable",
+                actor_type=ctx.subject.type,
+                actor_id=ctx.subject.id,
+                resource_type="tool",
+                resource_id=tool_id,
+                payload={"tool_id": tool_id, "decision": opa_doc},
+            )
             await enqueue_outbox(
                 ctx.session,
                 event_type="opa.unavailable",

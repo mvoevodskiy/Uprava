@@ -2,10 +2,12 @@
 
 No new compose service. Pool kwargs follow official aio saver guidance:
 autocommit=True, prepare_threshold=None. setup() once at FastAPI lifespan.
+Recreate when the running asyncio event loop changes (pytest-asyncio isolation).
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -17,6 +19,7 @@ logger = logging.getLogger(__name__)
 _pool: Any | None = None
 _checkpointer: Any | None = None
 _setup_done: bool = False
+_bound_loop_id: int | None = None
 
 
 def psycopg_dsn_from_settings(settings: Settings | None = None) -> str:
@@ -31,14 +34,30 @@ def psycopg_dsn_from_settings(settings: Settings | None = None) -> str:
     return url
 
 
+def _current_loop_id() -> int | None:
+    try:
+        return id(asyncio.get_running_loop())
+    except RuntimeError:
+        return None
+
+
 async def setup_checkpointer(settings: Settings | None = None) -> Any | None:
     """Open AsyncConnectionPool + AsyncPostgresSaver; await setup() once.
 
     Soft-fail: returns None and logs if Postgres is unavailable (API still starts).
+    Recreates the saver when the running event loop identity changes (test isolation).
     """
-    global _pool, _checkpointer, _setup_done
-    if _setup_done and _checkpointer is not None:
+    global _pool, _checkpointer, _setup_done, _bound_loop_id
+    loop_id = _current_loop_id()
+    if (
+        _setup_done
+        and _checkpointer is not None
+        and _bound_loop_id == loop_id
+    ):
         return _checkpointer
+
+    if _checkpointer is not None or _pool is not None:
+        await teardown_checkpointer()
 
     cfg = settings if settings is not None else get_settings()
     try:
@@ -64,6 +83,7 @@ async def setup_checkpointer(settings: Settings | None = None) -> Any | None:
         _pool = pool
         _checkpointer = saver
         _setup_done = True
+        _bound_loop_id = loop_id
         logger.info("AsyncPostgresSaver checkpointer setup completed")
         return saver
     except Exception:
@@ -76,11 +96,12 @@ async def setup_checkpointer(settings: Settings | None = None) -> Any | None:
 
 async def teardown_checkpointer() -> None:
     """Close pool on lifespan shutdown."""
-    global _pool, _checkpointer, _setup_done
+    global _pool, _checkpointer, _setup_done, _bound_loop_id
     pool = _pool
     _pool = None
     _checkpointer = None
     _setup_done = False
+    _bound_loop_id = None
     if pool is not None:
         try:
             await pool.close()
@@ -100,7 +121,8 @@ def get_checkpointer_factory() -> Callable[[], Any | None]:
 
 def reset_checkpointer_for_tests() -> None:
     """Clear module globals — tests only (does not close pool)."""
-    global _pool, _checkpointer, _setup_done
+    global _pool, _checkpointer, _setup_done, _bound_loop_id
     _pool = None
     _checkpointer = None
     _setup_done = False
+    _bound_loop_id = None

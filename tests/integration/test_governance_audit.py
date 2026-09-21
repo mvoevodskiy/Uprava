@@ -1,4 +1,4 @@
-"""Governance audit event types (D-03, D-13, policy lifecycle) + health OPA bypass (D-09)."""
+"""Governance audit event types under Gateway (D-03, D-13, D-35) + health OPA bypass (D-09)."""
 
 from __future__ import annotations
 
@@ -31,11 +31,15 @@ from domain.policies.seed import seed_approval_matrix
 from governance.policy_client import OpaClient
 from governance.policy_service import PolicyService
 from storage.db.session import SessionLocal
-from tests.conftest import OPA_DECISION_PATH, OPA_MATRIX_PATH, build_opa_mock_handler
+from tests.conftest import (
+    OPA_DECISION_PATH,
+    OPA_MATRIX_PATH,
+    build_opa_mock_handler,
+    gateway_execute,
+)
 
 GOVERNANCE_AUDIT_TYPES = (
-    "opa.allow",
-    "opa.deny",
+    "gateway.execute.post",
     "opa.unavailable",
     "approval.approved",
     "approval.rejected",
@@ -92,26 +96,18 @@ async def _build_client(mode: str, call_counter: dict | None = None):
 
 @pytest.mark.asyncio
 async def test_audit_records_opa_allow_deny_unavailable(auth_headers):
-    """D-03 / T-audit: audit events for opa allow, deny, and unavailable outcomes."""
-    # allow
+    """D-03: Gateway allow/deny/unavailable leave auditable trail (410 world)."""
     client, app, http = await _build_client("allow")
     try:
         async with client:
-            allow = await client.post(
-                "/actions/request",
+            allow = await gateway_execute(
+                client,
+                "research_inside_task_budget",
+                {"resource": {}},
                 headers=auth_headers,
-                json={"action_type": "research_inside_task_budget", "resource": {}},
             )
             assert allow.status_code == 200, allow.text
-            assert allow.json()["decision"] == "allow"
-
-            deny = await client.post(
-                "/actions/request",
-                headers=auth_headers,
-                json={"action_type": "unknown_tool_xyz", "resource": {}},
-            )
-            # deny mock mode would be needed — switch via second client below
-            assert deny.status_code in (200, 403)
+            assert allow.json()["status"] == "ok"
     finally:
         await http.aclose()
         app.dependency_overrides.clear()
@@ -119,12 +115,14 @@ async def test_audit_records_opa_allow_deny_unavailable(auth_headers):
     client, app, http = await _build_client("deny")
     try:
         async with client:
-            denied = await client.post(
-                "/actions/request",
+            denied = await gateway_execute(
+                client,
+                "research_inside_task_budget",
+                {"resource": {}},
                 headers=auth_headers,
-                json={"action_type": "research_inside_task_budget", "resource": {}},
             )
-            assert denied.status_code == 403, denied.text
+            assert denied.status_code == 200, denied.text
+            assert denied.json()["status"] == "deny"
     finally:
         await http.aclose()
         app.dependency_overrides.clear()
@@ -132,19 +130,20 @@ async def test_audit_records_opa_allow_deny_unavailable(auth_headers):
     client, app, http = await _build_client("http_500")
     try:
         async with client:
-            down = await client.post(
-                "/actions/request",
+            down = await gateway_execute(
+                client,
+                "research_inside_task_budget",
+                {"resource": {}},
                 headers=auth_headers,
-                json={"action_type": "research_inside_task_budget", "resource": {}},
             )
-            assert down.status_code == 403, down.text
-            detail = down.json()["detail"]
-            assert detail["code"] == "opa_unavailable"
+            assert down.status_code == 200, down.text
+            body = down.json()
+            assert body["status"] == "deny"
+            assert body.get("code") == "opa_unavailable"
 
             audit = await client.get("/audit/events?limit=100", headers=auth_headers)
             types = {e["event_type"] for e in audit.json()}
-            assert "opa.allow" in types
-            assert "opa.deny" in types
+            assert "gateway.execute.post" in types
             assert "opa.unavailable" in types
     finally:
         await http.aclose()
@@ -153,45 +152,74 @@ async def test_audit_records_opa_allow_deny_unavailable(auth_headers):
 
 @pytest.mark.asyncio
 async def test_audit_records_approval_approved_and_rejected(auth_headers):
-    """D-13 / T-audit: approval.approved and approval.rejected audit event types."""
-    client, app, http = await _build_client("approval_required")
+    """D-13 / D-35: approval.approved / rejected via Gateway tools."""
+    from uuid import uuid4
+
+    from domain.approvals.service import create_action_request_with_approval
+
+    client, app, http = await _build_client("allow")
     try:
         async with client:
-            # Approve path
-            created = await client.post(
-                "/actions/request",
+            async with SessionLocal() as session:
+                await seed_approval_matrix(session)
+                _ar, approval = await create_action_request_with_approval(
+                    session,
+                    action_type="close_project",
+                    actor_id="owner",
+                    actor_type="owner",
+                    resource={},
+                    required_actor_type="owner",
+                    opa_decision={
+                        "allow": True,
+                        "approval_required": True,
+                        "constraints": {},
+                        "error": None,
+                    },
+                )
+                await session.commit()
+                aid = str(approval.id)
+                ver = int(approval.version)
+
+            ok = await gateway_execute(
+                client,
+                "approval.approve",
+                {"approval_id": aid, "version": ver},
                 headers=auth_headers,
-                json={"action_type": "close_project", "resource": {}},
-            )
-            assert created.status_code == 202, created.text
-            aid = created.json()["approval_id"]
-            ver = (await client.get(f"/approvals/{aid}", headers=auth_headers)).json()[
-                "version"
-            ]
-            ok = await client.post(
-                f"/approvals/{aid}/approve",
-                headers=auth_headers,
-                json={"version": ver},
             )
             assert ok.status_code == 200, ok.text
+            assert ok.json()["status"] == "ok"
 
-            # Reject path
-            created2 = await client.post(
-                "/actions/request",
+            async with SessionLocal() as session:
+                _ar2, approval2 = await create_action_request_with_approval(
+                    session,
+                    action_type="spend_above_limit",
+                    actor_id="owner",
+                    actor_type="owner",
+                    resource={"task_id": str(uuid4())},
+                    required_actor_type="owner",
+                    opa_decision={
+                        "allow": True,
+                        "approval_required": True,
+                        "constraints": {},
+                        "error": None,
+                    },
+                )
+                await session.commit()
+                aid2 = str(approval2.id)
+                ver2 = int(approval2.version)
+
+            rej = await gateway_execute(
+                client,
+                "approval.reject",
+                {
+                    "approval_id": aid2,
+                    "version": ver2,
+                    "reason": "too expensive",
+                },
                 headers=auth_headers,
-                json={"action_type": "spend_above_limit", "resource": {}},
-            )
-            assert created2.status_code == 202, created2.text
-            aid2 = created2.json()["approval_id"]
-            ver2 = (
-                await client.get(f"/approvals/{aid2}", headers=auth_headers)
-            ).json()["version"]
-            rej = await client.post(
-                f"/approvals/{aid2}/reject",
-                headers=auth_headers,
-                json={"version": ver2, "reason": "too expensive"},
             )
             assert rej.status_code == 200, rej.text
+            assert rej.json()["status"] == "ok"
 
             audit = await client.get("/audit/events?limit=100", headers=auth_headers)
             types = {e["event_type"] for e in audit.json()}
@@ -204,36 +232,46 @@ async def test_audit_records_approval_approved_and_rejected(auth_headers):
 
 @pytest.mark.asyncio
 async def test_audit_records_policy_promoted_and_revoked(auth_headers):
-    """Policy lifecycle: policy.promoted / policy.revoked appear in audit trail."""
+    """Policy lifecycle via Gateway: policy.promoted / policy.revoked."""
     assert "policy.promoted" in GOVERNANCE_AUDIT_TYPES
     assert "policy.revoked" in GOVERNANCE_AUDIT_TYPES
     client, app, http = await _build_client("allow")
     try:
         async with client:
-            promo = await client.post(
-                "/policies/matrix/promote",
-                headers=auth_headers,
-                json={
+            promo = await gateway_execute(
+                client,
+                "policy.always_allow",
+                {
                     "action_type": "research_inside_task_budget",
                     "scope": {"project_id": "p-1"},
                 },
+                headers=auth_headers,
             )
             assert promo.status_code == 200, promo.text
-            assert promo.json()["autonomous"] is True
+            assert promo.json()["status"] == "ok"
+            assert promo.json()["result"]["autonomous"] is True
 
-            wildcard = await client.post(
-                "/policies/matrix/promote",
+            wildcard = await gateway_execute(
+                client,
+                "policy.always_allow",
+                {
+                    "action_type": "research_inside_task_budget",
+                    "scope": {},
+                },
                 headers=auth_headers,
-                json={"action_type": "research_inside_task_budget", "scope": {}},
             )
-            assert wildcard.status_code == 422, wildcard.text
+            assert wildcard.status_code == 200, wildcard.text
+            assert wildcard.json()["status"] in {"deny", "conflict"}
 
-            rev = await client.post(
-                "/policies/matrix/research_inside_task_budget/revoke",
+            rev = await gateway_execute(
+                client,
+                "policy.revoke",
+                {"action_type": "research_inside_task_budget"},
                 headers=auth_headers,
             )
             assert rev.status_code == 200, rev.text
-            assert rev.json()["enabled"] is False
+            assert rev.json()["status"] == "ok"
+            assert rev.json()["result"]["enabled"] is False
 
             audit = await client.get("/audit/events?limit=100", headers=auth_headers)
             types = {e["event_type"] for e in audit.json()}
@@ -246,7 +284,7 @@ async def test_audit_records_policy_promoted_and_revoked(auth_headers):
 
 @pytest.mark.asyncio
 async def test_promote_succeeds_when_opa_matrix_sync_fails(auth_headers):
-    """DB SoT: promote returns 200 even if OPA Data API PUT fails (audit opa.sync_failed)."""
+    """DB SoT: policy.always_allow ok even if OPA Data API PUT fails."""
     settings = _settings()
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -281,18 +319,20 @@ async def test_promote_succeeds_when_opa_matrix_sync_fails(auth_headers):
     client = AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
     try:
         async with client:
-            promo = await client.post(
-                "/policies/matrix/promote",
-                headers=auth_headers,
-                json={
+            promo = await gateway_execute(
+                client,
+                "policy.always_allow",
+                {
                     "action_type": "spend_above_limit",
                     "scope": {"environment": "dev", "project": "prj1"},
                 },
+                headers=auth_headers,
             )
             assert promo.status_code == 200, promo.text
             body = promo.json()
-            assert body["autonomous"] is True
-            assert body["scope"]["environment"] == "dev"
+            assert body["status"] == "ok"
+            assert body["result"]["autonomous"] is True
+            assert body["result"]["scope"]["environment"] == "dev"
 
             audit = await client.get("/audit/events?limit=100", headers=auth_headers)
             types = {e["event_type"] for e in audit.json()}

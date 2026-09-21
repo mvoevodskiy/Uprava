@@ -33,7 +33,7 @@ from apps.api.settings import Settings, get_settings
 from domain.tools.registry import reset_registry_for_tests
 from governance.policy_client import OpaClient
 from governance.policy_service import PolicyService
-from orchestration.langgraph.checkpointer import setup_checkpointer
+from orchestration.langgraph.checkpointer import setup_checkpointer, reset_checkpointer_for_tests
 from orchestration.runtime.service import (
     reset_runtime_service_for_tests,
     set_runtime_policy_override,
@@ -70,6 +70,7 @@ async def runtime_client(opa_mock_transport):
     """ASGI client + in-process PolicyService override for Runtime→Gateway."""
     reset_registry_for_tests()
     reset_runtime_service_for_tests()
+    reset_checkpointer_for_tests()
     settings = _settings()
     get_settings.cache_clear()
     http = httpx.AsyncClient(
@@ -95,6 +96,7 @@ async def runtime_client(opa_mock_transport):
         set_runtime_policy_override(None)
         reset_runtime_service_for_tests()
         reset_registry_for_tests()
+        reset_checkpointer_for_tests()
 
 
 async def _seed_owner_directed_task(
@@ -322,6 +324,7 @@ async def test_section22_agent_interrupt_resume(opa_mock_transport, auth_headers
 
     reset_registry_for_tests()
     reset_runtime_service_for_tests()
+    reset_checkpointer_for_tests()
     settings = _settings()
     get_settings.cache_clear()
 
@@ -494,3 +497,4 @@ async def test_section22_agent_interrupt_resume(opa_mock_transport, auth_headers
         set_runtime_policy_override(None)
         reset_runtime_service_for_tests()
         reset_registry_for_tests()
+        reset_checkpointer_for_tests()
