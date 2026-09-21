@@ -67,7 +67,7 @@ Each task was committed atomically:
 1. **Task 1: Ansible force-recreate OPA + ops Decision probe** - `d36bf13` (feat)
 2. **Task 2: Real-Rego test for owner_gateway_domain_allow** - `f7dcdbd` (test RED) → `604aa67` (feat GREEN)
 
-**Plan metadata:** see final `docs(04-12): complete ...` commit
+**Plan metadata:** `3a6dd8e` (docs: complete plan)
 
 ## Files Created/Modified
 
