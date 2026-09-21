@@ -120,7 +120,45 @@ Plans:
 **Goal:** LangGraph as AgentRuntime only (not SoT); LiteLLM accounting feeds COST-01; Tool Gateway + OPA on all side effects.
 **Depends on:** Phase 3
 **Requirements:** PLT-03, COST-01
-**Plans:** TBD
+**Success Criteria** (what must be TRUE):
+
+  1. OWNER_DIRECTED TaskRun runs via LangGraph with ≥1 LiteLLM completion; Task.status only via Core/Gateway
+  2. Domain JSON and side effects only through Tool Gateway + OPA; former Owner CRUD and `/actions/request` return 410
+  3. Live model completions attribute COST-01 (`kind=model`) best-effort from YAML RUB prices
+
+**Plans:** 9 plans
+
+Plans:
+
+**Wave 0**
+
+- [ ] 04-01-PLAN.md — Nyquist Wave 0 stubs + conftest helpers
+
+**Wave 1** *(blocked on Wave 0)*
+
+- [ ] 04-02-PLAN.md — Package verify + pinned deps + Alembic 0004 + price YAML
+
+**Wave 2** *(blocked on Wave 1)*
+
+- [ ] 04-03-PLAN.md — Gateway core pipeline + idempotency + evaluate_tool
+
+**Wave 3** *(blocked on Wave 2)*
+
+- [ ] 04-04-PLAN.md — Domain executors + OPA seed + 410 Gone
+
+**Wave 4** *(blocked on Wave 3; 05 ∥ 06)*
+
+- [ ] 04-05-PLAN.md — Agent credentials + subject.type=agent
+- [ ] 04-06-PLAN.md — LiteLLM + YAML pricing + best-effort COST-01 writer
+
+**Wave 5** *(blocked on Wave 4; 07 ∥ 08)*
+
+- [ ] 04-07-PLAN.md — LangGraph OWNER_DIRECTED + external read
+- [ ] 04-08-PLAN.md — Owner UI gateway.js + Agents page
+
+**Wave 6** *(blocked on Wave 5)*
+
+- [ ] 04-09-PLAN.md — §22 Gateway tools + interrupt/resume + Nyquist green
 
 ### Phase 5: Shared coding kernel (M4+)
 
