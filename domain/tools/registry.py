@@ -10,6 +10,7 @@ from domain.tools.executors.agent_credentials import AGENT_CREDENTIAL_EXECUTORS
 from domain.tools.executors.approvals_policies import APPROVAL_POLICY_EXECUTORS
 from domain.tools.executors.domain_initiatives import DOMAIN_INITIATIVE_EXECUTORS
 from domain.tools.executors.domain_projects_tasks import DOMAIN_PROJECT_TASK_EXECUTORS
+from domain.tools.executors.runtime import RUNTIME_EXECUTORS
 from domain.tools.executors.stubs import (
     execute_echo,
     execute_echo_write,
@@ -20,12 +21,13 @@ from governance.protected_actions.registry import ACTION_TYPES
 
 Executor = Callable[[Any, dict[str, Any]], Awaitable[GatewayResult]]
 
-# Domain / approvals / policies / agent credentials — live; runtime/external stay stubs.
+# Domain / approvals / policies / agent credentials / runtime — live; external until 04-07 Task 2.
 _LIVE_EXECUTORS: dict[str, Executor] = {
     **DOMAIN_INITIATIVE_EXECUTORS,
     **DOMAIN_PROJECT_TASK_EXECUTORS,
     **APPROVAL_POLICY_EXECUTORS,
     **AGENT_CREDENTIAL_EXECUTORS,
+    **RUNTIME_EXECUTORS,
 }
 
 # Domain / runtime / approval / policy / agent / cost / project / task /

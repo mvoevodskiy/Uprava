@@ -21,6 +21,7 @@ from domain.policies.seed import seed_approval_matrix
 from domain.tools.ops import run_idempotency_retention_cleanup
 from governance.policy_client import OpaClient
 from observability.audit.writer import write_audit
+from orchestration.langgraph.checkpointer import setup_checkpointer, teardown_checkpointer
 from storage.db.session import get_session_factory
 from storage.outbox.service import enqueue_outbox
 
@@ -103,12 +104,22 @@ async def _startup_idempotency_retention() -> None:
         )
 
 
+async def _startup_checkpointer() -> None:
+    """D-18: AsyncPostgresSaver.setup() once at lifespan (soft-fail; D-08 in-process)."""
+    settings = get_settings()
+    await setup_checkpointer(settings)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await _startup_seed_and_sync_opa()
     await _startup_seed_pipeline_profiles()
     await _startup_idempotency_retention()
-    yield
+    await _startup_checkpointer()
+    try:
+        yield
+    finally:
+        await teardown_checkpointer()
 
 
 def create_app() -> FastAPI:

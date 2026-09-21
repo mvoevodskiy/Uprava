@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     gateway_idempotency_retention_days: int = 7
     # fixture = CI/tests; http = allowlisted outbound reads
     external_read_mode: str = "fixture"
+    # Comma-separated hostnames allowed for http.get_allowlisted (SSRF guard T-04-04)
+    external_read_allowlist: str = "example.com,httpbin.org"
 
 
 @lru_cache
