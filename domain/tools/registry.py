@@ -1,4 +1,4 @@
-"""Tool Gateway registry — Phase-4 enabled tool stubs (D-02 / SPEC §37)."""
+"""Tool Gateway registry — Phase-4 domain executors + remaining stubs (D-02 / SPEC §37)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from domain.tools.executors.approvals_policies import APPROVAL_POLICY_EXECUTORS
+from domain.tools.executors.domain_initiatives import DOMAIN_INITIATIVE_EXECUTORS
+from domain.tools.executors.domain_projects_tasks import DOMAIN_PROJECT_TASK_EXECUTORS
 from domain.tools.executors.stubs import (
     execute_echo,
     execute_echo_write,
@@ -15,6 +18,13 @@ from domain.tools.responses import GatewayResult
 from governance.protected_actions.registry import ACTION_TYPES
 
 Executor = Callable[[Any, dict[str, Any]], Awaitable[GatewayResult]]
+
+# Domain / approvals / policies — live executors (04-04). Runtime/agent/external stay stubs.
+_LIVE_EXECUTORS: dict[str, Executor] = {
+    **DOMAIN_INITIATIVE_EXECUTORS,
+    **DOMAIN_PROJECT_TASK_EXECUTORS,
+    **APPROVAL_POLICY_EXECUTORS,
+}
 
 # Domain / runtime / approval / policy / agent / cost / project / task /
 # pipeline_profile / economics / external — locked prefixes (RESEARCH catalog).
@@ -135,22 +145,24 @@ def _build_registry() -> ToolRegistry:
     )
 
     for tool_id, risk in _DOMAIN_READS:
+        executor = _LIVE_EXECUTORS.get(tool_id) or not_implemented_executor(tool_id)
         reg.register(
             ToolSpec(
                 tool_id=tool_id,
                 risk_class=risk,
                 is_write=False,
-                executor=not_implemented_executor(tool_id),
+                executor=executor,
                 enabled=True,
             )
         )
     for tool_id, risk in _DOMAIN_WRITES:
+        executor = _LIVE_EXECUTORS.get(tool_id) or not_implemented_executor(tool_id)
         reg.register(
             ToolSpec(
                 tool_id=tool_id,
                 risk_class=risk,
                 is_write=True,
-                executor=not_implemented_executor(tool_id),
+                executor=executor,
                 enabled=True,
             )
         )
