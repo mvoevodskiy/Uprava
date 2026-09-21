@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from domain.tools.executors.agent_credentials import AGENT_CREDENTIAL_EXECUTORS
 from domain.tools.executors.approvals_policies import APPROVAL_POLICY_EXECUTORS
 from domain.tools.executors.domain_initiatives import DOMAIN_INITIATIVE_EXECUTORS
 from domain.tools.executors.domain_projects_tasks import DOMAIN_PROJECT_TASK_EXECUTORS
@@ -19,11 +20,12 @@ from governance.protected_actions.registry import ACTION_TYPES
 
 Executor = Callable[[Any, dict[str, Any]], Awaitable[GatewayResult]]
 
-# Domain / approvals / policies — live executors (04-04). Runtime/agent/external stay stubs.
+# Domain / approvals / policies / agent credentials — live; runtime/external stay stubs.
 _LIVE_EXECUTORS: dict[str, Executor] = {
     **DOMAIN_INITIATIVE_EXECUTORS,
     **DOMAIN_PROJECT_TASK_EXECUTORS,
     **APPROVAL_POLICY_EXECUTORS,
+    **AGENT_CREDENTIAL_EXECUTORS,
 }
 
 # Domain / runtime / approval / policy / agent / cost / project / task /

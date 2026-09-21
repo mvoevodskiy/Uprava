@@ -1,3 +1,9 @@
+"""Owner-only auth for remaining non-Gateway routes (ops / audit allowlist).
+
+Gateway identity (Owner + Agent) lives in domain.tools.identity.resolve_gateway_subject
+(D-16). Keep require_owner unchanged for Owner-only HTTP routes.
+"""
+
 from fastapi import Depends, HTTPException, Security, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 

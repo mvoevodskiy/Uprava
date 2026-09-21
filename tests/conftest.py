@@ -7,6 +7,7 @@ OPA mock helpers use httpx.MockTransport. Documented paths (Phase 2):
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from typing import Any, Callable, Literal
 
@@ -14,12 +15,20 @@ import httpx
 import pytest
 
 from apps.api.settings import get_settings
-from storage.db.session import dispose_engine
+from storage.db.models import Agent, AgentCredential
+from storage.db.session import dispose_engine, get_session_factory
 
 OPA_DECISION_PATH = "/v1/data/uprava/authz/decision"
 OPA_MATRIX_PATH = "/v1/data/uprava/approval_matrix"
 
-OpaMockMode = Literal["allow", "approval_required", "deny", "http_500", "no_result"]
+OpaMockMode = Literal[
+    "allow",
+    "approval_required",
+    "deny",
+    "http_500",
+    "no_result",
+    "capability",
+]
 
 
 async def gateway_execute(
@@ -43,16 +52,40 @@ async def gateway_execute(
     return await client.post("/v1/gateway/execute", json=body, headers=headers)
 
 
-def agent_auth_headers(token: str = "dev-agent-token") -> dict[str, str]:
-    """Factory placeholder for Agent Bearer headers (filled in plan 04-05)."""
+def agent_auth_headers(token: str) -> dict[str, str]:
+    """Agent Bearer headers from a real issued (or inserted) plaintext token (D-16)."""
     return {"Authorization": f"Bearer {token}"}
+
+
+async def issue_agent_token(*, agent_name: str | None = None) -> tuple[uuid.UUID, str]:
+    """Insert Agent + active credential (hash-at-rest); return (agent_id, plaintext).
+
+    Prefer this over calling Gateway issue when OPA mock would deny Agent principals.
+    """
+    factory = get_session_factory()
+    name = agent_name or f"test-agent-{uuid.uuid4().hex[:8]}"
+    plaintext = f"agt-{uuid.uuid4().hex}"
+    token_hash = hashlib.sha256(plaintext.encode("utf-8")).hexdigest()
+    async with factory() as session:
+        agent = Agent(name=name, role="generic", status="active")
+        session.add(agent)
+        await session.flush()
+        session.add(
+            AgentCredential(
+                agent_id=agent.id,
+                token_hash=token_hash,
+                status="active",
+            )
+        )
+        await session.commit()
+        return agent.id, plaintext
 
 
 @pytest.fixture
 def agent_auth_headers_fixture() -> Callable[[str], dict[str, str]]:
     """Fixture hook: call agent_auth_headers_fixture(token=...) → Agent Bearer headers."""
 
-    def _factory(token: str = "dev-agent-token") -> dict[str, str]:
+    def _factory(token: str) -> dict[str, str]:
         return agent_auth_headers(token)
 
     return _factory
@@ -71,8 +104,11 @@ def build_opa_mock_handler(
       - deny: result.allow=false
       - http_500: 500 (fail-closed → opa_unavailable)
       - no_result: 200 body without `result` (→ opa_undefined / deny)
+      - capability: mirror D-22 Rego — owner with non-empty caps allow;
+        agent allow only when action.tool ∈ actor.capabilities
     PUT {OPA_MATRIX_PATH} always returns 204 when path matches.
     """
+    import json
 
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -84,6 +120,26 @@ def build_opa_mock_handler(
                 return httpx.Response(500, json={"message": "opa internal error"})
             if mode == "no_result":
                 return httpx.Response(200, json={})
+            if mode == "capability":
+                try:
+                    body = json.loads(request.content.decode("utf-8") or "{}")
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    body = {}
+                inp = body.get("input") or {}
+                tool = (inp.get("action") or {}).get("tool")
+                caps = list((inp.get("actor") or {}).get("capabilities") or [])
+                stype = (inp.get("subject") or {}).get("type")
+                allow = False
+                if stype == "owner" and len(caps) > 0:
+                    allow = True
+                elif stype == "agent" and tool in caps:
+                    allow = True
+                result = {
+                    "allow": allow,
+                    "approval_required": False,
+                    "constraints": constraints or {},
+                }
+                return httpx.Response(200, json={"result": result})
             if mode == "allow":
                 result = {
                     "allow": True,
