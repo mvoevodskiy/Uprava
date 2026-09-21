@@ -2,7 +2,7 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 4 complete — ready for verify-work
+status: Phase 4 executed — human UAT required
 last_updated: "2026-09-21T15:34:19Z"
 progress:
   total_phases: 9
@@ -26,7 +26,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Now
 
-- **Phase 4 done:** next `/gsd-verify-work` (Owner UI gateway.js + Agents credential reveal)
+- **Phase 4:** automated verification PASSED (`04-VERIFICATION.md`); next `/gsd-verify-work 4` (UI UAT)
 - Optional: `/gsd-secure-phase 4` — security review Phase 4
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
