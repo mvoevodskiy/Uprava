@@ -50,14 +50,19 @@ API lifespan runs idempotent `seed_approval_matrix` then `sync_enabled_matrix_to
 
 Deploy **must** `--force-recreate opa` after rsync (not only `up -d`). Ansible `uprava_core` does this on every deploy: rsync updates files on disk; recreate refreshes the OPA process so in-memory Rego cannot stay pre-Phase-4 (UAT Gap A / DEBUG-04). A plain `up -d api opa` without recreate can leave stale policy in memory even when the volume has new files.
 
-Manual recreate on core (same as Ansible):
+Manual recreate **on `uprava-core`** (same as Ansible). `.env` exists only on the deploy host
+(`{{ uprava_deploy_root }}/infra/compose/.env`, usually `/opt/uprava/infra/compose/.env`) — not in the
+git working tree on a laptop. Do **not** run these from the repo root on a workstation.
 
 ```bash
-docker compose -f infra/compose/compose.prod.core.yml --env-file infra/compose/.env \
-  up -d --force-recreate opa
-docker compose -f infra/compose/compose.prod.core.yml --env-file infra/compose/.env \
-  up -d api
+ssh aigent@vm210   # or: ssh uprava-core
+cd /opt/uprava/infra/compose
+docker compose -f compose.prod.core.yml --env-file .env up -d --force-recreate opa
+docker compose -f compose.prod.core.yml --env-file .env up -d api
 ```
+
+From a laptop, prefer Ansible core deploy (rsync + force-recreate) instead of inventing a local
+`infra/compose/.env`.
 
 ### Optional Decision probe (live Variant A)
 
