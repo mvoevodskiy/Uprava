@@ -50,6 +50,62 @@ class Agent(Base):
     )
 
     versions: Mapped[list[AgentVersion]] = relationship(back_populates="agent")
+    credentials: Mapped[list[AgentCredential]] = relationship(back_populates="agent")
+
+
+class AgentCredential(Base):
+    """Agent Bearer token at rest — token_hash only (D-13); never plaintext."""
+
+    __tablename__ = "agent_credentials"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('active','revoked')",
+            name="ck_agent_credentials_status",
+        ),
+        UniqueConstraint("token_hash", name="uq_agent_credentials_token_hash"),
+        Index("ix_core_agent_credentials_created_at", "created_at"),
+        Index("ix_core_agent_credentials_agent_id", "agent_id"),
+        {"schema": "core"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    agent_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("core.agents.id"), nullable=False
+    )
+    token_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    agent: Mapped[Agent] = relationship(back_populates="credentials")
+
+
+class GatewayIdempotency(Base):
+    """Gateway write idempotency store (D-27..D-29); retention via Settings."""
+
+    __tablename__ = "gateway_idempotency"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('in_progress','completed','failed')",
+            name="ck_gateway_idempotency_status",
+        ),
+        UniqueConstraint("idempotency_key", name="uq_gateway_idempotency_key"),
+        Index("ix_core_gateway_idempotency_created_at", "created_at"),
+        {"schema": "core"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    idempotency_key: Mapped[str] = mapped_column(Text, nullable=False)
+    request_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    subject_type: Mapped[str | None] = mapped_column(Text, nullable=True)
+    subject_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 
 class AgentVersion(Base):

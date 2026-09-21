@@ -1,0 +1,7 @@
+# RUB minor units per 1_000 tokens (D-24/D-25). Missing model → skip + metric.
+currency: RUB
+unit: per_1k_tokens
+models:
+  research-cheap:
+    input_minor_per_1k: 50
+    output_minor_per_1k: 150

@@ -37,6 +37,13 @@ class Settings(BaseSettings):
     enable_browser: bool = False
     enable_coding_workers: bool = False
 
+    # Phase 4 — Gateway / LiteLLM / pricing (D-06/D-24/D-28)
+    model_prices_path: str = "llm/pricing/model_prices.yaml"
+    litellm_api_base: str | None = None
+    gateway_idempotency_retention_days: int = 7
+    # fixture = CI/tests; http = allowlisted outbound reads
+    external_read_mode: str = "fixture"
+
 
 @lru_cache
 def get_settings() -> Settings:
