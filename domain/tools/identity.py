@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-from fastapi import HTTPException, Security, status
+from fastapi import Depends, HTTPException, Security, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from apps.api.settings import Settings, get_settings
@@ -25,15 +25,12 @@ class GatewaySubject:
 
 async def resolve_gateway_subject(
     credentials: HTTPAuthorizationCredentials | None = Security(_bearer),
-    settings: Settings | None = None,
+    settings: Settings = Depends(get_settings),
 ) -> GatewaySubject:
     """Resolve Owner Bearer → subject{type=owner,id=owner}; else 401.
 
     Agent hash lookup is intentionally deferred to plan 04-05 (D-16 TODO hook).
     """
-    if settings is None:
-        settings = get_settings()
-
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Bearer token required")
 

@@ -71,14 +71,15 @@ SELF_MOD_TOOLS: frozenset[str] = frozenset(
     }
 )
 
-# Exact path prefixes / paths classified non-protected in Core (D-09) — not Rego.
+# Exact paths classified non-protected in Core (D-09) — not Rego.
+# Phase 4 Pitfall 1: /agents and /projects REMOVED — domain JSON goes via Gateway+OPA.
+# Owner ops continuity (RESEARCH A2): keep /audit/events; /ops/* via prefix below.
+# Never list /v1/gateway/execute here — Gateway always evaluates via evaluate_tool.
 _NON_PROTECTED_EXACT: frozenset[str] = frozenset(
     {
         "/health/live",
         "/health/ready",
         "/version",
-        "/agents",
-        "/projects",
         "/audit/events",
     }
 )
@@ -88,11 +89,15 @@ def is_non_protected_path(path: str) -> bool:
     """Return True if path is allowlisted as non-protected (bypass OPA).
 
     Mutating /actions/*, approvals resolve, matrix promote/revoke are protected.
-    Static /ui/* GET is non-protected in M1.
+    Static /ui/* GET is non-protected. Owner ops: /audit/events + /ops/*.
+    Domain /agents|/projects are protected (must not OPA-bypass).
     """
     normalized = path.split("?", 1)[0].rstrip("/") or "/"
     if normalized in _NON_PROTECTED_EXACT:
         return True
     if normalized.startswith("/ui/") or normalized == "/ui":
+        return True
+    # Owner ops allowlist extension (RESEARCH A2) — not domain JSON CRUD.
+    if normalized.startswith("/ops/") or normalized == "/ops":
         return True
     return False

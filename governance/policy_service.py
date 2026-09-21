@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 
 from apps.api.settings import Settings
-from governance.permissions.capabilities import capabilities_for_actor
+from governance.permissions.capabilities import (
+    capabilities_for_actor,
+    capabilities_for_subject,
+)
 from governance.policy_client import Decision, OpaClient, deny
 from governance.protected_actions.registry import (
     EXTERNAL_WRITE_TOOLS,
@@ -16,6 +19,11 @@ from governance.protected_actions.registry import (
     WORKER_TOOLS,
     is_non_protected_path,
 )
+
+
+class _SubjectLike(Protocol):
+    type: str
+    id: str
 
 
 def kill_flags_from_settings(settings: Settings) -> dict[str, bool]:
@@ -94,6 +102,33 @@ class PolicyService:
         input_doc: dict[str, Any] = {
             "actor": {"id": actor_id, "capabilities": caps},
             "action": action,
+            "resource": resource,
+            "environment": environment,
+            "kill_flags": kill_flags_from_settings(self._settings),
+        }
+        return await self._opa.decide(input_doc)
+
+    async def evaluate_tool(
+        self,
+        subject: _SubjectLike,
+        tool_id: str,
+        risk_class: str,
+        resource: dict[str, Any],
+        environment: str,
+    ) -> Decision:
+        """Gateway tool authz — NEVER uses is_non_protected_path (D-21 / T-04-03).
+
+        OPA input carries action.tool=tool_id, action.risk=R0|R1|R2, and
+        subject.type/subject.id. Capabilities are server-derived (T-04-01).
+        """
+        if hard_kill_applies(self._settings, tool_id):
+            return deny(error="hard_kill")
+
+        caps = capabilities_for_subject({"type": subject.type, "id": subject.id})
+        input_doc: dict[str, Any] = {
+            "actor": {"id": subject.id, "capabilities": caps},
+            "subject": {"type": subject.type, "id": subject.id},
+            "action": {"tool": tool_id, "risk": risk_class},
             "resource": resource,
             "environment": environment,
             "kill_flags": kill_flags_from_settings(self._settings),

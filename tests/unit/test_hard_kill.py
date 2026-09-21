@@ -125,15 +125,17 @@ async def test_kill_flags_included_in_opa_input_when_opa_reached():
 
 
 def test_is_non_protected_path_allowlist():
-    """D-09: health/version/read GETs non-protected; mutating /actions protected."""
+    """D-09 + Phase 4 Pitfall 1: health/version/ui/ops allow; /agents|/projects protected."""
     assert is_non_protected_path("/health/live") is True
     assert is_non_protected_path("/health/ready") is True
     assert is_non_protected_path("/version") is True
-    assert is_non_protected_path("/agents") is True
-    assert is_non_protected_path("/projects") is True
+    assert is_non_protected_path("/agents") is False
+    assert is_non_protected_path("/projects") is False
     assert is_non_protected_path("/audit/events") is True
+    assert is_non_protected_path("/ops/retention") is True
     assert is_non_protected_path("/ui/approvals") is True
     assert is_non_protected_path("/actions/request") is False
+    assert is_non_protected_path("/v1/gateway/execute") is False
 
 
 def test_action_types_match_section_22_seed():

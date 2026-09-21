@@ -29,3 +29,20 @@ def capabilities_for_actor(actor_id: str) -> list[str]:
     if actor_id in {"owner", "manager", "cfo"}:
         return list(_OWNER_CAPABILITIES)
     return []
+
+
+def capabilities_for_subject(subject: dict[str, str] | object) -> list[str]:
+    """Capabilities for Gateway subject (D-21). Agent set lands in plan 04-05.
+
+    Owner → capabilities_for_actor; other types → empty until Agent catalog.
+    """
+    if isinstance(subject, dict):
+        stype = subject.get("type", "")
+        sid = subject.get("id", "")
+    else:
+        stype = getattr(subject, "type", "")
+        sid = getattr(subject, "id", "")
+    if stype == "owner":
+        return capabilities_for_actor(str(sid) or "owner")
+    # TODO(04-05): return Agent capability allowlist (runtime.* + external read).
+    return []

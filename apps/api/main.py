@@ -11,12 +11,14 @@ from fastapi.staticfiles import StaticFiles
 from apps.api.routes.actions import router as actions_router
 from apps.api.routes.api import router
 from apps.api.routes.approvals import router as approvals_router
+from apps.api.routes.gateway import router as gateway_router
 from apps.api.routes.initiatives import router as initiatives_router
 from apps.api.routes.policies import router as policies_router
 from apps.api.settings import get_settings
 from domain.initiatives.seed_profiles import seed_profiles
 from domain.policies.matrix import sync_enabled_matrix_to_opa
 from domain.policies.seed import seed_approval_matrix
+from domain.tools.ops import run_idempotency_retention_cleanup
 from governance.policy_client import OpaClient
 from observability.audit.writer import write_audit
 from storage.db.session import get_session_factory
@@ -85,10 +87,27 @@ async def _startup_seed_and_sync_opa() -> None:
         await opa.aclose()
 
 
+async def _startup_idempotency_retention() -> None:
+    """D-28: invoke callable retention cleanup at lifespan startup (soft-fail)."""
+    settings = get_settings()
+    factory = get_session_factory()
+    try:
+        async with factory() as session:
+            deleted = await run_idempotency_retention_cleanup(session, settings)
+            await session.commit()
+            logger.info("Gateway idempotency retention startup deleted=%s", deleted)
+    except Exception:
+        logger.warning(
+            "Gateway idempotency retention cleanup failed at startup (continuing)",
+            exc_info=True,
+        )
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await _startup_seed_and_sync_opa()
     await _startup_seed_pipeline_profiles()
+    await _startup_idempotency_retention()
     yield
 
 
@@ -100,6 +119,7 @@ def create_app() -> FastAPI:
     app.include_router(approvals_router)
     app.include_router(policies_router)
     app.include_router(initiatives_router)
+    app.include_router(gateway_router)
     # Mount after API routers so /health, /version, etc. stay first (UI-SPEC).
     # html=True serves index.html for /ui/ ; /ui is non-protected (registry).
     if _WEB_DIR.is_dir():
