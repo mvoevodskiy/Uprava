@@ -46,7 +46,7 @@ patterns-established:
   - "Credential DDL: UNIQUE(token_hash) + FK agent_id → core.agents"
   - "Settings.external_read_mode=fixture default for CI"
 
-requirements-completed: [PLT-03, COST-01]
+requirements-completed: []  # foundations only; PLT-03/COST-01 live delivery in later Phase 4 plans
 
 duration: 4min
 completed: 2026-09-21
@@ -100,7 +100,12 @@ Each task was committed atomically:
 
 ### Auto-fixed Issues
 
-None - plan executed exactly as written (Task 1 satisfied by Owner resume; no package substitute).
+**1. [Rule 1 - Bug] Reverted premature PLT-03 complete mark**
+- **Found during:** State updates after Task 3
+- **Issue:** `requirements.mark-complete` from plan frontmatter checked PLT-03 before Gateway exists
+- **Fix:** Unchecked PLT-03 in REQUIREMENTS.md; remains open until Gateway/410 waves
+- **Files modified:** `.planning/REQUIREMENTS.md`
+- **Commit:** _(same docs follow-up)_
 
 ## Auth Gates
 
