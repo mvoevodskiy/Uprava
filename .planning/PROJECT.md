@@ -15,14 +15,15 @@ Authority must be deterministic; intelligence may be probabilistic. Один ц�
 - [x] M0: FastAPI + Postgres + Redis outbox + Task/TaskRun FSM + audit + Owner Bearer
 - [x] Kill switches default ON
 - [x] Спеки: режимы 1–4, `CLIENT_DELIVERY`, shared coding kernel, always-on cost (ADR-021)
+- [x] Schema: Initiative / PipelineProfile / client_source / cost_attributions (Phase 3)
 
 ### Active
 
 - [x] Deploy Variant A (core + data VPS) — internal LAN; EDGE pending
-- [ ] Schema: Initiative / PipelineProfile / client_source / cost_attributions
 - [ ] Shared coding kernel on workers (OpenHands and/or orch mechanics: worktrees, MR gates, preview, ports)
 - [ ] Messenger intake for OWNER_DIRECTED + CLIENT_DELIVERY (через Tool Gateway)
 - [ ] Portfolio cost reports (dev cost always; commercial kill criteria isolated)
+- [ ] Runtime & Gateway: LangGraph + LiteLLM accounting + Tool Gateway (Phase 4)
 
 ### Out of Scope
 

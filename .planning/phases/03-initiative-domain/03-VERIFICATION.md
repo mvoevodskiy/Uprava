@@ -1,30 +1,35 @@
 ---
 phase: 03-initiative-domain
-verified: 2026-09-19T07:47:11Z
-status: human_needed
+verified: 2026-09-21T10:31:25Z
+status: passed
 score: 3/3 must-haves verified
 overrides_applied: 0
-re_verification: false
+re_verification: true
 human_verification:
   - test: "Owner Bearer → /ui/initiatives.html — list, create all 5 types (CLIENT_DELIVERY + client_source), card profile/stages/cost/economics"
     expected: "Create works; client_source only for CLIENT_DELIVERY; cost form saves; economics margin displays for CD; nav Approvals|Policies|Initiatives"
     why_human: "No browser harness; VALIDATION.md Manual-Only Verifications"
+    result: pass
   - test: "Visual RU dictionary on Approvals + Initiatives after i18n migration"
     expected: "No English user-facing leftovers; copy matches ru.json"
     why_human: "Readability / visual copy quality cannot be grepped reliably"
+    result: pass
 deferred:
   - truth: "Live TaskRun-level cost feed into cost_attributions (automatic accounting)"
     addressed_in: "Phase 4"
     evidence: "Phase 4 goal: 'LiteLLM accounting feeds COST-01'; Phase 3 SPEC scopes write path to Initiative+Task"
+  - truth: "Owner Initiatives list pagination + filter"
+    addressed_in: "backlog 999.4"
+    evidence: "Owner UAT 2026-09-21; out of Phase 3 minimal UI scope"
 ---
 
 # Phase 3: Initiative domain — Verification Report
 
 **Phase Goal:** Domain tables for initiatives, pipeline profiles, stages, cost attributions with CLIENT_DELIVERY + client_source and portfolio isolation.
 
-**Verified:** 2026-09-19T07:47:11Z  
-**Status:** human_needed  
-**Re-verification:** No — initial verification
+**Verified:** 2026-09-21T10:31:25Z  
+**Status:** passed  
+**Re-verification:** Yes — human UAT recorded pass (2026-09-21)
 
 ## Goal Achievement
 
@@ -134,13 +139,13 @@ No orphaned requirements: all INIT-*/COST-* mapped to this phase appear in plan 
 
 ### Gaps Summary
 
-No automated goal gaps. All three ROADMAP success criteria hold in code with green unit (41) and integration (13) evidence. Remaining work is Owner browser UAT only — does not block technical phase goal; status is `human_needed` until those checks are recorded.
+No automated goal gaps. All three ROADMAP success criteria hold in code with green unit (41) and integration (13) evidence. Owner browser UAT recorded **pass** (2026-09-21) in `03-HUMAN-UAT.md`.
 
 ---
 
 ## VERIFICATION PASSED
 
-Automated must-haves **3/3** verified. Awaiting human UI verification (`human_needed`).
+Automated must-haves **3/3** verified. Human UI verification **2/2** passed.
 
-_Verified: 2026-09-19T07:47:11Z_  
-_Verifier: Claude (gsd-verifier)_
+_Verified: 2026-09-21T10:31:25Z_  
+_Verifier: Claude (gsd-verifier) + Owner UAT_

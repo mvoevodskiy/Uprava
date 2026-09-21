@@ -2,14 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: human_uat
-last_updated: "2026-09-19T07:50:00.000Z"
+status: ready_to_plan
+last_updated: "2026-09-21T10:31:25Z"
 progress:
   total_phases: 8
-  completed_phases: 2
-  total_plans: 16
-  completed_plans: 16
-  percent: 25
+  completed_phases: 4
+  total_plans: 22
+  completed_plans: 22
+  percent: 50
+stopped_at: Phase 3 complete — UAT pass; ready to plan Phase 4
 ---
 
 # STATE — Управа
@@ -20,15 +21,16 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 2 complete** — plans 02-01..02-08 executed (OPA + Approvals + Ansible wiring + startup seed/sync).
 
-**Phase 3 plans executed** (03-01..03-06) — automated VERIFICATION 3/3 must-haves; **human_needed** until Owner UI UAT (`03-HUMAN-UAT.md`).
+**Phase 3 complete** (2026-09-21) — Initiative domain + Owner UI; automated 3/3 + human UAT 2/2 pass (`03-HUMAN-UAT.md`).
 
 ## Now
 
-- **Phase 3:** пройти human UAT → `.planning/phases/03-initiative-domain/03-HUMAN-UAT.md` (или `/gsd-verify-work`)
-- После UAT pass: фаза закроется → Phase 4 (Runtime & Gateway)
+- **Phase 4:** Runtime & Gateway — `/gsd-discuss-phase 4` или `/gsd-plan-phase 4`
+- Optional: `/gsd-secure-phase 3` — security review Phase 3
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
 - Optional: off-box encrypted backup destination (still TODO)
+- Backlog 999.4: Initiatives list pagination + filter (не сейчас)
 
 ## Blocked
 
@@ -38,6 +40,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-21 | Phase 3 UAT pass; pagination/filter → backlog 999.4 |
+| 2026-09-21 | Owner UI: 1:1 project link with confirm; costs list below form; list newest-first |
 | 2026-09-19 | 03-06: Task 1 no-op — Wave 0 stubs already unskipped/green in 03-03..03-05 |
 | 2026-09-19 | 03-06: M0 outbox test drains batches until published==0 (shared DB backlog) |
 | 2026-09-19 | 03-05: GET /pipeline-profiles for Owner profile select (D-07) |
