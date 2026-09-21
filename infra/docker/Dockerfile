@@ -14,6 +14,7 @@ COPY governance governance
 COPY tools tools
 COPY workers workers
 COPY integrations integrations
+COPY policies policies
 
 RUN pip install --no-cache-dir .
 
