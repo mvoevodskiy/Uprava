@@ -39,5 +39,7 @@ def test_pricing_floor_rounding_partial_thousands():
         unit="per_1k_tokens",
         models={"m": {"input_minor_per_1k": 100, "output_minor_per_1k": 200}},
     )
-    # (999*100 + 1*200) // 1000 = 99900 // 1000 = 99 (floor)
-    assert amount_minor(table, "m", {"prompt_tokens": 999, "completion_tokens": 1}) == 99
+    # (9*100 + 0) // 1000 = 0 (floor); round-half-up of 0.9 would be 1
+    assert amount_minor(table, "m", {"prompt_tokens": 9, "completion_tokens": 0}) == 0
+    # (10*100) // 1000 = 1
+    assert amount_minor(table, "m", {"prompt_tokens": 10, "completion_tokens": 0}) == 1
