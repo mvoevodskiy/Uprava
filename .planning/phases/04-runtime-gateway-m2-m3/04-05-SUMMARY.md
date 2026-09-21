@@ -70,7 +70,7 @@ completed: 2026-09-21
 2. **Task 1 (GREEN):** `2dbd9fa` — feat(04-05): implement per-Agent credentials + identity resolve
 3. **Task 2:** `f15b10f` — feat(04-05): Agent capabilities + OPA deny + unskip agent_deny
 
-**Plan metadata:** _(pending final docs commit)_
+**Plan metadata:** `f7a1b05` (docs: complete plan)
 
 ## Files Created/Modified
 
