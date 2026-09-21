@@ -10,7 +10,7 @@
 - [x] **Phase 1: Variant A production spine** - Ansible core+data, LAN API, on-box backup/restore-test, kill switches ON
 - [x] **Phase 2: Governance kernel (M1)** - OPA default-deny + Approval entity path for human gates (completed 2026-09-18)
 - [x] **Phase 3: Initiative domain** - Initiatives, pipeline profiles, cost attributions (INIT/COST) (completed 2026-09-21)
-- [ ] **Phase 4: Runtime & Gateway (M2–M3)** - LangGraph runtime, LiteLLM accounting, Tool Gateway + OPA
+- [x] **Phase 4: Runtime & Gateway (M2–M3)** - LangGraph runtime, LiteLLM accounting, Tool Gateway + OPA (completed 2026-09-21)
 - [ ] **Phase 5: Shared coding kernel (M4+)** - Workers, coding adapter, preview, pathGuard, MR gates
 - [ ] **Phase 6: Channels & shop intake (M5)** - Telegram approvals + intake UX via Gateway
 - [ ] **Phase 7: Autonomous commercial loop** - Opportunity→sales→DELIVERY + commercial AI Cost Ratio
@@ -126,7 +126,7 @@ Plans:
   2. Domain JSON and side effects only through Tool Gateway + OPA; former Owner CRUD and `/actions/request` return 410
   3. Live model completions attribute COST-01 (`kind=model`) best-effort from YAML RUB prices
 
-**Plans:** 9/10 plans executed
+**Plans:** 10/10 plans complete
 
 Plans:
 
@@ -165,7 +165,7 @@ Plans:
 
 **Wave 8** *(blocked on Wave 7 + 04-08)*
 
-- [ ] 04-09-PLAN.md — §22 Gateway tools + interrupt/resume + Nyquist green
+- [x] 04-09-PLAN.md — §22 Gateway tools + interrupt/resume + Nyquist green
 
 ### Phase 5: Shared coding kernel (M4+)
 
@@ -211,4 +211,4 @@ Plans:
 3. Next schema migration can add Initiative without breaking M0 Task model
 
 ---
-*Last updated: 2026-09-21 (Phase 4: 04-07 Runtime OWNER_DIRECTED complete; next 04-09)*
+*Last updated: 2026-09-21 (Phase 4 complete — 04-09 §22 + Nyquist; ready for verify-work)*

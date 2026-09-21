@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Executing Phase 4
-last_updated: "2026-09-21T15:17:17.317Z"
+status: Phase 4 complete — ready for verify-work
+last_updated: "2026-09-21T15:34:19Z"
 progress:
   total_phases: 9
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 26
-  completed_plans: 25
-  percent: 96
+  completed_plans: 26
+  percent: 100
 ---
 
 # STATE — Управа
@@ -22,10 +22,12 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 3 complete** (2026-09-21) — Initiative domain + Owner UI; automated 3/3 + human UAT 2/2 pass (`03-HUMAN-UAT.md`).
 
+**Phase 4 complete** (2026-09-21) — Runtime & Gateway (M2–M3); plans 04-01..04-10; Nyquist `pytest tests -q` 87 passed; `04-VALIDATION.md` nyquist_compliant true. Human UI UAT still open.
+
 ## Now
 
-- **Phase 4:** Runtime & Gateway — **04-01..04-08 + 04-10 complete**; next **04-09** (§22 + interrupt/resume + Nyquist)
-- Optional: `/gsd-secure-phase 3` — security review Phase 3
+- **Phase 4 done:** next `/gsd-verify-work` (Owner UI gateway.js + Agents credential reveal)
+- Optional: `/gsd-secure-phase 4` — security review Phase 4
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
 - Optional: off-box encrypted backup destination (still TODO)
@@ -39,6 +41,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-21 | 04-09: §22 allow-path side effect = auditable `section22.executed` (parity with M1 PEP allow) |
+| 2026-09-21 | 04-09: Post-approve execute uses `approved_approval_id` (OPA may still report approval_required) |
+| 2026-09-21 | 04-09: OWNER_DIRECTED §22 three nodes so Approval id is checkpointed before interrupt (Pitfall 6) |
 | 2026-09-21 | 04-07: in-process Agent subject after active credential check (no plaintext at rest) for Runtime→Gateway (D-14) |
 | 2026-09-21 | 04-07: Task.status only via Gateway task.transition; cancel updates TaskRun/inspect only (D-19) |
 | 2026-09-21 | 04-08: Owner UI domain ops via gatewayExecute only; deep-link `/ui/approvals.html?id=` (D-09..D-12) |
@@ -112,6 +117,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| 04 | 09 | 16min | 2 | 11 |
 | 04 | 07 | 10min | 2 | 11 |
 | 04 | 08 | 7min | 2 | 20 |
 | 04 | 06 | 5min | 2 | 6 |
