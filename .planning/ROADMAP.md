@@ -126,7 +126,7 @@ Plans:
   2. Domain JSON and side effects only through Tool Gateway + OPA; former Owner CRUD and `/actions/request` return 410
   3. Live model completions attribute COST-01 (`kind=model`) best-effort from YAML RUB prices
 
-**Plans:** 10/10 plans complete
+**Plans:** 12 plans (10 complete + 2 gap_closure open)
 
 Plans:
 
@@ -166,6 +166,11 @@ Plans:
 **Wave 8** *(blocked on Wave 7 + 04-08)*
 
 - [x] 04-09-PLAN.md — §22 Gateway tools + interrupt/resume + Nyquist green
+
+**Gap closure Wave 1** *(UAT diagnosed 2026-09-22; 11 ∥ 12)*
+
+- [ ] 04-11-PLAN.md — Auth UX: «Сменить токен» on Gateway deny
+- [ ] 04-12-PLAN.md — OPA force-recreate + real-Rego owner_gateway test
 
 ### Phase 5: Shared coding kernel (M4+)
 
