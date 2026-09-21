@@ -80,7 +80,7 @@ Each task was committed atomically:
 1. **Task 1: §22 executors + interrupt/resume path** - `aa2e353` (feat)
 2. **Task 2: Full Nyquist unskip + VALIDATION sign-off** - `bfda4b4` (test)
 
-**Plan metadata:** (pending final docs commit)
+**Plan metadata:** `d5a8be4` (docs: complete plan)
 
 ## Files Created/Modified
 
