@@ -24,7 +24,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Now
 
-- **Phase 4:** Runtime & Gateway — context gathered (`04-CONTEXT.md`); next `/gsd-plan-phase 4`
+- **Phase 4:** Runtime & Gateway — CONTEXT + UI-SPEC approved; next `/gsd-plan-phase 4`
 - Optional: `/gsd-secure-phase 3` — security review Phase 3
 - Optional UAT: OPA healthy on uprava-core compose network (ops: `docs/ops/opa-m1.md`)
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
@@ -39,6 +39,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-21 | Phase 4 UI-SPEC approved (gateway.js + Agents credentials; extend Phase 3 visual language) |
 | 2026-09-21 | Phase 4 discuss: `/v1/gateway/execute`, in-process Gateway/Runtime/LiteLLM, gateway.js UI, opaque Agent tokens, async start + PG checkpoint (D-01..D-37) |
 | 2026-09-21 | Phase 3 UAT pass; pagination/filter → backlog 999.4 |
 | 2026-09-21 | Owner UI: 1:1 project link with confirm; costs list below form; list newest-first |
