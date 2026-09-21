@@ -1,7 +1,8 @@
 ---
 phase: 4
 slug: runtime-gateway-m2-m3
-status: draft
+status: approved
+reviewed_at: 2026-09-21T12:52:00Z
 shadcn_initialized: false
 preset: none
 created: 2026-09-21
@@ -145,6 +146,8 @@ All Owner pages:
 ### Agents page (D-13…D-15)
 
 Master–detail, same pattern as Approvals/Initiatives.
+
+**Focal point on load:** Agents list. **On selection:** Credentials block with primary CTA «Выпустить токен агента» (then Revoke as secondary destructive).
 
 | Section | Behavior |
 |---------|----------|
