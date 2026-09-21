@@ -126,7 +126,7 @@ Plans:
   2. Domain JSON and side effects only through Tool Gateway + OPA; former Owner CRUD and `/actions/request` return 410
   3. Live model completions attribute COST-01 (`kind=model`) best-effort from YAML RUB prices
 
-**Plans:** 1/10 plans executed
+**Plans:** 2/10 plans executed
 
 Plans:
 
@@ -136,7 +136,7 @@ Plans:
 
 **Wave 1** *(blocked on Wave 0)*
 
-- [ ] 04-02-PLAN.md — Package verify + pinned deps + Alembic 0004 + price YAML
+- [x] 04-02-PLAN.md — Package verify + pinned deps + Alembic 0004 + price YAML
 
 **Wave 2** *(blocked on Wave 1)*
 
