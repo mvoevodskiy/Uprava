@@ -393,6 +393,57 @@ async def test_patch_link_initiative_for_non_delivery_project(
 
 
 @pytest.mark.asyncio
+async def test_link_initiative_replaces_previous_project(
+    client: AsyncClient, auth_headers: dict[str, str]
+):
+    """Owner UI 1:1: linking a new project detaches the previous one."""
+    suffix = uuid.uuid4().hex[:8]
+    init = await client.post(
+        "/initiatives",
+        headers=auth_headers,
+        json={"name": f"link-swap-{suffix}", "initiative_type": "OWNER_DIRECTED"},
+    )
+    assert init.status_code == 201, init.text
+    initiative_id = init.json()["id"]
+
+    first = await client.post(
+        "/projects", headers=auth_headers, json={"name": f"first-{suffix}"}
+    )
+    second = await client.post(
+        "/projects", headers=auth_headers, json={"name": f"second-{suffix}"}
+    )
+    assert first.status_code == 201 and second.status_code == 201
+    first_id = first.json()["id"]
+    second_id = second.json()["id"]
+
+    r1 = await client.patch(
+        f"/projects/{first_id}/link-initiative",
+        headers=auth_headers,
+        json={"initiative_id": initiative_id},
+    )
+    assert r1.status_code == 200, r1.text
+
+    r2 = await client.patch(
+        f"/projects/{second_id}/link-initiative",
+        headers=auth_headers,
+        json={"initiative_id": initiative_id},
+    )
+    assert r2.status_code == 200, r2.text
+
+    detail = await client.get(f"/initiatives/{initiative_id}", headers=auth_headers)
+    assert detail.status_code == 200
+    body = detail.json()
+    assert body["linked_project_id"] == second_id
+    assert len(body["linked_projects"]) == 1
+    assert body["linked_projects"][0]["id"] == second_id
+
+    listed = await client.get("/projects", headers=auth_headers)
+    by_id = {p["id"]: p for p in listed.json()}
+    assert by_id[first_id]["initiative_id"] is None
+    assert by_id[second_id]["initiative_id"] == initiative_id
+
+
+@pytest.mark.asyncio
 async def test_m0_coexistence_note():
     """M0 coexistence: full suite remains tests/integration/test_api_m0.py (do not replace)."""
     from pathlib import Path

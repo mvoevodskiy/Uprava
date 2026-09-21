@@ -148,7 +148,7 @@ async def list_costs(
     result = await session.execute(
         select(CostAttribution)
         .where(CostAttribution.initiative_id == iid)
-        .order_by(CostAttribution.created_at)
+        .order_by(CostAttribution.created_at.desc())
         .limit(limit)
     )
     return list(result.scalars().all())
@@ -201,9 +201,28 @@ async def list_projects_for_initiative(
     result = await session.execute(
         select(Project)
         .where(Project.initiative_id == iid)
-        .order_by(Project.created_at)
+        .order_by(Project.created_at.desc())
     )
     return list(result.scalars().all())
+
+
+async def clear_initiative_links(
+    session: AsyncSession,
+    *,
+    initiative_id: uuid.UUID | str,
+    except_project_id: uuid.UUID | str | None = None,
+) -> list[uuid.UUID]:
+    """Detach other projects from initiative (Owner UI 1:1 primary link)."""
+    iid = uuid.UUID(str(initiative_id))
+    stmt = select(Project).where(Project.initiative_id == iid)
+    if except_project_id is not None:
+        stmt = stmt.where(Project.id != uuid.UUID(str(except_project_id)))
+    result = await session.execute(stmt)
+    detached: list[uuid.UUID] = []
+    for row in result.scalars().all():
+        row.initiative_id = None
+        detached.append(row.id)
+    return detached
 
 
 async def list_tasks_for_initiative(

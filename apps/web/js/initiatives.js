@@ -309,33 +309,52 @@
     });
   }
 
+  function taskLabel(taskId) {
+    var id = String(taskId || "");
+    var found = state.tasks.find(function (task) {
+      return String(task.id) === id;
+    });
+    if (found && found.title) {
+      return found.title + " (" + id.slice(0, 8) + "…)";
+    }
+    return id ? id.slice(0, 8) + "…" : t("common.emDash");
+  }
+
   function renderCosts() {
     var list = $("cost-list");
     var empty = $("cost-empty");
+    var totalEl = $("cost-total");
     if (!list || !empty) return;
     list.textContent = "";
-    if (!state.costs.length) {
+    var rows = Array.isArray(state.costs) ? state.costs : [];
+    if (!rows.length) {
       empty.hidden = false;
+      if (totalEl) {
+        totalEl.hidden = true;
+        totalEl.textContent = "";
+      }
       return;
     }
     empty.hidden = true;
-    state.costs.forEach(function (row) {
+    var sum = 0;
+    rows.forEach(function (row) {
       var li = document.createElement("li");
       li.className = "cost-row";
-      var kind = document.createElement("span");
-      kind.textContent = enumLabel("enums.cost_kind", row.kind);
-      var amount = document.createElement("span");
-      amount.textContent = formatMoney(row.amount_minor);
-      var task = document.createElement("span");
-      task.className = "mono muted";
-      task.textContent = String(row.task_id || "");
-      li.appendChild(kind);
-      li.appendChild(document.createTextNode(" · "));
-      li.appendChild(amount);
-      li.appendChild(document.createTextNode(" · "));
-      li.appendChild(task);
+      var amountMinor = Number(row.amount_minor);
+      if (isFinite(amountMinor)) sum += amountMinor;
+      li.textContent = t("initiatives.cost.row", {
+        kind: enumLabel("enums.cost_kind", row.kind),
+        amount: formatMoney(amountMinor),
+        task: taskLabel(row.task_id),
+      });
       list.appendChild(li);
     });
+    if (totalEl) {
+      totalEl.hidden = false;
+      totalEl.textContent = t("initiatives.cost.total", {
+        amount: formatMoney(sum),
+      });
+    }
   }
 
   function renderTaskSelect() {
@@ -379,7 +398,11 @@
           return { value: p.id, label: p.name || String(p.id) };
         })
     );
-    fillSelect($("link-project"), opts);
+    fillSelect(
+      $("link-project"),
+      opts,
+      d && d.linked_project_id ? d.linked_project_id : undefined
+    );
   }
 
   function renderEconomics() {
@@ -487,9 +510,10 @@
     }
   }
 
-  async function openDetail(id) {
+  async function openDetail(id, opts) {
+    var options = opts || {};
     state.selectedId = id;
-    setToast("");
+    if (!options.keepToast) setToast("");
     setBanner(null);
     renderList();
     try {
@@ -509,12 +533,14 @@
       var costsRes = await UpravaAuth.apiFetch(
         "/initiatives/" + encodeURIComponent(id) + "/costs"
       );
-      state.costs = costsRes.ok ? await costsRes.json() : [];
+      var costsBody = costsRes.ok ? await costsRes.json() : [];
+      state.costs = Array.isArray(costsBody) ? costsBody : [];
 
       var tasksRes = await UpravaAuth.apiFetch(
         "/initiatives/" + encodeURIComponent(id) + "/tasks"
       );
-      state.tasks = tasksRes.ok ? await tasksRes.json() : [];
+      var tasksBody = tasksRes.ok ? await tasksRes.json() : [];
+      state.tasks = Array.isArray(tasksBody) ? tasksBody : [];
 
       await loadProjects();
       renderDetail();
@@ -696,12 +722,14 @@
         setBanner(await parseError(res), false);
         return;
       }
-      var row = await res.json();
-      state.costs = state.costs.concat([row]);
+      await res.json();
       $("cost-amount").value = "";
       setToast(t("initiatives.toast.costSaved"));
-      renderCosts();
-      await openDetail(state.detail.id);
+      await openDetail(state.detail.id, { keepToast: true });
+      var costList = $("cost-list");
+      if (costList && costList.scrollIntoView) {
+        costList.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
     } catch (_) {
       setBanner(t("common.errorGeneric"), false);
     } finally {
@@ -715,6 +743,15 @@
     if (!projectId) {
       setBanner(t("initiatives.link.required"), false);
       return;
+    }
+    var current = state.detail.linked_projects && state.detail.linked_projects[0];
+    if (current && String(current.id) !== String(projectId)) {
+      var ok = window.confirm(
+        t("initiatives.link.replaceConfirm", {
+          name: current.name || String(current.id).slice(0, 8),
+        })
+      );
+      if (!ok) return;
     }
     setMutating(true);
     setBanner(null);
@@ -735,7 +772,7 @@
         return;
       }
       setToast(t("initiatives.toast.projectLinked"));
-      await openDetail(state.detail.id);
+      await openDetail(state.detail.id, { keepToast: true });
     } catch (_) {
       setBanner(t("common.errorGeneric"), false);
     } finally {

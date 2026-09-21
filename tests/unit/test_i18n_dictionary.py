@@ -26,6 +26,8 @@ REQUIRED_KEYS = (
     "initiatives.glossary.parentHint",
     "initiatives.fields.profile",
     "initiatives.card.name",
+    "initiatives.cost.savedHeading",
+    "initiatives.link.replaceConfirm",
     "approvals.title",
 )
 

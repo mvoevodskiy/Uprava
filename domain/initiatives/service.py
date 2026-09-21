@@ -387,17 +387,25 @@ async def link_project_to_initiative(
     initiative_id: uuid.UUID | str | None,
     actor_id: str,
 ) -> Project:
-    """Set projects.initiative_id (D-14/D-16 link path for non-auto types)."""
+    """Set projects.initiative_id (D-14/D-16).
+
+    Owner UI treats the link as 1:1: attaching a project to an initiative
+    detaches any other projects previously linked to that initiative.
+    """
     project = await initiatives_repo.get_project(session, project_id)
     if project is None:
         raise NotFoundError(f"project not found: {project_id}")
 
     new_id: uuid.UUID | None = None
+    detached: list[uuid.UUID] = []
     if initiative_id is not None:
         new_id = uuid.UUID(str(initiative_id))
         initiative = await initiatives_repo.get_initiative(session, new_id)
         if initiative is None:
             raise NotFoundError(f"initiative not found: {new_id}")
+        detached = await initiatives_repo.clear_initiative_links(
+            session, initiative_id=new_id, except_project_id=project.id
+        )
 
     project.initiative_id = new_id
     await write_audit(
@@ -407,7 +415,10 @@ async def link_project_to_initiative(
         actor_id=actor_id,
         resource_type="project",
         resource_id=str(project.id),
-        payload={"initiative_id": str(new_id) if new_id else None},
+        payload={
+            "initiative_id": str(new_id) if new_id else None,
+            "detached_project_ids": [str(x) for x in detached],
+        },
     )
     await session.commit()
     await session.refresh(project)

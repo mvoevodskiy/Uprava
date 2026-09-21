@@ -382,8 +382,9 @@ textarea {
 .cost-row {
   padding: var(--space-sm) 0;
   border-bottom: 1px solid var(--border);
-  font-size: var(--label);
-  line-height: 1.4;
+  font-size: var(--body);
+  line-height: 1.5;
+  color: var(--text);
 }
 
 .cost-row:last-child {
