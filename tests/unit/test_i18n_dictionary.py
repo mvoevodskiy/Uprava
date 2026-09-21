@@ -39,6 +39,8 @@ REQUIRED_KEYS = (
     "gateway.inProgress",
     "gateway.error410",
     "gateway.errorGeneric",
+    "gateway.changeToken",
+    "gateway.changeTokenHint",
     "agents.title",
     "agents.listHeading",
     "agents.empty.heading",
