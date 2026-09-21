@@ -204,4 +204,4 @@ Plans:
 3. Next schema migration can add Initiative without breaking M0 Task model
 
 ---
-*Last updated: 2026-09-21*
+*Last updated: 2026-09-21 (Phase 4 planned: 04-01..04-09)*
