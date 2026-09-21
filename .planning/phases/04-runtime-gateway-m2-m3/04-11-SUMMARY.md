@@ -71,7 +71,7 @@ Each task was committed atomically:
    - `4813bfa` feat(04-11): add RU gateway.changeToken i18n strings (GREEN)
 2. **Task 2: Deny banner «Сменить токен» + wire Owner pages** — `686922a` (feat)
 
-**Plan metadata:** (pending docs commit)
+**Plan metadata:** `934ac94` (docs: complete plan)
 
 ## Files Created/Modified
 
