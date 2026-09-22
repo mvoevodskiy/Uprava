@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: "Phase 4 secured (threats_open: 0) — ready for Phase 5"
-last_updated: "2026-09-22T12:09:37.211Z"
+status: Phase 5 context gathered — ready for plan-phase
+last_updated: "2026-09-22T12:10:00Z"
 progress:
-  total_phases: 10
+  total_phases: 8
   completed_phases: 4
   total_plans: 28
   completed_plans: 28
-  percent: 40
+  percent: 50
 ---
 
 # STATE — Управа
@@ -24,13 +24,16 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 4 complete** (2026-09-22) — Runtime & Gateway (M2–M3); plans 04-01..04-12; Nyquist green; human UAT 6/6 (`04-UAT.md`); `04-VERIFICATION.md` status passed. Gap closure 04-11/04-12 included.
 
+**Phase 5 discuss complete** (2026-09-22) — SPEC 16 req + CONTEXT D-01..D-40 (all recommended batch answers).
+
 ## Now
 
-- Next: `/gsd-discuss-phase 5` or `/gsd-plan-phase 5` — Shared coding kernel
-- Optional: `/gsd-ui-review 4` — visual audit Owner Gateway UI
+- Next: `/gsd-plan-phase 5` — Shared coding kernel (research + plans from SPEC + CONTEXT)
+- Resume: `.planning/phases/05-shared-coding-kernel-m4/05-CONTEXT.md`
+- Optional: `/gsd-ui-phase 5` after/with plan (UI-SPEC for `/ui/coding.html` — D-36)
 - Phase 4 secured: `04-SECURITY.md` threats_open: 0 (2026-09-22)
 - Ops: `docs/ops/opa-m1.md` (force-recreate + Decision probe); local dev needs OPA on `:8181`
-- Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
+- Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel; provision workers/staging/observe hosts
 - Optional: off-box encrypted backup destination (still TODO)
 - Backlog 999.4: Initiatives list pagination + filter (не сейчас)
 - Backlog 999.5: Owner UI polish from Phase 4 UI-REVIEW (не сейчас)
@@ -43,6 +46,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-22 | Phase 5 discuss: D-01..D-40 — WC Python on workers; Podman no DinD; OpenHands per-job; orch sidecar; jobs in Postgres; preview on staging LAN; SOPS+GitFlic; OPA stage gates; OWNER_DIRECTED+CLIENT_DELIVERY graphs; YAML worker cost; stub in CI |
+| 2026-09-22 | Phase 5 SPEC: 16 requirements (full M4 DoD + CODE-01..05 + PLT-04 + 3 hosts) |
 | 2026-09-21 | 04-12: Ansible force-recreates opa (not api) after policies rsync so in-memory Rego reloads (Gap A) |
 | 2026-09-21 | 04-12: Real Rego pytest via opa eval or docker opa:1.20.2; skip only if both missing |
 | 2026-09-21 | 04-11: no auto-clear on deny — Owner clicks «Сменить токен»; no /login (per-page #token-gate) |
@@ -117,8 +122,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Open questions
 
-- Prefer OpenHands-first vs Node orch-sidecar-first for CODE-02 (decide at Phase 5 plan)
 - Whether CLIENT_DELIVERY is always separate Initiative vs stage-only under AUTONOMOUS (both allowed; default TBD per case)
+- ~~OpenHands vs orch-sidecar~~ — resolved Phase 5 discuss: OpenHands full path + Node orch sidecar after re-review (D-07..D-11)
 
 ## Performance Metrics
 
