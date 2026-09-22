@@ -2,8 +2,8 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 4 UAT 6/6 pass — secure-phase before Phase 5
-last_updated: "2026-09-22T07:54:00Z"
+status: Phase 4 secured (threats_open: 0) — ready for Phase 5
+last_updated: "2026-09-22T08:00:00Z"
 progress:
   total_phases: 9
   completed_phases: 4
@@ -26,9 +26,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Now
 
-- **Required before Phase 5:** `/gsd-secure-phase 4` (security_enforcement on; no `04-SECURITY.md` yet)
+- Next: `/gsd-discuss-phase 5` or `/gsd-plan-phase 5` — Shared coding kernel
 - Optional: `/gsd-ui-review 4` — visual audit Owner Gateway UI
-- Next after secure: `/gsd-discuss-phase 5` or `/gsd-plan-phase 5`
+- Phase 4 secured: `04-SECURITY.md` threats_open: 0 (2026-09-22)
 - Ops: `docs/ops/opa-m1.md` (force-recreate + Decision probe); local dev needs OPA on `:8181`
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
 - Optional: off-box encrypted backup destination (still TODO)
