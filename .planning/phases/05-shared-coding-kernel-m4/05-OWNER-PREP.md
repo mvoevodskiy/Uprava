@@ -219,11 +219,37 @@ Do **not** start destructive cleanup of 212–214 until forge lock + 213/214 rea
 
 ---
 
-## 6. Deferred
+## 7. Agent/dev tooling — graphify & similar (analysis 2026-09-23)
 
-EDGE public staging, Telegram, Vault, second worker — not Phase 5 blockers.
+**Question:** Are Graphify / CodeGraph / GSD intel maps **mandatory** for Управа / Phase 5?
+
+### What these tools are (not product features)
+
+| Tool | What it does | Where |
+|------|----------------|-------|
+| **GSD Graphify** (`/gsd:graphify`) | Optional project **knowledge graph** under `.planning/graphs/` for agent navigation | GSD workflow; `config.graphify.enabled` |
+| **GSD map-codebase / intel** | Optional JSON codebase index for `/gsd:map-codebase --query` | GSD settings «Intel» |
+| **Cursor CodeGraph** (MCP `user-codegraph`) | Local AST symbol graph for the IDE agent (faster reads) | Cursor session / `.codegraph/` |
+| **Product graphs** (LangGraph, pgvector, company KG) | Runtime/product — different topic | Tech Spec / Phase 4+ |
+
+### Verdict for Управа
+
+| Item | Mandatory? | Why |
+|------|------------|-----|
+| Graphify | **No** | GSD default **off**; settings label «No (Recommended)» unless you want dependency graphs. **Absent** from uprava `.planning/config.json` ⇒ disabled. Not in SPEC/REQUIREMENTS/ADR. |
+| map-codebase intel index | **No** | Same: optional GSD aid; Phase 5 does not require it. |
+| Cursor CodeGraph | **No** for product/DoD | Speeds agent work if indexed; zero impact on Worker/GitLab/OpenHands acceptance. Optional convenience. |
+| LangGraph | **Yes** (already) | Product AgentRuntime — Phase 4 shipped; Phase 5 extends coding nodes. Not «graphify». |
+| Separate vector DB / RAG graph DB | **No** (bootstrap forbids until proven need) | Tech Spec §118 / Bootstrap — no own vector DB by default; `pgvector` optional later. |
+
+### Recommendation ★
+
+- **Do not** enable Graphify / intel as a Phase 5 blocker or acceptance criterion.  
+- **Do not** spend Owner time standing up graph tooling before workers/GitLab.  
+- Optional later: enable Graphify if planning friction on a large monorepo justifies it; keep CodeGraph as IDE preference only.  
+- Re-review mvOrchestration (SPEC req 16) does **not** require Graphify — normal RESEARCH.md is enough.
 
 ---
 
 *Phase: 05-shared-coding-kernel-m4*  
-*Next: Owner answers A/B/C (+ more prep) → amend SPEC if A → plan-phase / execute*
+*Next: Owner continues prep (uprava-git VM, 213/214, rates, …) → plan-phase / execute*
