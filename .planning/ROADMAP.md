@@ -198,6 +198,7 @@ Plans:
 - 999.2 Dogfood Управа self-mod via INTERNAL_CAPABILITY + coding kernel
 - 999.3 Contract/billing depth for CLIENT_DELIVERY agency mode
 - 999.4 Owner Initiatives list: pagination + filter (UAT Phase 3 — вне минимального list/create/card)
+- 999.5 Owner UI polish from Phase 4 UI-REVIEW (17/24) — credential badges, token-gate copy, mobile nav
 
 ### Phase 999.4: Owner Initiatives list pagination and filters (BACKLOG)
 
@@ -209,6 +210,16 @@ Plans:
 Plans:
 - [ ] TBD (promote with /gsd:review-backlog when ready)
 
+### Phase 999.5: Owner UI polish — Phase 4 UI-REVIEW (BACKLOG)
+
+**Goal:** Закрыть top-3 из `04-UI-REVIEW.md` (17/24): (1) badge статуса credentials на каждой строке списка агентов; (2) корректный token-gate copy на Агентах и Политиках (`common.tokenBodyAgents` / `common.tokenBodyPolicies`); (3) mobile nav без обрезки «Агенты». Опционально minors: `#fafafa` → token, accent на secondary banner links, `.actions` → `.btn-row`, loading/skeleton на list/detail.
+**Requirements:** TBD
+**Plans:** 0 plans
+**Source:** `/gsd-ui-review 4` (2026-09-22) — не блокеры Phase 5; polish вне Runtime/Gateway scope.
+
+Plans:
+- [ ] TBD (promote with /gsd:review-backlog when ready)
+
 ## Success criteria (near-term)
 
 1. Specs + ADR-021 + GSD planning agree on modes/kernel/costs
@@ -216,4 +227,4 @@ Plans:
 3. Next schema migration can add Initiative without breaking M0 Task model
 
 ---
-*Last updated: 2026-09-22 (Phase 4 secured — threats_open: 0)*
+*Last updated: 2026-09-22 (backlog 999.5 — Phase 4 UI-REVIEW polish)*
