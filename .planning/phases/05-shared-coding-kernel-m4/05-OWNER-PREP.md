@@ -204,11 +204,47 @@ If GitFlic cannot express fine-grained rules, Управа still enforces Approv
 
 ---
 
-## 4. Disk expand (LOCKED requirement)
+## 4. Disk layout (VERIFIED 2026-09-22) — not “grow / on same disk”
 
-All VMs **210–214**: grow partition/FS to consume provisioned ≥50 GB (workers target **160 GB** if hypervisor already attached larger disk — verify with `lsblk` after Owner confirms disk size in hypervisor UI).
+Owner hypothesis confirmed on reachable hosts: **`/` is a full ~10 GiB system disk**; Spec capacity lives on a **second raw disk with no partition/FS/mount**.
 
----
+| Host | Role | `/` device | `/` size | Swap | **Data disk (RAW, unused)** | Action |
+|------|------|------------|----------|------|------------------------------|--------|
+| vm210 | uprava-core | `/dev/sdb1` | **9.8G** (disk `sdb` 10G, partition fills disk) | `sda` 1G | **`sdc` 50G** — no partition | Partition + mkfs + mount (e.g. `/opt/uprava` or `/var/lib/uprava`) |
+| vm211 | uprava-data | `/dev/sda1` | **9.8G** | `sdc` 1G | **`sdb` 120G** — no partition | Same → Postgres/Redis/backup data (matches Tech Spec ~120G data) |
+| vm212 | workers (clone) | `/dev/sda1` | **9.8G** | `sdb` 1G | **`sdc` 160G** — no partition | Same → Podman/images/workspaces (matches workers 160G) |
+| vm213 | staging | — | — | — | **unreachable** | Re-probe when online |
+| vm214 | observe | — | — | — | **unreachable** | Re-probe when online |
+
+**Do NOT** expect `growpart`/`resize2fs` on the root partition to consume the 50/120/160G — that free space is **another QEMU disk**, not unallocated sectors after `sdb1`/`sda1`.
+
+### Execute recipe (per host, once online)
+
+```bash
+# Example: workers vm212 — large disk is /dev/sdc
+sudo parted -s /dev/sdc mklabel gpt
+sudo parted -s /dev/sdc mkpart primary ext4 1MiB 100%
+sudo mkfs.ext4 -L uprava-data /dev/sdc1
+sudo mkdir -p /var/lib/uprava
+# fstab by UUID; mount
+sudo blkid /dev/sdc1
+```
+
+Mountpoint convention (planner may refine):
+
+| Host | Suggested mount | Contents |
+|------|-----------------|----------|
+| core | `/opt/uprava` or `/var/lib/uprava` | deploy root, artifacts if local |
+| data | `/var/lib/postgresql` path or `/var/lib/uprava-data` | DB + Redis persistence + backups |
+| workers | `/var/lib/containers` + `/var/lib/uprava-workers` | Podman storage, workspaces, OH images |
+| staging | `/var/lib/uprava-staging` | preview workspaces |
+| observe | `/var/lib/grafana` / prometheus TSDB | metrics retention |
+
+LVM: **not in use** on probed hosts (no PVs).
+
+### Connectivity note (unchanged)
+
+vm213 / vm214 still **No route to host** at probe time — disk check pending.
 
 ## 5. Still waiting on Owner (next message)
 
