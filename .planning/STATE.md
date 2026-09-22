@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 4 secured (threats_open: 0) — ready for Phase 5
-last_updated: "2026-09-22T08:00:00Z"
+status: "Phase 4 secured (threats_open: 0) — ready for Phase 5"
+last_updated: "2026-09-22T12:09:37.211Z"
 progress:
-  total_phases: 9
+  total_phases: 10
   completed_phases: 4
   total_plans: 28
   completed_plans: 28
-  percent: 100
+  percent: 40
 ---
 
 # STATE — Управа
