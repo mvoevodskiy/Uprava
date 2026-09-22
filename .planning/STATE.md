@@ -48,6 +48,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-22 | Phase 5 forge lock **A**: GitLab CE self-hosted primary (`uprava-git`); supersedes discuss GitFlic-only; SPEC 17 req; D-41/D-42 |
 | 2026-09-22 | Phase 5 discuss: D-01..D-40 — WC Python on workers; Podman no DinD; OpenHands per-job; orch sidecar; jobs in Postgres; preview on staging LAN; SOPS+GitFlic; OPA stage gates; OWNER_DIRECTED+CLIENT_DELIVERY graphs; YAML worker cost; stub in CI |
 | 2026-09-22 | Phase 5 SPEC: 16 requirements (full M4 DoD + CODE-01..05 + PLT-04 + 3 hosts) |
 | 2026-09-21 | 04-12: Ansible force-recreates opa (not api) after policies rsync so in-memory Rego reloads (Gap A) |
@@ -125,7 +126,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 ## Open questions
 
 - Whether CLIENT_DELIVERY is always separate Initiative vs stage-only under AUTONOMOUS (both allowed; default TBD per case)
-- ~~OpenHands vs orch-sidecar~~ — resolved Phase 5 discuss: OpenHands full path + Node orch sidecar after re-review (D-07..D-11)
+- Prefer OpenHands-first vs Node orch-sidecar — resolved Phase 5 discuss: OpenHands full path + Node orch sidecar after re-review (D-07..D-11)
+- ~~GitFlic only vs self-hosted GitLab~~ — resolved Owner lock **A** (2026-09-22): GitLab CE on `uprava-git`
 
 ## Performance Metrics
 

@@ -1,7 +1,7 @@
 # Phase 5 — Owner prep & execution instructions (locked inputs)
 
 **Updated:** 2026-09-22 (evening)  
-**Status:** partial Owner answers — forge strategy PENDING LOCK; wait before destructive host cleanup  
+**Status:** forge **LOCKED A** (GitLab CE); continue other prep; wait for uprava-git VM + 213/214 before wipe  
 **Sources:** Owner chat + `05-SPEC.md` / `05-CONTEXT.md` (D-01…D-40)
 
 This file is the **execution-facing checklist** for infra/forge/secrets. Planner/executor MUST follow locked rows; do not re-ask.
@@ -39,9 +39,9 @@ uprava-staging ansible_host=vm213 ansible_user=aigent
 [uprava_observe]
 uprava-observe ansible_host=vm214 ansible_user=aigent
 
-# Add when Owner locks GitLab CE (option A):
-# [uprava_git]
-# uprava-git ansible_host=vm215 ansible_user=aigent
+[uprava_git]
+uprava-git ansible_host=vm215 ansible_user=aigent
+# Owner: set ansible_host/IP when VM exists; vm215 is recommended alias
 
 [uprava:children]
 uprava_core
@@ -49,6 +49,7 @@ uprava_data
 uprava_workers
 uprava_staging
 uprava_observe
+uprava_git
 
 [uprava:vars]
 ansible_python_interpreter=/usr/bin/python3
@@ -155,18 +156,12 @@ CI Runners: optional in Phase 5; MR API is enough for CODE-01…05 day one.
 
 Product repo `git@gitflic.ru:mvoevodskiy/uprava.git`: keep as human origin until migrate; Phase 5 **fixtures** on self-hosted GitLab if A.
 
-### Owner decision (reply A / B / C)
+### Owner decision — **LOCKED A** (2026-09-22)
 
-1. **A — ★ GitLab CE = primary Phase 5 forge** (amend SPEC/CONTEXT; provision `uprava-git`).  
-2. **B — GitFlic stays Phase 5 forge**; GitLab CE = backlog.  
-3. **C — Hybrid:** stand up GitLab CE now; Phase 5 fixtures stay on GitFlic until GitLab stable.
+GitLab CE = primary Phase 5 forge. SPEC/CONTEXT amended (17 requirements; D-41/D-42).
 
-### If A — SPEC/CONTEXT amendments required
+**Owner must provision:** `uprava-git` VM (recommended `vm215`), LAN IP, SSH alias, disks: 10G system + **≥100G** raw data (same pattern as other hosts), **16 GB RAM**, 4–8 vCPU.
 
-- SPEC req 8 / out-of-scope: GitFlic → GitLab CE; GitFlic optional mirror.  
-- CONTEXT D-06, D-20, D-21, D-39 + allowlists.  
-- Inventory `uprava_git`.  
-- Secrets: `gitlab_root_password`, `gitlab_bot_token`, etc. in `secrets/variant-a/secrets.yml`.
 
 ### Branch policy (forge-agnostic)
 
@@ -215,11 +210,10 @@ Suggested mounts: core `/opt/uprava` or `/var/lib/uprava`; data DB paths; worker
 
 ## 5. Still waiting on Owner
 
-- [ ] **Forge lock: A / B / C** (§3)
-- [ ] If A: create `uprava-git` VM (IP/alias) + 16G/100G+ disk
+- [x] **Forge lock A** — GitLab CE primary
+- [ ] Create `uprava-git` VM (IP/alias, 16G RAM, ≥100G data disk)
 - [ ] vm213 / vm214 SSH up
 - [ ] Remaining prep (cost rates, artifact store, OH pull, …)
-- [ ] If B/C: GitFlic PAT or fixture URLs
 
 Do **not** start destructive cleanup of 212–214 until forge lock + 213/214 reachable (or explicit Owner go-ahead).
 

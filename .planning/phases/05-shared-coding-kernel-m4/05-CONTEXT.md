@@ -6,7 +6,7 @@
 <domain>
 ## Phase Boundary
 
-Shared coding kernel on Workers/Staging trust zones: Worker Controller + sandbox (no DinD) + OpenHands + replaceable stub adapter + Node orch mechanics sidecar (after mvOrchestration re-review), LAN preview with pathGuard/ports/TTL/quotas, browser job, MR/acceptance → Core Approvals, worker/infra COST-01, Ansible for `uprava-workers` / `uprava-staging` / `uprava-observe`. Task status only via Core/Gateway; coding jobs start from LangGraph. Not in this phase: Telegram/VK intake, commercial kill-scale, self-mod M6, dogfood, EDGE public preview, DinD, non-GitFlic forges.
+Shared coding kernel on Workers/Staging trust zones: Worker Controller + sandbox (no DinD) + OpenHands + replaceable stub adapter + Node orch mechanics sidecar (after mvOrchestration re-review), preview on LAN, pathGuard/ports/TTL/quotas, browser job, MR/acceptance → Core Approvals, worker/infra COST-01, Ansible for `uprava-workers` / `uprava-staging` / `uprava-observe` / **`uprava-git` (GitLab CE)**. Task status only via Core/Gateway; coding jobs start from LangGraph. Not in this phase: Telegram/VK intake, commercial kill-scale, self-mod M6, dogfood, EDGE public preview, DinD, GitHub.com / GitFlic SaaS as coding forge.
 
 </domain>
 
@@ -20,15 +20,16 @@ Downstream agents MUST read `05-SPEC.md` before planning or implementing. Requir
 **In scope (from SPEC.md):**
 - Worker Controller, leases, heartbeat, orphan recovery, sandbox profiles (no DinD, no job Docker socket)
 - OpenHands coding adapter + Protocol + stub replaceable adapter
-- Node orch mechanics (pathGuard, ports, preview TTL/quotas, MR gates, GitFlic onboarding) после re-review
+- Node orch mechanics (pathGuard, ports, preview TTL/quotas, MR gates, GitLab onboarding) после re-review
 - Browser job (real)
 - Preview LAN-only on staging/workers
 - CODE-01…05, PLT-04, Tech Spec §115 Worker DoD
-- Ansible/inventory: `uprava-workers`, `uprava-staging`, `uprava-observe` + inter-host health/scrape
+- Ansible/inventory: `uprava-workers`, `uprava-staging`, `uprava-observe`, `uprava-git` (GitLab CE) + inter-host health/scrape
 - COST-01 `kind=worker`/infra for coding/sandbox/preview
 - LangGraph → Gateway → Worker happy path
 - Minimal Owner UI: job status, preview URL, Approve merge
 - Network enforce: workers ↛ data plane
+- Per-principal GitLab identities (no shared agent account)
 
 **Out of scope (from SPEC.md):**
 - Telegram / VK / shop intake (CHAT-*) — Phase 6
@@ -38,7 +39,8 @@ Downstream agents MUST read `05-SPEC.md` before planning or implementing. Requir
 - Второй worker-host / horizontal scale workers
 - Public EDGE preview hostname (LAN достаточно)
 - Job-specific observe dashboards/alerts
-- Другие forges кроме GitFlic
+- GitHub.com / GitFlic SaaS as Phase 5 coding forge
+- Full GitLab Runner CI fleet (optional)
 - DinD / Docker socket внутри job
 - Messenger/SQLite orch как SoT
 - Полный §110 E2E включая Telegram approve
@@ -56,7 +58,7 @@ Downstream agents MUST read `05-SPEC.md` before planning or implementing. Requir
 
 ### Sandbox & coding runtimes
 - **D-05:** Container runtime на workers — **Podman rootless** (или containerd); socket/API **только у Controller**; **без DinD**; job без Docker socket.
-- **D-06:** Default `network_profile` для coding — **`package_registry` + GitFlic allowlist** (расширяемый профиль).
+- **D-06:** Default `network_profile` для coding — **`package_registry` + GitLab CE LAN allowlist** (`uprava-git`; расширяемый профиль).
 - **D-07:** OpenHands — **per-job контейнер** на workers (образ/profile через Controller), не долгоживущий shared daemon и не на core.
 - **D-08:** Stub adapter — **детерминированный fixture** на том же Gateway→Worker path: branch + dummy commit/MR metadata + job SUCCEEDED без LLM.
 
@@ -68,7 +70,7 @@ Downstream agents MUST read `05-SPEC.md` before planning or implementing. Requir
 ### Jobs, FSM, artifacts
 - **D-12:** SoT jobs/leases — **таблицы Postgres на Data** (`jobs` / `job_leases` / статусы); пишет Core; Worker держит runtime lease.
 - **D-13:** Связь — **`job.task_run_id` + `task_id`**; одна TaskRun → 0..N jobs.
-- **D-14:** Artifacts — **object store / volume через Core** (presign/scoped upload URL); не только FS на workers; GitFlic MR не единственный artifact.
+- **D-14:** Artifacts — **object store / volume через Core** (presign/scoped upload URL); не только FS на workers; GitLab MR не единственный artifact.
 - **D-15:** Browser job — **Playwright + Chromium** в sandbox image.
 
 ### Preview / pathGuard / ports
@@ -76,10 +78,12 @@ Downstream agents MUST read `05-SPEC.md` before planning or implementing. Requir
 - **D-17:** pathGuard — **enforce на Worker/orch workspace layer** (realpath + allowlist); Core передаёт policy; не «только prompt».
 - **D-18:** Стартовые числа: **port pool** (напр. 30000–30199); **quota ≈ 3 concurrent previews per initiative**; TTL из PipelineProfile (seed 24h).
 
-### Secrets / GitFlic
+### Secrets / GitLab CE (Owner lock A 2026-09-22)
 - **D-19:** Secret bootstrap — **SOPS+age / encrypted files + runtime mount** + `SecretReference` в DB (Tech Spec §55); не Vault в Phase 5; не plainenv на workers.
-- **D-20:** Job получает **short-lived GitFlic token/deploy key** через trusted adapter inject (mount/env); agent не читает global store.
-- **D-21:** MR в GitFlic создаёт **trusted adapter** (Core/orch) по результату job; не OpenHands с admin token; не «только вручную Owner».
+- **D-20:** Job получает **short-lived GitLab Project/Deploy Access Token** через trusted adapter inject (mount/env); agent не читает global store; **запрещён** shared long-lived PAT на всех агентов.
+- **D-21:** MR в **GitLab CE** создаёт **trusted adapter** (Core/orch) по результату job; service user `uprava-bot` только для create project/MR; не OpenHands с admin token; не «только вручную Owner».
+- **D-41:** Primary forge = **GitLab CE Omnibus** on dedicated host **`uprava-git`** (4–8c / 16GB / ≥100GB data disk); not on workers/data/staging/observe. Product `origin` on GitFlic may remain human-only until migrate.
+- **D-42:** Humans = personal GitLab users; coding jobs = ephemeral tokens per Task; two concurrent jobs ⇒ distinct principals.
 
 ### Approvals / merge (HOW)
 - **D-22:** Auto vs Approval-required — **OPA по `stage` + `action`** (+ risk_class): IMPLEMENTATION auto допустим; ACCEPTANCE/DELIVERY/prod merge → Owner Approval (как SPEC).
@@ -97,8 +101,8 @@ Downstream agents MUST read `05-SPEC.md` before planning or implementing. Requir
 ### Network / Ansible / observe
 - **D-29:** workers↛data — **Ansible nftables/firewall + негативный тест коннекта**; VLAN желателен, но не обязательный blocker Phase 5.
 - **D-30:** Observe минимум — **Prometheus + Grafana + node/cadvisor exporters**; Loki optional; Langfuse только если уже тянется с core traces; без job-specific alerts.
-- **D-31:** Порядок provision: **inventory+firewall+base → workers (WC) → staging (preview) → observe (scrape)**.
-- **D-32:** Host sizing (SPEC/Tech Spec): workers 14c/16GB/160GB; staging 6c/8GB/50GB; observe 4c/6GB/50GB.
+- **D-31:** Порядок provision: **inventory+firewall+base → git (GitLab CE) → workers (WC) → staging (preview) → observe (scrape)**.
+- **D-32:** Host sizing: workers 14c/16GB/160GB; staging 6c/8GB/50GB; observe 4c/6GB/50GB; **git 4–8c/16GB/≥100GB**.
 
 ### Owner UI
 - **D-33:** Новая страница **`/ui/coding.html` (Jobs)** + deep-link Approve на существующие Approvals; через `gateway.js`.
@@ -111,7 +115,7 @@ Downstream agents MUST read `05-SPEC.md` before planning or implementing. Requir
 - **D-38:** Max concurrent coding jobs на workers — **жёсткий cap 2–4** + queue/deny сверх.
 
 ### Testing
-- **D-39:** Integration: **CI с testcontainers/podman + mock GitFlic**; real workers — nightly/manual на LAN.
+- **D-39:** Integration: **CI с testcontainers/podman + mock GitLab API**; real workers — nightly/manual на LAN against `uprava-git`.
 - **D-40:** Stub adapter **обязателен в CI**; OpenHands smoke — на lab workers / opt-in, не обязательно каждый PR.
 
 ### Claude's Discretion
@@ -181,28 +185,28 @@ Downstream agents MUST read `05-SPEC.md` before planning or implementing. Requir
 - UI page name preference: `/ui/coding.html` (Jobs).
 - Donor path explicit: `/home/mvoevodskiy/JSProjects/mvOrchestration`.
 - **Hosts LOCKED (Owner 2026-09-22):** vm212=`uprava-workers` `192.168.33.212`; vm213=`uprava-staging` `192.168.33.213`; vm214=`uprava-observe` `192.168.33.214`; clones → wipe+rename+greenfield; disk grow on 210–214. See `05-OWNER-PREP.md`.
-- **GitFlic (previous discuss lock):** host `gitflic.ru`; team `uprava-mv`; origin `git@gitflic.ru:mvoevodskiy/uprava.git`.
-- **Forge PENDING (Owner 2026-09-22):** consider self-hosted GitLab CE for seats/ACL — see `05-OWNER-PREP.md` §3; recommend option **A**; await A/B/C lock before SPEC amend.
+- **Forge LOCKED A (2026-09-22):** GitLab CE self-hosted = primary Phase 5 forge; host `uprava-git` (Owner to provision IP/alias, recommended vm215); SPEC req 8/9/17 + CONTEXT D-41/D-42.
+- **GitFlic:** product origin `git@gitflic.ru:mvoevodskiy/uprava.git` may stay human-only; not required for coding kernel path.
 - **LAN access:** Owner tunnel — sufficient for preview UAT.
-- Package egress: defaults (PyPI/npm/Ubuntu) until Owner tightens.
+- Package egress: defaults (PyPI/npm/Ubuntu) + LAN GitLab until Owner tightens.
 
 </specifics>
 
 <deferred>
 ## Deferred Ideas
 
-- Public EDGE `staging.*` hostname / cutover — ops parallel (Owner EDGE), не Phase 5 acceptance
+- Public EDGE `staging.*` hostname / cutover — ops parallel
 - Vault/Infisical secret manager — после SOPS bootstrap
 - Kata/gVisor, второй worker host, horizontal scale
-- Full AUTONOMOUS_COMMERCIAL coding graphs — Phase 7 consumes kernel
+- Full AUTONOMOUS_COMMERCIAL coding graphs — Phase 7
 - Telegram notify on merge Approval — Phase 6
 - Job-specific Grafana alerts / Loki-mandatory — later ops
-- GitHub/GitLab forge parity — after GitFlic
+- Migrate product `uprava` repo from GitFlic → self-hosted GitLab
+- Full GitLab Runner CI fleet / cloud GitHub parity
 
 None folded from todos (no match step folded items this session).
 
 </deferred>
-
 ---
 
 *Phase: 05-shared-coding-kernel-m4*

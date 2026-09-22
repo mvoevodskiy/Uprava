@@ -1,12 +1,13 @@
 # Phase 5: Shared coding kernel (M4+) — Specification
 
 **Created:** 2026-09-22
+**Amended:** 2026-09-22 — forge lock **A**: GitLab CE self-hosted (supersedes discuss «GitFlic only»)
 **Ambiguity score:** 0.06 (gate: ≤ 0.20)
-**Requirements:** 16 locked
+**Requirements:** 17 locked
 
 ## Goal
 
-Появляется shared coding kernel на trust zone Workers/Staging: Worker Controller + sandbox (без DinD) + OpenHands coding path + replaceable stub adapter + Node orch-механики (после re-review mvOrchestration), preview на LAN, pathGuard/port allocator/TTL/quotas, browser job, MR/acceptance → Core Approvals, cost worker/infra, Ansible на `uprava-workers` / `uprava-staging` / `uprava-observe`; статусы Task коммитит только Core через Gateway; старт coding job — из LangGraph.
+Появляется shared coding kernel на trust zone Workers/Staging: Worker Controller + sandbox (без DinD) + OpenHands coding path + replaceable stub adapter + Node orch-механики (после re-review mvOrchestration), preview на LAN, pathGuard/port allocator/TTL/quotas, browser job, MR/acceptance → Core Approvals, cost worker/infra, Ansible на `uprava-workers` / `uprava-staging` / `uprava-observe` / **`uprava-git` (GitLab CE)**; статусы Task коммитит только Core через Gateway; старт coding job — из LangGraph.
 
 ## Background
 
@@ -26,7 +27,7 @@ Phase 4 закрыла LangGraph AgentRuntime (not SoT), LiteLLM → COST-01 (`k
 
 3. **Node orch mechanics sidecar**: Полезные механики из mvOrchestration портируются/подключаются как sidecar под Core + Gateway (не SoT), после полного re-review репозитория.
    - Current: research 2026-09-09 устарел относительно `/home/mvoevodskiy/JSProjects/mvOrchestration`
-   - Target: re-review выполнен; в Phase 5 перенесены/адаптированы как минимум pathGuard, port allocator, live preview TTL/quotas, MR/merge gate wiring, group/project onboarding mechanics нужные для GitFlic; messenger SoT orch **не** переносится
+   - Target: re-review выполнен; в Phase 5 перенесены/адаптированы как минимум pathGuard, port allocator, live preview TTL/quotas, MR/merge gate wiring, group/project onboarding mechanics для **GitLab CE**; messenger SoT orch **не** переносится
    - Acceptance: документ/артефакт re-review + в коде работают pathGuard + ports/TTL + MR→Approval path; нет SQLite/dialog orch как SoT
 
 4. **Worker Controller + leases + sandbox (§115 / PLT-04)**: Отдельный worker-controller на `uprava-workers`; ephemeral sandbox с CPU/RAM/time limits; job без Docker socket; **без DinD**.
@@ -49,15 +50,16 @@ Phase 4 закрыла LangGraph AgentRuntime (not SoT), LiteLLM → COST-01 (`k
    - Target: IMPLEMENTATION / feature-branch — auto-режим допустим по политике; ACCEPTANCE / DELIVERY / protected prod merge — **обязателен** Owner Approval через Core; без Approval Task не переходит в SUCCEEDED на acceptance/delivery
    - Acceptance: auto path на IMPLEMENTATION без Approval проходит; prod/acceptance merge без Approval → blocked; с Approval → переход разрешён; нет пути «messenger-only = merged»
 
-8. **GitFlic credentials (CODE-05)**: Onboarding/repo credentials через integrations + Secret refs; forge = **GitFlic only**.
-   - Current: нет Secret refs / GitFlic integration для coding
-   - Target: Worker/job получает только scoped Secret refs для GitFlic repo access; нет prod SSH/global store в job; group/project onboarding минимум для GitFlic
-   - Acceptance: coding job клонирует/пушит в тестовый GitFlic с Secret ref; без ref → fail closed; другой forge (GitLab/GitHub) вне scope Phase 5
+8. **GitLab CE forge + credentials (CODE-05)**: Primary forge = **self-hosted GitLab CE** on LAN (`uprava-git`); onboarding/repo credentials via integrations + Secret refs; **no shared account** for agents.
+   - Current: нет Secret refs / forge integration для coding; discuss initially said GitFlic only — **superseded** Owner lock A (2026-09-22)
+   - Target: GitLab CE Omnibus on `uprava-git`; Worker/job получает только scoped Secret refs (Project/Deploy Access Token per Task/job); `uprava-bot` service user for create project/MR only; humans = personal users; нет prod SSH/global store в job; group/project onboarding на GitLab
+   - Acceptance: coding job клонирует/пушит в fixture project на self-hosted GitLab с Secret ref; без ref → fail closed; две разные job identity не делят один long-lived PAT; GitFlic SaaS **не** обязателен для Phase 5 coding path (product `origin` на GitFlic может остаться human-only)
 
-9. **Topology: три новых хоста + стыковка**: Ansible/inventory для `uprava-workers` (14 CPU / 16 GB / 160 GB), `uprava-staging` (6 / 8 GB / 50 GB), `uprava-observe` (4 / 6 GB / 50 GB); все узлы корректно работают с core/data.
+9. **Topology: четыре новых хоста + стыковка**: Ansible/inventory для `uprava-workers` (14c/16GB/160GB), `uprava-staging` (6c/8GB/50GB), `uprava-observe` (4c/6GB/50GB), **`uprava-git` (4–8c / 16GB / ≥100GB)**; все узлы корректно работают с core/data.
    - Current: inventory только core/data
-   - Target: три хоста в inventory + roles/playbooks; workers не имеют доступа к Data plane; observe — deploy стека observability + scrape/health с core/workers/staging
-   - Acceptance: deploy playbooks применяются; health ready на новых хостах; негатив + сетевой enforce: worker не коннектится к prod Postgres/Redis; scrape/health targets видны на observe; job-specific dashboards/alerts **не** обязательны
+   - Target: четыре хоста в inventory + roles/playbooks; workers ↛ Data; observe scrape/health с core/workers/staging/git; GitLab не на workers/data/staging/observe
+   - Acceptance: deploy playbooks; health ready на новых хостах; worker ↛ prod Postgres/Redis; observe scrape OK; GitLab CE `/` or health endpoint reachable from Core/Workers on LAN; job-specific dashboards **не** обязательны
+
 
 10. **Failure / orphan semantics**: Cancel и потеря heartbeat не оставляют мусор и не коммитят успех Task.
     - Current: N/A
@@ -94,20 +96,26 @@ Phase 4 закрыла LangGraph AgentRuntime (not SoT), LiteLLM → COST-01 (`k
     - Target: актуальный inventory capabilities → что портируем в Phase 5 vs backlog
     - Acceptance: re-review артефакт в `.planning/phases/05-…` (или RESEARCH) существует до execute волн порта; список портируемых модулей согласован со SPEC req 3
 
+17. **GitLab identity model**: Per-principal access — humans and agents must not share one forge login.
+    - Current: N/A
+    - Target: personal GitLab users for humans; ephemeral Project/Deploy tokens (or equivalent) minted by trusted adapter for coding jobs; service `uprava-bot` never used as sandbox git identity
+    - Acceptance: тест/дока: два concurrent jobs → два разных token/principal; revoke/expiry job token → subsequent git ops fail; bot token absent from job env
+
 ## Boundaries
 
 **In scope:**
 - Worker Controller, leases, heartbeat, orphan recovery, sandbox profiles (no DinD, no job Docker socket)
 - OpenHands coding adapter + Protocol + stub replaceable adapter
-- Node orch mechanics (pathGuard, ports, preview TTL/quotas, MR gates, GitFlic onboarding) после re-review
+- Node orch mechanics (pathGuard, ports, preview TTL/quotas, MR gates, GitLab onboarding) после re-review
 - Browser job (real)
 - Preview LAN-only on staging/workers
 - CODE-01…05, PLT-04, Tech Spec §115 Worker DoD
-- Ansible/inventory: `uprava-workers`, `uprava-staging`, `uprava-observe` + inter-host health/scrape
+- Ansible/inventory: `uprava-workers`, `uprava-staging`, `uprava-observe`, `uprava-git` (GitLab CE) + inter-host health/scrape
 - COST-01 `kind=worker`/infra for coding/sandbox/preview
 - LangGraph → Gateway → Worker happy path
 - Minimal Owner UI: job status, preview URL, Approve merge
 - Network enforce: workers ↛ data plane
+- Per-principal GitLab identities (no shared agent account)
 
 **Out of scope:**
 - Telegram / VK / shop intake (CHAT-*) — Phase 6
@@ -117,7 +125,9 @@ Phase 4 закрыла LangGraph AgentRuntime (not SoT), LiteLLM → COST-01 (`k
 - Второй worker-host / horizontal scale workers
 - Public EDGE preview hostname (LAN достаточно)
 - Job-specific observe dashboards/alerts (достаточно scrape/health)
-- Другие forges кроме GitFlic (GitHub/GitLab) — позже
+- GitHub.com / GitFlic SaaS as Phase 5 coding forge (GitFlic may remain human origin only)
+- Migrate product `uprava` repo off GitFlic (optional later)
+- Full GitLab Runner CI fleet (optional; MR API sufficient for Phase 5 DoD)
 - DinD / Docker socket внутри job
 - Messenger/SQLite orch как SoT
 - Полный §110 E2E включая Telegram approve (Telegram вне фазы)
@@ -126,10 +136,11 @@ Phase 4 закрыла LangGraph AgentRuntime (not SoT), LiteLLM → COST-01 (`k
 
 - SoT: Postgres + Core; coding runtime и orch sidecar ≠ SoT для Task/Initiative status
 - Authz: OPA default-deny; все side effects через Tool Gateway
-- Trust: workers untrusted; no prod DB; no prod secrets in job; Secret refs scoped (GitFlic)
+- Trust: workers untrusted; no prod DB; no prod secrets in job; Secret refs scoped (GitLab CE)
+- Forge: GitLab CE self-hosted on `uprava-git` (4–8c/16GB/≥100GB); no shared agent forge account
 - Preview: LAN only
 - Merge policy: IMPLEMENTATION auto allowed; ACCEPTANCE/DELIVERY/prod merge → Owner Approval required
-- Host sizing (стартовые): workers 14c/16GB/160GB; staging 6c/8GB/50GB; observe 4c/6GB/50GB
+- Host sizing (стартовые): workers 14c/16GB/160GB; staging 6c/8GB/50GB; observe 4c/6GB/50GB; git 4–8c/16GB/≥100GB
 - Sandbox: без DinD; container runtime только у Worker Controller
 - Interaction language: Owner UI — русский; tool ids / API — английский
 - Донор: `/home/mvoevodskiy/JSProjects/mvOrchestration` — re-review обязателен перед портом
@@ -146,11 +157,13 @@ Phase 4 закрыла LangGraph AgentRuntime (not SoT), LiteLLM → COST-01 (`k
 - [ ] Preview URL доступен по LAN; EDGE public staging не обязателен
 - [ ] IMPLEMENTATION auto-merge path работает без Owner Approval (по политике)
 - [ ] ACCEPTANCE/DELIVERY/prod merge без Approval → blocked; с Approval → allowed
-- [ ] GitFlic Secret ref path works; без credentials → fail closed
+- [ ] GitLab CE Secret ref path works; без credentials → fail closed; no shared agent PAT
+- [ ] `uprava-git` in inventory; GitLab health reachable from Core/Workers on LAN
+- [ ] Two concurrent jobs use distinct forge principals/tokens
 - [ ] `cost_attributions` kind=worker/infra пишутся для coding/sandbox/preview jobs
 - [ ] LangGraph → Gateway `coding.execute` → Worker E2E; Runtime не пишет Task.status сам
 - [ ] `coding.execute` / browser tools не NOT_IMPLEMENTED при enable
-- [ ] Ansible: workers + staging + observe в inventory; health ready; observe scrape/health OK
+- [ ] Ansible: workers + staging + observe + git в inventory; health ready; observe scrape/health OK
 - [ ] Minimal Owner UI: job status + preview URL + Approve merge
 - [ ] disable coding workers → новые jobs не стартуют
 - [ ] mvOrchestration re-review артефакт существует до порта механик
@@ -162,7 +175,7 @@ Phase 4 закрыла LangGraph AgentRuntime (not SoT), LiteLLM → COST-01 (`k
 |--------------------|-------|-------|--------|-------|
 | Goal Clarity       | 0.95  | 0.75  | ✓      | Full M4 DoD + CODE + hosts + UI |
 | Boundary Clarity   | 0.94  | 0.70  | ✓      | P6/P7/M6/dogfood/EDGE/DinD out |
-| Constraint Clarity | 0.93  | 0.65  | ✓      | LAN preview; GitFlic; no DinD; sizing |
+| Constraint Clarity | 0.93  | 0.65  | ✓      | LAN preview; GitLab CE; no DinD; sizing |
 | Acceptance Criteria| 0.93  | 0.70  | ✓      | §115 + isolation + E2E + UI |
 | **Ambiguity**      | 0.06  | ≤0.20 | ✓      | Gate passed after round 6 |
 
@@ -175,7 +188,8 @@ Phase 4 закрыла LangGraph AgentRuntime (not SoT), LiteLLM → COST-01 (`k
 | 1     | Researcher      | Hosts? | Реальные VPS; рекомендованы workers+staging (+observe обсуждён R2) |
 | 2     | Simplifier      | Какие hosts? | Все 3: workers + staging + observe |
 | 2     | Boundary Keeper | Out of scope? | Telegram, commercial loop, self-mod M6, dogfood, 2nd worker — out |
-| 2     | Boundary Keeper | CODE-05 forge? | GitFlic only |
+| 2     | Boundary Keeper | CODE-05 forge? | GitFlic only (superseded 2026-09-22 lock A → GitLab CE) |
+| —     | Owner prep      | Forge A/B/C? | **A** GitLab CE primary + `uprava-git` VM |
 | 3     | Boundary Keeper | Done bar? | §115 + CODE + PLT-04 + Ansible 3 hosts + E2E coding→Approval→transition |
 | 3     | Boundary Keeper | Preview exposure? | LAN only |
 | 3     | Boundary Keeper | Merge gates? | Prod/acceptance: Owner Approval; IMPLEMENTATION auto OK |
@@ -194,4 +208,5 @@ Phase 4 закрыла LangGraph AgentRuntime (not SoT), LiteLLM → COST-01 (`k
 
 *Phase: 05-shared-coding-kernel-m4*
 *Spec created: 2026-09-22*
-*Next step: /gsd:discuss-phase 5 — implementation decisions (how to build what's specified above)*
+*Amended: 2026-09-22 forge lock A (GitLab CE)*
+*Next step: /gsd:plan-phase 5 — research + plans from SPEC + CONTEXT + UI-SPEC*
