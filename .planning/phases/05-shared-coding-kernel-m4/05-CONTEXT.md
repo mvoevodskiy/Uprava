@@ -180,6 +180,10 @@ Downstream agents MUST read `05-SPEC.md` before planning or implementing. Requir
 - Port pool example **30000–30199**, preview quota **~3/initiative**, concurrency coding jobs **2–4**, heartbeat **30s** / orphan **~90s**, wall **30min**.
 - UI page name preference: `/ui/coding.html` (Jobs).
 - Donor path explicit: `/home/mvoevodskiy/JSProjects/mvOrchestration`.
+- **Hosts LOCKED (Owner 2026-09-22):** vm212=`uprava-workers` `192.168.33.212`; vm213=`uprava-staging` `192.168.33.213`; vm214=`uprava-observe` `192.168.33.214`; clones → wipe+rename+greenfield; disk grow on 210–214. See `05-OWNER-PREP.md`.
+- **GitFlic LOCKED:** host `gitflic.ru`; team `uprava-mv`; product origin `git@gitflic.ru:mvoevodskiy/uprava.git`; fixture repos created under team by executor once PAT available.
+- **LAN access:** Owner tunnel to internal network — sufficient for preview UAT.
+- Package egress: defaults (PyPI/npm/Ubuntu + gitflic.ru) until Owner tightens — not a custom Owner spreadsheet.
 
 </specifics>
 
