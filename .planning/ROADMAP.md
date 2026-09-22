@@ -2,7 +2,7 @@
 
 ## Current position
 
-**Phase 3 complete** (2026-09-21) — Initiative domain + Owner UI; UAT pass. EDGE still on legacy `uklad-dev.mp.aaa0.ru` until Owner applies `infra/edge/CUTOVER.md` → `uprava-dev`. Next: **Phase 4** (Runtime & Gateway).
+**Phase 4 complete** (2026-09-22) — Runtime & Gateway; UAT 6/6. EDGE still on legacy `uklad-dev.mp.aaa0.ru` until Owner applies `infra/edge/CUTOVER.md` → `uprava-dev`. Next: **secure-phase 4**, then **Phase 5** (Shared coding kernel).
 
 ## Phases
 
@@ -10,7 +10,7 @@
 - [x] **Phase 1: Variant A production spine** - Ansible core+data, LAN API, on-box backup/restore-test, kill switches ON
 - [x] **Phase 2: Governance kernel (M1)** - OPA default-deny + Approval entity path for human gates (completed 2026-09-18)
 - [x] **Phase 3: Initiative domain** - Initiatives, pipeline profiles, cost attributions (INIT/COST) (completed 2026-09-21)
-- [x] **Phase 4: Runtime & Gateway (M2–M3)** - LangGraph runtime, LiteLLM accounting, Tool Gateway + OPA (completed 2026-09-21)
+- [x] **Phase 4: Runtime & Gateway (M2–M3)** - LangGraph runtime, LiteLLM accounting, Tool Gateway + OPA (completed 2026-09-22, UAT 6/6)
 - [ ] **Phase 5: Shared coding kernel (M4+)** - Workers, coding adapter, preview, pathGuard, MR gates
 - [ ] **Phase 6: Channels & shop intake (M5)** - Telegram approvals + intake UX via Gateway
 - [ ] **Phase 7: Autonomous commercial loop** - Opportunity→sales→DELIVERY + commercial AI Cost Ratio

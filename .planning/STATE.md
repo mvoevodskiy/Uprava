@@ -2,11 +2,11 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 4 gap_closure 04-11+04-12 done — human UAT retest open
-last_updated: "2026-09-21T21:31:00Z"
+status: Phase 4 UAT 6/6 pass — secure-phase before Phase 5
+last_updated: "2026-09-22T07:54:00Z"
 progress:
   total_phases: 9
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 28
   completed_plans: 28
   percent: 100
@@ -22,16 +22,14 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 3 complete** (2026-09-21) — Initiative domain + Owner UI; automated 3/3 + human UAT 2/2 pass (`03-HUMAN-UAT.md`).
 
-**Phase 4 complete** (2026-09-21) — Runtime & Gateway (M2–M3); plans 04-01..04-10; Nyquist `pytest tests -q` 87 passed; `04-VALIDATION.md` nyquist_compliant true. Human UI UAT still open.
-
-**Gap closure:** 04-11 Auth UX «Сменить токен» + 04-12 OPA `--force-recreate` + real-Rego owner_gateway tests — both done. Redeploy Variant A (or manual recreate opa) then retest UAT Gap A/B.
+**Phase 4 complete** (2026-09-22) — Runtime & Gateway (M2–M3); plans 04-01..04-12; Nyquist green; human UAT 6/6 (`04-UAT.md`); `04-VERIFICATION.md` status passed. Gap closure 04-11/04-12 included.
 
 ## Now
 
-- **Phase 4 UAT retest:** after core redeploy, Decision probe + Owner Bearer for Gap A (tests 4+6); Gap B via «Сменить токен»
-- **Phase 4:** automated verification PASSED (`04-VERIFICATION.md`); human UI UAT still open
-- Optional: `/gsd-secure-phase 4` — security review Phase 4
-- Ops: `docs/ops/opa-m1.md` (force-recreate + Decision probe)
+- **Required before Phase 5:** `/gsd-secure-phase 4` (security_enforcement on; no `04-SECURITY.md` yet)
+- Optional: `/gsd-ui-review 4` — visual audit Owner Gateway UI
+- Next after secure: `/gsd-discuss-phase 5` or `/gsd-plan-phase 5`
+- Ops: `docs/ops/opa-m1.md` (force-recreate + Decision probe); local dev needs OPA on `:8181`
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel
 - Optional: off-box encrypted backup destination (still TODO)
 - Backlog 999.4: Initiatives list pagination + filter (не сейчас)

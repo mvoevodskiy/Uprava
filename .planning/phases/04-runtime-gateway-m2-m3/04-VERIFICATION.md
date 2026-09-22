@@ -1,24 +1,29 @@
 ---
 phase: 04-runtime-gateway-m2-m3
 verified: 2026-09-21T17:50:50Z
-status: human_needed
+status: passed
 score: 3/3 must-haves verified
 overrides_applied: 0
 human_verification:
   - test: "Открыть /ui/initiatives.html, создать инициативу; в Network не должно быть REST /initiatives"
     expected: "Создание через POST /v1/gateway/execute; RU-баннеры deny/approval_required при соответствующих ответах"
     why_human: "Browser sessionStorage + визуальные баннеры; VALIDATION Manual-Only"
+    result: pass
+    verified: "2026-09-22T10:54:00+03:00"
   - test: "На /ui/agents.html выпустить токен агента, затем отозвать"
     expected: "Plaintext токена один раз; после revoke Agent-вызовы deny"
     why_human: "Secrets UX / one-time reveal нельзя надёжно проверить без браузера"
+    result: pass
+    verified: "2026-09-22T10:54:00+03:00"
 ---
 
 # Phase 4: Runtime & Gateway (M2–M3) Verification Report
 
 **Phase Goal:** LangGraph as AgentRuntime only (not SoT); LiteLLM accounting feeds COST-01; Tool Gateway + OPA on all side effects.
 **Verified:** 2026-09-21T17:50:50Z
-**Status:** human_needed
-**Re-verification:** No — initial verification
+**Human UAT:** 2026-09-22T10:54:00+03:00 — 6/6 pass (`04-UAT.md`)
+**Status:** passed
+**Re-verification:** Yes — after gap_closure 04-11/04-12 + local OPA + core redeploy
 
 ## Goal Achievement
 
