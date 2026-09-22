@@ -199,6 +199,7 @@ Plans:
 - 999.3 Contract/billing depth for CLIENT_DELIVERY agency mode
 - 999.4 Owner Initiatives list: pagination + filter (UAT Phase 3 — вне минимального list/create/card)
 - 999.5 Owner UI polish from Phase 4 UI-REVIEW (17/24) — credential badges, token-gate copy, mobile nav
+- 999.6 Revisit optional agent/planning tooling (Graphify, intel maps, CodeGraph) after all active phases
 
 ### Phase 999.4: Owner Initiatives list pagination and filters (BACKLOG)
 
@@ -220,6 +221,29 @@ Plans:
 Plans:
 - [ ] TBD (promote with /gsd:review-backlog when ready)
 
+### Phase 999.6: Revisit optional agent/planning tooling (BACKLOG)
+
+**Goal:** После завершения активных фаз roadmap (через Phase 7) заново оценить, включать ли опциональные инструменты навигации/индексации для агентов и планирования — **не** как продуктовые зависимости Управы.
+**Requirements:** TBD (ops/DX only)
+**Plans:** 0 plans
+**Source:** Owner prep Phase 5 (2026-09-23) — analysis in `05-OWNER-PREP.md` §7: Graphify/intel/CodeGraph **not mandatory** for Phase 5 DoD; revisit post-milestone.
+**Trigger:** All of Phases 5–7 complete (or milestone archive); Owner asks `/gsd:review-backlog`.
+
+**Candidate tools to re-evaluate (checklist):**
+
+| Tool | Role | Default now |
+|------|------|-------------|
+| GSD Graphify (`/gsd:graphify`) | Project knowledge graph in `.planning/graphs/` | Off (`graphify.enabled` absent/false) |
+| GSD intel / `map-codebase` index | JSON codebase index for agent queries | Off / unused as gate |
+| Cursor CodeGraph (MCP) | IDE AST symbol graph for agent reads | Optional IDE convenience |
+| Related: Context7 / doc MCP helpers | Library docs lookup for agents | Optional when researching deps |
+| Explicitly **out of this backlog item** | LangGraph (product runtime — already shipped); product vector/KG DB (bootstrap forbids until proven need) | N/A |
+
+**Decision criteria when promoting:** planning friction on large monorepo; agent token cost vs index freshness; no impact on Worker/GitLab/OpenHands acceptance.
+
+Plans:
+- [ ] TBD (promote with /gsd:review-backlog when ready)
+
 ## Success criteria (near-term)
 
 1. Specs + ADR-021 + GSD planning agree on modes/kernel/costs
@@ -227,4 +251,4 @@ Plans:
 3. Next schema migration can add Initiative without breaking M0 Task model
 
 ---
-*Last updated: 2026-09-22 (backlog 999.5 — Phase 4 UI-REVIEW polish)*
+*Last updated: 2026-09-23 (backlog 999.6 — optional agent tooling post-phases)*

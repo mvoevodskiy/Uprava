@@ -248,6 +248,7 @@ Do **not** start destructive cleanup of 212–214 until forge lock + 213/214 rea
 - **Do not** spend Owner time standing up graph tooling before workers/GitLab.  
 - Optional later: enable Graphify if planning friction on a large monorepo justifies it; keep CodeGraph as IDE preference only.  
 - Re-review mvOrchestration (SPEC req 16) does **not** require Graphify — normal RESEARCH.md is enough.
+- **Backlog:** tracked as **999.6** in ROADMAP — revisit after all active phases (5–7).
 
 ---
 

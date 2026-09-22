@@ -203,6 +203,7 @@ Downstream agents MUST read `05-SPEC.md` before planning or implementing. Requir
 - Job-specific Grafana alerts / Loki-mandatory — later ops
 - Migrate product `uprava` repo from GitFlic → self-hosted GitLab
 - Full GitLab Runner CI fleet / cloud GitHub parity
+- Optional agent tooling (Graphify, intel, CodeGraph) — **backlog 999.6** after Phases 5–7
 
 None folded from todos (no match step folded items this session).
 

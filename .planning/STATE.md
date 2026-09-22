@@ -39,6 +39,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 - Optional: off-box encrypted backup destination (still TODO)
 - Backlog 999.4: Initiatives list pagination + filter (не сейчас)
 - Backlog 999.5: Owner UI polish from Phase 4 UI-REVIEW (не сейчас)
+- Backlog 999.6: Graphify / intel / CodeGraph — revisit after Phases 5–7 (не сейчас)
 
 ## Blocked
 
