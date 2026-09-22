@@ -2,8 +2,8 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 5 context gathered — ready for plan-phase
-last_updated: "2026-09-22T12:10:00Z"
+status: Phase 5 UI-SPEC approved — ready for plan-phase
+last_updated: "2026-09-22T12:20:00Z"
 progress:
   total_phases: 8
   completed_phases: 4
@@ -26,11 +26,13 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 5 discuss complete** (2026-09-22) — SPEC 16 req + CONTEXT D-01..D-40 (all recommended batch answers).
 
+**Phase 5 UI-SPEC approved** (2026-09-22) — `/ui/coding.html` (Задания); 6/6 dimensions PASS.
+
 ## Now
 
-- Next: `/gsd-plan-phase 5` — Shared coding kernel (research + plans from SPEC + CONTEXT)
-- Resume: `.planning/phases/05-shared-coding-kernel-m4/05-CONTEXT.md`
-- Optional: `/gsd-ui-phase 5` after/with plan (UI-SPEC for `/ui/coding.html` — D-36)
+- Next: `/gsd-plan-phase 5` — Shared coding kernel (SPEC + CONTEXT + UI-SPEC)
+- Resume: `.planning/phases/05-shared-coding-kernel-m4/05-UI-SPEC.md`
+- UI contract: `05-UI-SPEC.md` (status approved)
 - Phase 4 secured: `04-SECURITY.md` threats_open: 0 (2026-09-22)
 - Ops: `docs/ops/opa-m1.md` (force-recreate + Decision probe); local dev needs OPA on `:8181`
 - Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel; provision workers/staging/observe hosts
