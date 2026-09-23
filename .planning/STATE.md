@@ -2,8 +2,8 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 5 prep locked — ready for plan-phase
-last_updated: "2026-09-23T21:42:57.747Z"
+status: Phase 5 planned — ready to execute
+last_updated: "2026-09-24T00:45:00Z"
 progress:
   total_phases: 11
   completed_phases: 4
@@ -28,16 +28,15 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 5 UI-SPEC approved** (2026-09-22) — `/ui/coding.html` (Задания); 6/6 dimensions PASS.
 
+**Phase 5 planned** (2026-09-24) — 15 plans (05-01..05-15) in 11 waves; research + plan-check passed; D-01..D-42 covered.
+
 ## Now
 
-- Next: `/gsd-plan-phase 5` — Wave 0 infra first (disks, wipe/rename 212–215, GitLab CE, firewall)
-- Resume: `.planning/phases/05-shared-coding-kernel-m4/05-OWNER-PREP.md` §8 + SPEC/CONTEXT/UI-SPEC
-- Hosts vm212–215 resources verified; wipe authorized; forge = GitLab CE on vm215
-- UI contract: `05-UI-SPEC.md` (status approved)
+- Next: `/gsd-execute-phase 5` — Wave 0 first (Nyquist stubs ∥ disks/wipe; then firewall/GitLab/WC…)
+- Plans: `.planning/phases/05-shared-coding-kernel-m4/05-*-PLAN.md`
+- Hosts vm212–215 wipe authorized; forge = GitLab CE on vm215; UI-SPEC approved
 - Optional: off-box encrypted backup destination (still TODO)
-- Backlog 999.4: Initiatives list pagination + filter (не сейчас)
-- Backlog 999.5: Owner UI polish from Phase 4 UI-REVIEW (не сейчас)
-- Backlog 999.6: Graphify / intel / CodeGraph — revisit after Phases 5–7 (не сейчас)
+- Backlog 999.4 / 999.5 / 999.6 — не сейчас
 
 ## Blocked
 
@@ -47,6 +46,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | Phase 5 planned: 15 plans / 11 waves; RESEARCH Open Questions RESOLVED; D-14 artifact API in 05-07; UI/Nyquist split 05-14/05-15 |
 | 2026-09-24 | Phase 5 prep §8 locked: Wave 0 infra; core artifacts; provisional worker rates; OH+LiteLLM; wipe 212–215; LAN HTTP |
 | 2026-09-22 | Phase 5 forge lock **A**: GitLab CE self-hosted primary (`uprava-git`); supersedes discuss GitFlic-only; SPEC 17 req; D-41/D-42 |
 | 2026-09-22 | Phase 5 discuss: D-01..D-40 — WC Python on workers; Podman no DinD; OpenHands per-job; orch sidecar; jobs in Postgres; preview on staging LAN; SOPS+GitFlic; OPA stage gates; OWNER_DIRECTED+CLIENT_DELIVERY graphs; YAML worker cost; stub in CI |
