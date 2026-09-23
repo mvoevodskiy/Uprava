@@ -19,7 +19,7 @@ Clones of core/data images. **On first Phase 5 provision wave:** wipe clone left
 | Observe | `vm214` | `192.168.33.214` | `uprava-observe` | 4c / 6 GB / 50 GB | Prom/Grafana + exporters |
 | Core (existing) | `vm210` | `192.168.33.210` | `uprava-core` | keep | Partition raw data disk |
 | Data (existing) | `vm211` | `192.168.33.211` | `uprava-data` | keep | Partition raw data disk |
-| Git (proposed ★) | TBD e.g. `vm215` | TBD | `uprava-git` | **4–8c / 16 GB / ≥100 GB** | GitLab CE — see §3 |
+| Git | `vm215` | `192.168.33.215` | `uprava-git` | **6c / ~16 GB / 120 GB** data | GitLab CE — LOCKED A; disk ≥100 ✓ |
 
 ### Ansible inventory (target after prep)
 
@@ -79,16 +79,20 @@ On **vm212 / vm213 / vm214** (cloned from 210/211):
 
 Disk: see **§4** — do **not** growpart root; partition the **separate raw data disk**.
 
-### Connectivity status (2026-09-22)
+### Connectivity / sizing status (re-verified 2026-09-23)
 
-| Host | SSH | Note |
-|------|-----|------|
-| vm210/211 | OK | — |
-| vm212 | OK | hostname still `vm212`; docker bridges (clone) |
-| vm213 | **FAIL** No route | power/route |
-| vm214 | **FAIL** No route | power/route |
+| Host | SSH | hostname now | CPU | RAM | Data disk (raw) | vs target |
+|------|-----|--------------|-----|-----|-----------------|-----------|
+| vm210 | OK | `uprava-core` | 6 | ~7.7 Gi | `sdc` **50G** | OK (core) |
+| vm211 | OK | `uprava-data` | 4 | ~9.7 Gi | `sdb` **120G** | OK (data) |
+| vm212 | OK | `vm212` (rename pending) | **14** | ~15.4 Gi | `sdc` **160G** | OK workers |
+| vm213 | OK | `vm213` (rename pending) | **6** | ~9.7 Gi | `sdc` **50G** | OK staging |
+| vm214 | OK | `vm214` (rename pending) | **4** | ~5.8 Gi | `sdb` **50G** | OK observe |
+| vm215 | OK | `vm215` (rename pending) | **6** | ~15.6 Gi | `sdb` **120G** | OK git (≥100G; RAM≈16) |
 
 Owner tunnel to LAN — enough for preview UAT (no EDGE staging hostname).
+
+**Still pending execute:** partition+mount raw data disks; wipe/rename 212–215; Ansible roles.
 
 ---
 
@@ -211,9 +215,10 @@ Suggested mounts: core `/opt/uprava` or `/var/lib/uprava`; data DB paths; worker
 ## 5. Still waiting on Owner
 
 - [x] **Forge lock A** — GitLab CE primary
-- [ ] Create `uprava-git` VM (IP/alias, 16G RAM, ≥100G data disk)
-- [ ] vm213 / vm214 SSH up
+- [x] Create `uprava-git` VM (`vm215`, 6c / ~16G / 120G data) — resources OK 2026-09-23
+- [x] vm213 / vm214 SSH up — resources OK 2026-09-23
 - [ ] Remaining prep (cost rates, artifact store, OH pull, …)
+- [ ] Execute: partition data disks + wipe/rename 212–215 + Ansible
 
 Do **not** start destructive cleanup of 212–214 until forge lock + 213/214 reachable (or explicit Owner go-ahead).
 
