@@ -242,6 +242,7 @@ Destructive wipe **authorized** (Owner: no needed data on 212–215).
 | 11 | Preview `http://192.168.33.213:<port>/` | **DNS later:** yes — change hostname in config/nginx/UI; ports/allocator unchanged; **low** complexity |
 | 12 | Executor creates GitLab fixtures | after GitLab up |
 | 13 | Prom+Grafana+exporters | no job alerts |
+| 14 | **GitLab `root` password** | Agent generates into `secrets/variant-a/secrets.yml` as `gitlab_root_password`; Owner rotates later out-of-band. **Never paste into chat/logs.** |
 
 ### 8.1 Worker/infra rates — how to think (Owner Q)
 

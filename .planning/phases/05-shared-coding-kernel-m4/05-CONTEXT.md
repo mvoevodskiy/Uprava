@@ -185,7 +185,7 @@ Downstream agents MUST read `05-SPEC.md` before planning or implementing. Requir
 - UI page name preference: `/ui/coding.html` (Jobs).
 - Donor path explicit: `/home/mvoevodskiy/JSProjects/mvOrchestration`.
 - **Hosts LOCKED (Owner 2026-09-22):** vm212=`uprava-workers` `192.168.33.212`; vm213=`uprava-staging` `192.168.33.213`; vm214=`uprava-observe` `192.168.33.214`; clones → wipe+rename+greenfield; disk grow on 210–214. See `05-OWNER-PREP.md`.
-- **Prep batch LOCKED 2026-09-24:** Wave 0 infra only; artifacts on core volume (S3 later OK); provisional worker rates YAML; OH pinned image + LiteLLM; WC token; Omnibus GitLab; LAN HTTP; wipe 212–215 authorized; fixtures by executor; Prom/Grafana. See `05-OWNER-PREP.md` §8.
+- **Prep batch LOCKED 2026-09-24:** Wave 0 infra only; artifacts on core volume (S3 later OK); provisional worker rates YAML; OH pinned image + LiteLLM; WC token; Omnibus GitLab; LAN HTTP; wipe 212–215 authorized; fixtures by executor; Prom/Grafana. GitLab root password = agent-generated in `secrets/variant-a/secrets.yml` (`gitlab_root_password`); Owner rotates later. See `05-OWNER-PREP.md` §8.
 - **LAN access:** Owner tunnel — sufficient for preview UAT.
 - Package egress: defaults (PyPI/npm/Ubuntu) + LAN GitLab until Owner tightens.
 
