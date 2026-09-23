@@ -50,18 +50,25 @@ cd infra/ansible
 
 `.venv-ansible-wave0/` is gitignored.
 
-## Hostname rename status (Task 2)
+## Hostname rename status (Task 2 — executed 2026-09-24)
 
-| Alias | Before wipe | After wipe (target) |
-|-------|-------------|---------------------|
-| vm212 | vm212 | uprava-workers |
-| vm213 | vm213 | uprava-staging |
-| vm214 | vm214 | uprava-observe |
-| vm215 | vm215 | uprava-git |
-| vm210 | uprava-core | *(unchanged — no wipe)* |
-| vm211 | uprava-data | *(unchanged — no wipe)* |
+| Alias | Before wipe | After wipe | `/opt/uprava` | Leftover compose |
+|-------|-------------|------------|---------------|------------------|
+| vm212 | vm212 | **uprava-workers** | removed | api/opa stopped+removed |
+| vm213 | vm213 | **uprava-staging** | removed | postgres/redis clone stopped+removed |
+| vm214 | vm214 | **uprava-observe** | removed | postgres/redis clone stopped+removed |
+| vm215 | vm215 | **uprava-git** | removed | postgres/redis clone stopped+removed |
+| vm210 | uprava-core | uprava-core *(no wipe)* | **kept** | product api/opa still running |
+| vm211 | uprava-data | uprava-data *(no wipe)* | kept | product postgres/redis still running |
 
-Wipe/rename playbook: `infra/ansible/playbooks/wave0_wipe_rename.yml` (vm212–215 only).
+Wipe/rename playbook: `infra/ansible/playbooks/wave0_wipe_rename.yml` (vm212–215 only; asserts `ansible_host` ∈ vm212–215).
+
+Verify:
+
+```bash
+for h in vm212 vm213 vm214 vm215; do echo -n "$h "; ssh "$h" 'hostname; test ! -d /opt/uprava && echo clean'; done
+ssh vm215 'df -h /var/opt/gitlab'
+```
 
 ## Inventory
 

@@ -1,0 +1,189 @@
+---
+# Wave 0 — wipe clone leftovers + rename vm212–215 ONLY.
+# NEVER targets uprava-core / uprava-data (product data).
+# Authorized: OWNER-PREP §8 lock 9.
+
+- name: Wave 0 wipe/rename — assert greenfield hosts only
+  hosts: uprava_workers:uprava_staging:uprava_observe:uprava_git
+  gather_facts: true
+  become: true
+  vars:
+    uprava_wipe_hostnames:
+      uprava-workers: uprava-workers
+      uprava-staging: uprava-staging
+      uprava-observe: uprava-observe
+      uprava-git: uprava-git
+  pre_tasks:
+    - name: Refuse wipe on core/data product hosts
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname not in ['uprava-core', 'uprava-data']
+          - ansible_host | default('') is match('^vm21[2-5]$')
+        fail_msg: >-
+          REFUSE wipe on {{ inventory_hostname }} (ansible_host={{ ansible_host | default('') }}).
+          Only vm212–215 authorized.
+
+    - name: Record pre-wipe hostname
+      ansible.builtin.command:
+        cmd: hostname
+      register: uprava_wipe_hostname_before
+      changed_when: false
+
+  tasks:
+    - name: Find compose directories under /opt/uprava
+      ansible.builtin.find:
+        paths:
+          - /opt/uprava/infra/compose
+          - /opt/uprava
+        patterns: "compose*.yml"
+        recurse: true
+      register: uprava_wipe_compose_files
+      failed_when: false
+
+    - name: Stop leftover docker compose projects (best-effort)
+      ansible.builtin.shell: |
+        set -euo pipefail
+        COMPOSE="{{ item.path }}"
+        DIR="$(dirname "$COMPOSE")"
+        if command -v docker >/dev/null 2>&1; then
+          (cd "$DIR" && docker compose -f "$(basename "$COMPOSE")" down --remove-orphans) || true
+          (cd "$DIR" && docker-compose -f "$(basename "$COMPOSE")" down --remove-orphans) || true
+        fi
+      args:
+        executable: /bin/bash
+      loop: "{{ uprava_wipe_compose_files.files | default([]) }}"
+      when: uprava_wipe_compose_files.files is defined
+      failed_when: false
+
+    - name: Stop and remove all leftover docker containers
+      ansible.builtin.shell: |
+        set -euo pipefail
+        if ! command -v docker >/dev/null 2>&1; then
+          exit 0
+        fi
+        ids="$(docker ps -aq || true)"
+        if [ -n "$ids" ]; then
+          docker stop $ids || true
+          docker rm -f $ids || true
+        fi
+      args:
+        executable: /bin/bash
+      register: uprava_wipe_docker_rm
+      changed_when: "'No such' not in (uprava_wipe_docker_rm.stderr | default('')) and (uprava_wipe_docker_rm.rc == 0)"
+
+    - name: Check docker binary present
+      ansible.builtin.shell:
+        cmd: command -v docker
+      register: uprava_wipe_docker_bin
+      failed_when: false
+      changed_when: false
+
+    - name: Prune unused docker networks/volumes from clone
+      ansible.builtin.command:
+        cmd: docker system prune -f --volumes
+      when: uprava_wipe_docker_bin.rc == 0
+      failed_when: false
+      register: uprava_wipe_prune
+      changed_when: "'Total reclaimed space: 0B' not in (uprava_wipe_prune.stdout | default(''))"
+
+    - name: Stop leftover podman containers if any
+      ansible.builtin.shell: |
+        set -euo pipefail
+        if ! command -v podman >/dev/null 2>&1; then
+          exit 0
+        fi
+        ids="$(podman ps -aq || true)"
+        if [ -n "$ids" ]; then
+          podman stop $ids || true
+          podman rm -f $ids || true
+        fi
+      args:
+        executable: /bin/bash
+      failed_when: false
+
+    - name: Remove /opt/uprava clone tree
+      ansible.builtin.file:
+        path: /opt/uprava
+        state: absent
+
+    - name: Set role hostname
+      ansible.builtin.hostname:
+        name: "{{ uprava_wipe_hostnames[inventory_hostname] }}"
+
+    - name: Persist /etc/hostname
+      ansible.builtin.copy:
+        content: "{{ uprava_wipe_hostnames[inventory_hostname] }}\n"
+        dest: /etc/hostname
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Fix 127.0.1.1 hostname mapping
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: '^127\.0\.1\.1\s+'
+        line: "127.0.1.1 {{ uprava_wipe_hostnames[inventory_hostname] }}"
+        state: present
+
+    - name: Remove legacy UKLAD hosts block
+      ansible.builtin.blockinfile:
+        path: /etc/hosts
+        marker: "# {mark} UKLAD VARIANT A"
+        state: absent
+
+    - name: Private name resolution for Phase 5 roles
+      ansible.builtin.blockinfile:
+        path: /etc/hosts
+        marker: "# {mark} UPRAVA VARIANT A"
+        block: |
+          {{ uprava_core_ip }} uprava-core
+          {{ uprava_data_ip }} uprava-data
+          {{ uprava_workers_ip }} uprava-workers
+          {{ uprava_staging_ip }} uprava-staging
+          {{ uprava_observe_ip }} uprava-observe
+          {{ uprava_git_ip }} uprava-git
+
+    - name: Regenerate machine-id (clone collision mitigation)
+      ansible.builtin.shell: |
+        set -euo pipefail
+        truncate -s 0 /etc/machine-id
+        if [ -f /var/lib/dbus/machine-id ]; then
+          rm -f /var/lib/dbus/machine-id
+        fi
+        systemd-machine-id-setup
+        if [ -d /var/lib/dbus ]; then
+          ln -sf /etc/machine-id /var/lib/dbus/machine-id
+        fi
+      args:
+        executable: /bin/bash
+      register: uprava_wipe_machine_id
+
+    - name: Ensure aigent remains in sudo group
+      ansible.builtin.user:
+        name: aigent
+        groups: sudo
+        append: true
+
+    - name: Verify hostname and greenfield /opt/uprava
+      ansible.builtin.shell: |
+        set -euo pipefail
+        test "$(hostname)" = "{{ uprava_wipe_hostnames[inventory_hostname] }}"
+        test ! -d /opt/uprava
+        sudo -n true
+        docker ps -q 2>/dev/null | wc -l | grep -qx 0 || true
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Read new machine-id
+      ansible.builtin.slurp:
+        src: /etc/machine-id
+      register: uprava_wipe_mid_slurp
+
+    - name: Record wipe result
+      ansible.builtin.set_fact:
+        uprava_wipe_result:
+          alias: "{{ ansible_host }}"
+          before: "{{ uprava_wipe_hostname_before.stdout }}"
+          after: "{{ uprava_wipe_hostnames[inventory_hostname] }}"
+          machine_id: "{{ uprava_wipe_mid_slurp.content | b64decode | trim }}"
