@@ -177,7 +177,23 @@ Plans:
 **Goal:** Workers + sandbox; coding runtime adapter; preview ports/TTL/quotas; pathGuard; MR/review/merge → Approvals + Core transitions.
 **Depends on:** Phase 4
 **Requirements:** CODE-01, CODE-02, CODE-03, CODE-04, CODE-05, PLT-04
-**Plans:** TBD
+**Plans:** 14 plans
+
+Plans:
+- [ ] 05-01-PLAN.md — Nyquist Wave 0 stubs (CODE/PLT)
+- [ ] 05-02-PLAN.md — Disks partition + wipe/rename vm212–215
+- [ ] 05-03-PLAN.md — Inventory + firewall workers↛data (PLT-04)
+- [ ] 05-04-PLAN.md — GitLab CE Omnibus on uprava-git (CODE-05)
+- [ ] 05-05-PLAN.md — Podman workers + staging nginx + observe scrape
+- [ ] 05-06-PLAN.md — Alembic jobs/previews/SecretReference + worker_prices
+- [ ] 05-07-PLAN.md — Worker Controller + stub adapter + Core client
+- [ ] 05-08-PLAN.md — Gateway coding tools + OPA + kill switches
+- [ ] 05-09-PLAN.md — Orch pathGuard/ports/preview (CODE-03)
+- [ ] 05-10-PLAN.md — GitLab ephemeral tokens + MR trusted adapter
+- [ ] 05-11-PLAN.md — OpenHands + browser sandbox profiles
+- [ ] 05-12-PLAN.md — Merge Approvals + worker COST-01
+- [ ] 05-13-PLAN.md — LangGraph OWNER_DIRECTED + CLIENT_DELIVERY coding
+- [ ] 05-14-PLAN.md — Owner UI coding.html + Nyquist gate
 
 ### Phase 6: Channels & shop intake (M5)
 
