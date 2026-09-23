@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: Phase 5 prep locked — ready for plan-phase
-last_updated: "2026-09-23T21:10:00Z"
+last_updated: "2026-09-23T21:42:57.747Z"
 progress:
-  total_phases: 8
+  total_phases: 11
   completed_phases: 4
-  total_plans: 28
+  total_plans: 43
   completed_plans: 28
-  percent: 50
+  percent: 36
 ---
 
 # STATE — Управа

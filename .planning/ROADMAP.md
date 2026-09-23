@@ -180,21 +180,54 @@ Plans:
 **Plans:** 15 plans
 
 Plans:
+**Wave 1**
+
 - [ ] 05-01-PLAN.md — Nyquist Wave 0 stubs (CODE/PLT)
 - [ ] 05-02-PLAN.md — Disks partition + wipe/rename vm212–215
 - [ ] 05-03-PLAN.md — Inventory + firewall workers↛data (PLT-04)
-- [ ] 05-04-PLAN.md — GitLab CE Omnibus on uprava-git (CODE-05)
-- [ ] 05-05-PLAN.md — Podman workers + staging nginx + observe scrape
 - [ ] 05-06-PLAN.md — Alembic jobs/previews/SecretReference + worker_prices
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 05-04-PLAN.md — GitLab CE Omnibus on uprava-git (CODE-05)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 05-05-PLAN.md — Podman workers + staging nginx + observe scrape
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
 - [ ] 05-07-PLAN.md — WC + stub + Core client + artifact volume API (D-14)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
 - [ ] 05-08-PLAN.md — Gateway coding tools + OPA + kill switches
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
 - [ ] 05-09-PLAN.md — Orch pathGuard/ports/preview on staging (CODE-03)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+
 - [ ] 05-10-PLAN.md — GitLab ephemeral tokens + MR trusted adapter
 - [ ] 05-11-PLAN.md — OpenHands + browser sandbox profiles
+
+**Wave 8** *(blocked on Wave 7 completion)*
+
 - [ ] 05-12-PLAN.md — Merge Approvals + worker COST-01
+
+**Wave 9** *(blocked on Wave 8 completion)*
+
 - [ ] 05-13-PLAN.md — LangGraph OWNER_DIRECTED + CLIENT_DELIVERY coding
+
+**Wave 10** *(blocked on Wave 9 completion)*
+
 - [ ] 05-14-PLAN.md — Owner UI coding.html (UI-SPEC)
+
+**Wave 11** *(blocked on Wave 10 completion)*
+
 - [ ] 05-15-PLAN.md — Nyquist unskip + VALIDATION sign-off
+
 ### Phase 6: Channels & shop intake (M5)
 
 **Goal:** Telegram approvals; OWNER_DIRECTED / CLIENT_DELIVERY intake UX via Tool Gateway; external client handoff modes.
@@ -225,6 +258,7 @@ Plans:
 **Source:** Owner UAT Phase 3 (2026-09-21) — отклонено для текущей фазы как out of scope минимального UI.
 
 Plans:
+
 - [ ] TBD (promote with /gsd:review-backlog when ready)
 
 ### Phase 999.5: Owner UI polish — Phase 4 UI-REVIEW (BACKLOG)
@@ -235,6 +269,7 @@ Plans:
 **Source:** `/gsd-ui-review 4` (2026-09-22) — не блокеры Phase 5; polish вне Runtime/Gateway scope.
 
 Plans:
+
 - [ ] TBD (promote with /gsd:review-backlog when ready)
 
 ### Phase 999.6: Revisit optional agent/planning tooling (BACKLOG)
@@ -258,6 +293,7 @@ Plans:
 **Decision criteria when promoting:** planning friction on large monorepo; agent token cost vs index freshness; no impact on Worker/GitLab/OpenHands acceptance.
 
 Plans:
+
 - [ ] TBD (promote with /gsd:review-backlog when ready)
 
 ## Success criteria (near-term)
