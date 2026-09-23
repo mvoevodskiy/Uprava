@@ -2,8 +2,8 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 5 UI-SPEC approved — ready for plan-phase
-last_updated: "2026-09-22T12:20:00Z"
+status: Phase 5 prep locked — ready for plan-phase
+last_updated: "2026-09-23T21:10:00Z"
 progress:
   total_phases: 8
   completed_phases: 4
@@ -30,12 +30,10 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Now
 
-- Next: `/gsd-plan-phase 5` — Shared coding kernel (SPEC + CONTEXT + UI-SPEC)
-- Resume: `.planning/phases/05-shared-coding-kernel-m4/05-UI-SPEC.md`
+- Next: `/gsd-plan-phase 5` — Wave 0 infra first (disks, wipe/rename 212–215, GitLab CE, firewall)
+- Resume: `.planning/phases/05-shared-coding-kernel-m4/05-OWNER-PREP.md` §8 + SPEC/CONTEXT/UI-SPEC
+- Hosts vm212–215 resources verified; wipe authorized; forge = GitLab CE on vm215
 - UI contract: `05-UI-SPEC.md` (status approved)
-- Phase 4 secured: `04-SECURITY.md` threats_open: 0 (2026-09-22)
-- Ops: `docs/ops/opa-m1.md` (force-recreate + Decision probe); local dev needs OPA on `:8181`
-- Owner: EDGE cutover (`infra/edge/CUTOVER.md`) — parallel; provision workers/staging/observe hosts
 - Optional: off-box encrypted backup destination (still TODO)
 - Backlog 999.4: Initiatives list pagination + filter (не сейчас)
 - Backlog 999.5: Owner UI polish from Phase 4 UI-REVIEW (не сейчас)
@@ -49,6 +47,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | Phase 5 prep §8 locked: Wave 0 infra; core artifacts; provisional worker rates; OH+LiteLLM; wipe 212–215; LAN HTTP |
 | 2026-09-22 | Phase 5 forge lock **A**: GitLab CE self-hosted primary (`uprava-git`); supersedes discuss GitFlic-only; SPEC 17 req; D-41/D-42 |
 | 2026-09-22 | Phase 5 discuss: D-01..D-40 — WC Python on workers; Podman no DinD; OpenHands per-job; orch sidecar; jobs in Postgres; preview on staging LAN; SOPS+GitFlic; OPA stage gates; OWNER_DIRECTED+CLIENT_DELIVERY graphs; YAML worker cost; stub in CI |
 | 2026-09-22 | Phase 5 SPEC: 16 requirements (full M4 DoD + CODE-01..05 + PLT-04 + 3 hosts) |

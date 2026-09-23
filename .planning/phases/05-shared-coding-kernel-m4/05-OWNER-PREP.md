@@ -217,10 +217,81 @@ Suggested mounts: core `/opt/uprava` or `/var/lib/uprava`; data DB paths; worker
 - [x] **Forge lock A** — GitLab CE primary
 - [x] Create `uprava-git` VM (`vm215`, 6c / ~16G / 120G data) — resources OK 2026-09-23
 - [x] vm213 / vm214 SSH up — resources OK 2026-09-23
-- [ ] Remaining prep (cost rates, artifact store, OH pull, …)
-- [ ] Execute: partition data disks + wipe/rename 212–215 + Ansible
+- [x] Remaining prep batch (2026-09-24) — see **§8**
+- [ ] Execute Wave 0 (via `/gsd-plan-phase 5`): partition + wipe/rename 212–215 + Ansible + GitLab CE
 
-Do **not** start destructive cleanup of 212–214 until forge lock + 213/214 reachable (or explicit Owner go-ahead).
+Destructive wipe **authorized** (Owner: no needed data on 212–215).
+
+---
+
+## 8. Prep decisions LOCKED (Owner 2026-09-24)
+
+| # | Lock | Notes |
+|---|------|--------|
+| 0 | Wave 0 = **infra only** | partition, wipe/rename, inventory, firewall, GitLab CE, mounts, observe scrape — no coding E2E in Wave 0 |
+| 1 | Artifacts = **core local volume** | path under core data disk; Core API/presign. **Migration later:** yes — if Wave 1+ keeps storage behind Core interface, move to MinIO/S3 = config + copy blobs + dual-read window; **medium** effort, not rewrite kernel |
+| 2 | Provisional YAML worker rates | see §8.1 — **accounting signal**, not billing; cannot bankrupt; missing rate → skip write + metric (same spirit as model prices), job still runs |
+| 3 | OpenHands = pinned official image | see §8.2 |
+| 4 | OH LLM via **LiteLLM/Core** | no API keys in job env |
+| 5 | Core↔WC = **shared service token** | secrets/variant-a |
+| 6 | Canonical mountpoints | §4 / prior list |
+| 7 | GitLab **CE Omnibus** pinned | RESEARCH picks version |
+| 8 | **LAN HTTP**; TLS only on EDGE nginx for public | TLS≈SSL family; Owner: EDGE cert later; inside LAN HTTP enough |
+| 9 | **Wipe 212–215 OK** | no valuable data |
+| 10 | `secrets.yml` now; age/SOPS when ready | not Wave 0 blocker |
+| 11 | Preview `http://192.168.33.213:<port>/` | **DNS later:** yes — change hostname in config/nginx/UI; ports/allocator unchanged; **low** complexity |
+| 12 | Executor creates GitLab fixtures | after GitLab up |
+| 13 | Prom+Grafana+exporters | no job alerts |
+
+### 8.1 Worker/infra rates — how to think (Owner Q)
+
+**Что это:** числа в YAML → `cost_attributions.amount_minor` (копейки RUB), чтобы видеть «сколько сожгли worker/preview», как model prices в `llm/pricing/model_prices.yaml`.
+
+**Откуда брать:** не из прайса облака обязательно. Phase 5 = **provisional** (черновик):
+- цель — **относительные** сравнения (этот Task дороже того), не выставление счетов клиенту;
+- завысили → в отчётах страшные цифры, **работа не стопорится**;
+- занизили / нет цены → attribution skip + metric (как model без price), **job не падает**.
+
+**Не разорит и не заблокирует**, если:
+1. Rates только для учёта (нет auto kill-scale по worker cost в Phase 5 — kill-scale = Phase 7 / commercial).  
+2. Writer best-effort / skip-on-missing — не fail-closed на coding.  
+3. Ставите **низкие** provisional значения и правите YAML когда появятся реальные kWh/VPS цифры.
+
+**★ Defaults для plan (Owner принял 2A — defaults плана):**
+
+```yaml
+# worker_prices.yaml (provisional: true) — RUB minor
+currency: RUB
+provisional: true
+# wall-clock billing per minute of job class
+classes:
+  coding_default:
+    minor_per_minute: 50      # 0.50 RUB/min ≈ 30 RUB/hour wall — signal only
+  browser_default:
+    minor_per_minute: 80
+  preview_default:
+    minor_per_hour: 20        # 0.20 RUB/hour preview slot
+# flat alternative also OK in plan: minor_per_job: 100
+```
+
+Позже Owner может подставить: (доля VPS ₽/час × утилизация) или «хочу видеть X». Пока **эти defaults — lock**.
+
+### 8.2 What is OpenHands? (Owner Q)
+
+**OpenHands** — готовый **coding agent** (open-source): в sandbox пишет/правит код, гоняет команды, открывает PR/MR. В Управе это **replaceable worker capability** (ADR-021 / Bootstrap), не control plane и не SoT статусов. Phase 5: Controller поднимает **per-job container** с OH; статусы Task только Core/Gateway.
+
+Docs: https://github.com/OpenHands/OpenHands  
+
+### 8.3 TLS / SSL (Owner Q)
+
+Да: в быту «SSL» = семейство **TLS**. Сертификат на **EDGE nginx** для публички — правильно. **Внутри LAN** Wave 0/Phase 5: HTTP к staging preview и GitLab — OK.
+
+### 8.4 Artifact → object store later; Preview → DNS later
+
+| Change | Feasibility | Rough effort |
+|--------|-------------|--------------|
+| Core volume → MinIO/S3 | Yes if API is `put/get/presign` behind Core | Medium (migration job + config) |
+| LAN IP preview → DNS name | Yes (`uprava-staging.lan` or EDGE host) | Low (config/UI base URL) |
 
 ---
 
@@ -257,5 +328,5 @@ Do **not** start destructive cleanup of 212–214 until forge lock + 213/214 rea
 
 ---
 
-*Phase: 05-shared-coding-kernel-m4*  
-*Next: Owner continues prep (uprava-git VM, 213/214, rates, …) → plan-phase / execute*
+*Updated: 2026-09-24 — prep §8 locked; next `/gsd-plan-phase 5`*  
+*Phase: 05-shared-coding-kernel-m4*
