@@ -1,8 +1,8 @@
 # Phase 5 — Owner prep & execution instructions (locked inputs)
 
-**Updated:** 2026-09-22 (evening)  
-**Status:** forge **LOCKED A** (GitLab CE); continue other prep; wait for uprava-git VM + 213/214 before wipe  
-**Sources:** Owner chat + `05-SPEC.md` / `05-CONTEXT.md` (D-01…D-40)
+**Updated:** 2026-09-23  
+**Status:** forge **LOCKED A**; vm212–215 resources **verified OK**; next — remaining prep answers / partition+wipe execute  
+**Sources:** Owner chat + `05-SPEC.md` / `05-CONTEXT.md` (D-01…D-42)
 
 This file is the **execution-facing checklist** for infra/forge/secrets. Planner/executor MUST follow locked rows; do not re-ask.
 
