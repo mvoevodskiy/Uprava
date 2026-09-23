@@ -1,0 +1,88 @@
+---
+# Wave 0 — partition + mount raw data disks on Phase 5 hosts.
+# Never formats the root filesystem. Never wipes product data on core/data.
+#
+# Canonical mounts (OWNER-PREP §4 / Wave 0):
+#   core    → /var/lib/uprava          (keeps existing /opt/uprava deploy)
+#   data    → /var/lib/uprava-data     (keeps live /var/lib/docker volumes)
+#   workers → /var/lib/containers      (+ workspaces/)
+#   staging → /var/lib/uprava-staging
+#   observe → /var/lib/uprava-observe
+#   git     → /var/opt/gitlab
+
+- name: Wave 0 disks — uprava-core
+  hosts: uprava_core
+  gather_facts: true
+  become: true
+  roles:
+    - role: uprava_disk
+      vars:
+        uprava_disk_device: sdc
+        uprava_disk_mountpoint: /var/lib/uprava
+        uprava_disk_subdirs:
+          - artifacts
+
+- name: Wave 0 disks — uprava-data
+  hosts: uprava_data
+  gather_facts: true
+  become: true
+  roles:
+    - role: uprava_disk
+      vars:
+        uprava_disk_device: sdb
+        uprava_disk_mountpoint: /var/lib/uprava-data
+        uprava_disk_subdirs:
+          - postgres
+          - redis
+
+- name: Wave 0 disks — uprava-workers
+  hosts: uprava_workers
+  gather_facts: true
+  become: true
+  roles:
+    - role: uprava_disk
+      vars:
+        uprava_disk_device: sdc
+        uprava_disk_mountpoint: /var/lib/containers
+        uprava_disk_subdirs:
+          - workspaces
+
+- name: Wave 0 disks — uprava-staging
+  hosts: uprava_staging
+  gather_facts: true
+  become: true
+  roles:
+    - role: uprava_disk
+      vars:
+        uprava_disk_device: sdc
+        uprava_disk_mountpoint: /var/lib/uprava-staging
+        uprava_disk_subdirs:
+          - nginx
+          - previews
+
+- name: Wave 0 disks — uprava-observe
+  hosts: uprava_observe
+  gather_facts: true
+  become: true
+  roles:
+    - role: uprava_disk
+      vars:
+        uprava_disk_device: sdb
+        uprava_disk_mountpoint: /var/lib/uprava-observe
+        uprava_disk_subdirs:
+          - prometheus
+          - grafana
+
+- name: Wave 0 disks — uprava-git
+  hosts: uprava_git
+  gather_facts: true
+  become: true
+  roles:
+    - role: uprava_disk
+      vars:
+        uprava_disk_device: sdb
+        uprava_disk_mountpoint: /var/opt/gitlab
+        # GitLab Omnibus owns /var/opt/gitlab after install (05-04)
+        uprava_disk_mount_owner: root
+        uprava_disk_mount_group: root
+        uprava_disk_mount_mode: "0755"

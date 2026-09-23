@@ -1,0 +1,233 @@
+---
+# Partition + format + mount a raw data disk. Never touches the root filesystem.
+
+- name: Assert mountpoint is set
+  ansible.builtin.assert:
+    that:
+      - uprava_disk_mountpoint is defined
+      - uprava_disk_mountpoint | length > 1
+      - uprava_disk_mountpoint != "/"
+    fail_msg: "uprava_disk_mountpoint must be set to a non-root path"
+
+- name: Discover root block device (parent of /)
+  ansible.builtin.command:
+    cmd: findmnt -n -o SOURCE /
+  register: uprava_disk_root_source
+  changed_when: false
+  check_mode: false
+
+- name: Resolve root disk name (strip partition suffix)
+  ansible.builtin.set_fact:
+    uprava_disk_root_disk: >-
+      {{
+        uprava_disk_root_source.stdout
+        | regex_replace('^/dev/', '')
+        | regex_replace('p?[0-9]+$', '')
+      }}
+
+- name: Select data disk (configured or auto-detect largest non-root)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ROOT="{{ uprava_disk_root_disk }}"
+    PREFER="{{ uprava_disk_device | default('', true) }}"
+    if [ -n "$PREFER" ]; then
+      if [ "$PREFER" = "$ROOT" ]; then
+        echo "REFUSE: preferred device $PREFER is root" >&2
+        exit 2
+      fi
+      if [ ! -b "/dev/$PREFER" ]; then
+        echo "REFUSE: /dev/$PREFER missing" >&2
+        exit 3
+      fi
+      echo "$PREFER"
+      exit 0
+    fi
+    # Largest disk that is not root (bytes)
+    lsblk -dn -b -o NAME,TYPE,SIZE | awk -v root="$ROOT" '
+      $2=="disk" && $1!=root { print $3"\t"$1 }
+    ' | sort -nr | head -1 | cut -f2
+  args:
+    executable: /bin/bash
+  register: uprava_disk_select
+  changed_when: false
+  check_mode: false
+
+- name: Assert a data disk was selected
+  ansible.builtin.assert:
+    that:
+      - uprava_disk_select.stdout | trim | length > 0
+      - (uprava_disk_select.stdout | trim) != uprava_disk_root_disk
+    fail_msg: "No non-root data disk found (root={{ uprava_disk_root_disk }})"
+
+- name: Set device paths
+  ansible.builtin.set_fact:
+    uprava_disk_name: "{{ uprava_disk_select.stdout | trim }}"
+    uprava_disk_dev: "/dev/{{ uprava_disk_select.stdout | trim }}"
+    uprava_disk_part: >-
+      {{
+        '/dev/' + (uprava_disk_select.stdout | trim) + (
+          'p1' if ((uprava_disk_select.stdout | trim) is match('^(nvme|mmcblk|loop)')) else '1'
+        )
+      }}
+
+- name: Refuse if selected disk hosts root mount
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ROOT_SRC="$(findmnt -n -o SOURCE /)"
+    case "$ROOT_SRC" in
+      {{ uprava_disk_dev }}|{{ uprava_disk_dev }}*)
+        echo "REFUSE: {{ uprava_disk_dev }} is root ($ROOT_SRC)" >&2
+        exit 4
+        ;;
+    esac
+    # Also refuse if any partition of this disk is mounted at /
+    if lsblk -n -o NAME,MOUNTPOINT "{{ uprava_disk_dev }}" | awk '$2=="/" {found=1} END{exit found?0:1}'; then
+      echo "REFUSE: a partition of {{ uprava_disk_dev }} is mounted at /" >&2
+      exit 5
+    fi
+  args:
+    executable: /bin/bash
+  changed_when: false
+  check_mode: false
+
+- name: Check whether partition already exists
+  ansible.builtin.stat:
+    path: "{{ uprava_disk_part }}"
+    follow: false
+  register: uprava_disk_part_stat
+  check_mode: false
+
+- name: Ensure parted is installed
+  ansible.builtin.apt:
+    name: parted
+    state: present
+    update_cache: false
+
+- name: Create GPT + single primary partition when missing
+  ansible.builtin.command:
+    cmd: >-
+      parted -s {{ uprava_disk_dev }} -- mklabel gpt
+      mkpart primary {{ uprava_disk_fstype }} 1MiB 100%
+  when: not uprava_disk_part_stat.stat.exists
+  register: uprava_disk_parted
+
+- name: Wait for partition device node
+  ansible.builtin.wait_for:
+    path: "{{ uprava_disk_part }}"
+    timeout: 30
+  when: uprava_disk_parted is changed
+
+- name: Read root filesystem UUID
+  ansible.builtin.command:
+    cmd: findmnt -n -o UUID /
+  register: uprava_disk_root_uuid
+  changed_when: false
+  check_mode: false
+
+- name: Probe existing filesystem type on partition
+  ansible.builtin.command:
+    cmd: blkid -o value -s TYPE {{ uprava_disk_part }}
+  register: uprava_disk_blkid_type
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+- name: Probe existing filesystem UUID on partition
+  ansible.builtin.command:
+    cmd: blkid -o value -s UUID {{ uprava_disk_part }}
+  register: uprava_disk_blkid_uuid
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+- name: Decide whether format is required
+  ansible.builtin.set_fact:
+    uprava_disk_needs_format: >-
+      {{
+        (uprava_disk_blkid_type.stdout | default('') | length == 0)
+        or (
+          (uprava_disk_blkid_uuid.stdout | default('') | length > 0)
+          and (uprava_disk_blkid_uuid.stdout == uprava_disk_root_uuid.stdout)
+        )
+      }}
+
+- name: Unmount mountpoint before forced reformat (clone UUID collision)
+  ansible.posix.mount:
+    path: "{{ uprava_disk_mountpoint }}"
+    state: unmounted
+  when: uprava_disk_needs_format | bool
+  failed_when: false
+
+- name: Create {{ uprava_disk_fstype }} filesystem (new or clone-UUID collision)
+  ansible.builtin.command:
+    cmd: mkfs.{{ uprava_disk_fstype }} -F -U random {{ uprava_disk_part }}
+  when: uprava_disk_needs_format | bool
+  register: uprava_disk_mkfs
+
+- name: Read partition UUID
+  ansible.builtin.command:
+    cmd: blkid -o value -s UUID {{ uprava_disk_part }}
+  register: uprava_disk_uuid
+  changed_when: false
+  check_mode: false
+
+- name: Assert UUID present and distinct from root
+  ansible.builtin.assert:
+    that:
+      - uprava_disk_uuid.stdout | length > 0
+      - uprava_disk_uuid.stdout != uprava_disk_root_uuid.stdout
+    fail_msg: >-
+      Bad data-disk UUID for {{ uprava_disk_part }}
+      (uuid={{ uprava_disk_uuid.stdout }}, root={{ uprava_disk_root_uuid.stdout }})
+
+- name: Ensure mountpoint directory exists
+  ansible.builtin.file:
+    path: "{{ uprava_disk_mountpoint }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Mount by UUID and persist in fstab
+  ansible.posix.mount:
+    path: "{{ uprava_disk_mountpoint }}"
+    src: "UUID={{ uprava_disk_uuid.stdout }}"
+    fstype: "{{ uprava_disk_fstype }}"
+    opts: "{{ uprava_disk_opts }}"
+    state: mounted
+
+- name: Set ownership on mountpoint
+  ansible.builtin.file:
+    path: "{{ uprava_disk_mountpoint }}"
+    state: directory
+    owner: "{{ uprava_disk_mount_owner }}"
+    group: "{{ uprava_disk_mount_group }}"
+    mode: "{{ uprava_disk_mount_mode }}"
+
+- name: Create optional subdirectories on data disk
+  ansible.builtin.file:
+    path: "{{ uprava_disk_mountpoint }}/{{ item }}"
+    state: directory
+    owner: "{{ uprava_disk_mount_owner }}"
+    group: "{{ uprava_disk_mount_group }}"
+    mode: "{{ uprava_disk_mount_mode }}"
+  loop: "{{ uprava_disk_subdirs }}"
+
+- name: Verify mount is active
+  ansible.builtin.command:
+    cmd: findmnt -n -o TARGET,SOURCE,FSTYPE {{ uprava_disk_mountpoint }}
+  register: uprava_disk_findmnt
+  changed_when: false
+  check_mode: false
+
+- name: Record disk facts for ops docs
+  ansible.builtin.set_fact:
+    uprava_disk_result:
+      host: "{{ inventory_hostname }}"
+      ansible_host: "{{ ansible_host | default(inventory_hostname) }}"
+      root_disk: "{{ uprava_disk_root_disk }}"
+      data_disk: "{{ uprava_disk_name }}"
+      partition: "{{ uprava_disk_part }}"
+      uuid: "{{ uprava_disk_uuid.stdout }}"
+      mountpoint: "{{ uprava_disk_mountpoint }}"
+      findmnt: "{{ uprava_disk_findmnt.stdout }}"

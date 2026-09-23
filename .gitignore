@@ -18,3 +18,5 @@ secrets/*.enc.yaml
 .coverage
 htmlcov/
 var/
+
+.venv-ansible-wave0/

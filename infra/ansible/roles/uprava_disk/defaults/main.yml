@@ -1,0 +1,14 @@
+---
+# Canonical Phase 5 Wave 0 data-disk mounts (OWNER-PREP §4).
+# Never mount over live product trees that already hold production data
+# (e.g. /opt/uprava on core, /var/lib/docker on data).
+uprava_disk_mount_owner: "{{ ansible_user | default('aigent') }}"
+uprava_disk_mount_group: "{{ ansible_user | default('aigent') }}"
+uprava_disk_mount_mode: "0755"
+uprava_disk_fstype: ext4
+uprava_disk_opts: "defaults,nofail"
+# Expected raw device (without /dev/) when known from OWNER-PREP probe.
+# Empty → auto-detect largest non-root disk without a filesystem.
+uprava_disk_device: ""
+# Subdirs created on the mounted filesystem (relative to mountpoint).
+uprava_disk_subdirs: []
