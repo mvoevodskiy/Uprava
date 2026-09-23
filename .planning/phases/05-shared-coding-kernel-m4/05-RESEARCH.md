@@ -552,22 +552,19 @@ privileged: false
 
 **If empty table were required:** Not empty — these need execute-time confirm / Wave 0 probes.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **OpenHands headless job contract**
-   - What we know: Official images + DockerWorkspace docs; per-job container locked.
-   - What's unclear: Exact env/CLI to run one-shot “implement task → commit” without UI; LiteLLM base URL injection shape.
-   - Recommendation: Spike in Wave after stub WC green; pin image digest; document adapter env contract in PLAN.
+1. **OpenHands headless job contract** — **RESOLVED**
+   - **Decision:** Spike and lock the one-shot env/CLI contract in plan **05-11** Task 1 (`workers/adapters/openhands.py` + `docs/ops/openhands-m4.md`): pinned `ghcr.io/openhands/openhands:1.16.0` (+ digest at pull); LiteLLM/Core base URL + job-scoped non-root credentials only; no provider API keys / no `DATABASE_URL` in job env (OWNER-PREP §8 locks 3–4). CI remains stub (`D-40`); live OH is `@pytest.mark.lan` / `UPRAVA_OH_SMOKE=1`.
+   - **Closed by:** 05-11 PLAN + OWNER-PREP §8.2.
 
-2. **Preview process model on staging**
-   - What we know: Donor uses compose + nginx snippets; SPEC allows nginx reverse-proxy.
-   - What's unclear: Always compose vs single-process preview for fixture apps.
-   - Recommendation: Start with nginx→allocated port + simple static/fixture server; compose later if needed.
+2. **Preview process model on staging** — **RESOLVED**
+   - **Decision:** Phase 5 uses **nginx reverse-proxy → allocated LAN port** with a **single-process / static-or-fixture preview server** (not full compose-per-preview). Orch writes nginx upstream snippets for ports in 30000–30199; compose-based multi-service previews are **out of scope** until a later phase if needed.
+   - **Closed by:** D-16 + 05-09 PLAN (preview.ts + `uprava_staging` nginx) / RESEARCH Discretion.
 
-3. **SecretReference schema detail**
-   - What we know: Tech Spec §56 URI shape; no table yet.
-   - What's unclear: Columns (provider, uri, scope, expires_at, ciphertext ref).
-   - Recommendation: Minimal table + GitLab token mint receipts; SOPS files for bot root secrets.
+3. **SecretReference schema detail** — **RESOLVED**
+   - **Decision (mint-receipt schema):** Alembic `0005_coding_jobs` table `core.secret_references` columns: `id` (UUID PK), `provider` (`gitlab_ce`), `uri` (Tech Spec §56 shape), `scope`, `expires_at`, `job_id` (nullable FK), `meta` JSONB holding **mint receipt id / token handle only** — **no token ciphertext / plaintext PAT in DB**. Bot root / long-lived forge secrets stay in **SOPS+age / `secrets.yml` mounts** (D-19); ephemeral Project Access Tokens are minted at job start and referenced by receipt id (plan 05-10).
+   - **Closed by:** D-19 + 05-06 PLAN Task 1 + 05-10 token mint.
 
 ## Environment Availability
 
