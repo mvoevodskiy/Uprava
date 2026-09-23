@@ -177,12 +177,12 @@ Plans:
 **Goal:** Workers + sandbox; coding runtime adapter; preview ports/TTL/quotas; pathGuard; MR/review/merge → Approvals + Core transitions.
 **Depends on:** Phase 4
 **Requirements:** CODE-01, CODE-02, CODE-03, CODE-04, CODE-05, PLT-04
-**Plans:** 15 plans
+**Plans:** 1/15 plans executed
 
 Plans:
 **Wave 1**
 
-- [ ] 05-01-PLAN.md — Nyquist Wave 0 stubs (CODE/PLT)
+- [x] 05-01-PLAN.md — Nyquist Wave 0 stubs (CODE/PLT)
 - [ ] 05-02-PLAN.md — Disks partition + wipe/rename vm212–215
 - [ ] 05-03-PLAN.md — Inventory + firewall workers↛data (PLT-04)
 - [ ] 05-06-PLAN.md — Alembic jobs/previews/SecretReference + worker_prices

@@ -3,12 +3,12 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: Phase 5 planned — ready to execute
-last_updated: "2026-09-24T00:45:00Z"
+last_updated: "2026-09-23T22:10:27.630Z"
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 43
-  completed_plans: 28
+  completed_plans: 29
   percent: 36
 ---
 
@@ -30,9 +30,11 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 5 planned** (2026-09-24) — 15 plans (05-01..05-15) in 11 waves; research + plan-check passed; D-01..D-42 covered.
 
+**Phase 5 execute** — 05-01 Wave 0 Nyquist stubs complete (2026-09-24); 1/15 plans; `nyquist_compliant` false until 05-15.
+
 ## Now
 
-- Next: `/gsd-execute-phase 5` — Wave 0 first (Nyquist stubs ∥ disks/wipe; then firewall/GitLab/WC…)
+- Next: 05-02 (disks/wipe) ∥ continue Wave 0 — then firewall/GitLab/WC…
 - Plans: `.planning/phases/05-shared-coding-kernel-m4/05-*-PLAN.md`
 - Hosts vm212–215 wipe authorized; forge = GitLab CE on vm215; UI-SPEC approved
 - Optional: off-box encrypted backup destination (still TODO)
@@ -46,6 +48,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 05-01: Wave 0 stubs only — no production coding modules; nyquist_compliant false until 05-15 |
+| 2026-09-24 | 05-01: CODE-01..05 / PLT-04 stay open until impl plans unskip green |
 | 2026-09-24 | Phase 5 planned: 15 plans / 11 waves; RESEARCH Open Questions RESOLVED; D-14 artifact API in 05-07; UI/Nyquist split 05-14/05-15 |
 | 2026-09-24 | Phase 5 prep §8 locked: Wave 0 infra; core artifacts; provisional worker rates; OH+LiteLLM; wipe 212–215; LAN HTTP |
 | 2026-09-22 | Phase 5 forge lock **A**: GitLab CE self-hosted primary (`uprava-git`); supersedes discuss GitFlic-only; SPEC 17 req; D-41/D-42 |
@@ -156,3 +160,4 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | 02 | 06 | 5 min | 2 | 9 |
 | 02 | 05 | 3min | 2 | 10 |
 | Phase 04 P07 | 10min | 2 tasks | 11 files |
+| Phase 05 P01 | 4min | 2 tasks | 9 files |
