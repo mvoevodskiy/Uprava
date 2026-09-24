@@ -234,7 +234,7 @@ Plans:
 **Goal:** Owner получает Telegram и VK как полноценные каналы (паритет): approval cards → Core Approval SoT, shop wizard OWNER_DIRECTED/CLIENT_DELIVERY через Gateway, alerts + configurable daily brief, Owner UI «Каналы» + «CEO Chat»; messenger side effects только через Gateway; webhook на EDGE `https://uprava-dev.mp.aaa0.ru`.
 **Depends on:** Phase 5
 **Requirements:** CHAT-01, CHAT-02, CHAT-03
-**Plans:** 9/11 plans executed
+**Plans:** 10/11 plans executed
 
 Plans:
 **Wave 1**
@@ -272,7 +272,7 @@ Plans:
 
 **Wave 9** *(blocked on Wave 8 completion)*
 
-- [ ] 06-10-PLAN.md — Owner UI channels.html + ceo-chat.html
+- [x] 06-10-PLAN.md — Owner UI channels.html + ceo-chat.html
 
 **Wave 10** *(blocked on Wave 9 completion)*
 

@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 6 execute — 06-09 CEO Chat Gateway complete; next 06-10
-last_updated: "2026-09-24T15:36:25.000Z"
+status: Phase 6 execute — 06-10 Owner UI complete; next 06-11
+last_updated: "2026-09-24T15:42:18Z"
 progress:
   total_phases: 12
   completed_phases: 5
   total_plans: 54
-  completed_plans: 52
-  percent: 96
+  completed_plans: 53
+  percent: 98
 ---
 
 # STATE — Управа
@@ -34,13 +34,14 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 6 planned** (2026-09-24) — 11 plans (06-01..06-11) in 11 waves; RESEARCH + PATTERNS + VALIDATION; plan-check passed; D-01..D-20 + CHAT-01/02/03 covered.
 
-**Phase 6 execute** — 06-01..**06-09** complete (2026-09-24); 9/11 plans; CEO Chat Gateway/Runtime; `nyquist_compliant` false until 06-11.
+**Phase 6 execute** — 06-01..**06-10** complete (2026-09-24); 10/11 plans; Owner UI Channels + CEO Chat; `nyquist_compliant` false until 06-11.
 
 ## Now
 
-- Next: **06-10** (Owner UI channels.html + ceo-chat.html) — then Nyquist 06-11…
-- Plans: `.planning/phases/06-channels-shop-intake-m5/06-*-PLAN.md` (11; 9/11 done)
+- Next: **06-11** (Nyquist sign-off + ops + close backlog 999.1)
+- Plans: `.planning/phases/06-channels-shop-intake-m5/06-*-PLAN.md` (11; 10/11 done)
 - Artifacts: SPEC 14 + CONTEXT D-01..D-20 + UI-SPEC + RESEARCH + PATTERNS + VALIDATION (`wave_0_complete: true`)
+- **06-10 done**: `/ui/channels.html` + `/ui/ceo-chat.html`; seven-link nav; Gateway-only; textContent; CHAT-01..03 UI surfaces
 - **06-09 done**: ceo_chat ensure/list + runtime.start|resume ceo_chat meta; fail-closed agent; SPEC-13 / D-14/D-15; CHAT-03 path closed for CEO
 - **06-08 done**: settings.brief.* + Core lifespan brief.daily idempotent tick; approve/deny TG/VK alerts; SPEC-11
 - **06-07 done**: shop wizard OWNER_DIRECTED + CLIENT_DELIVERY×3 via Gateway; autonomous rejected; TG+VK; CHAT-02 closed
@@ -64,6 +65,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 06-10: Channel bound badge = active allowlist peers; kill from Gateway flags; no kill toggles in UI |
+| 2026-09-24 | 06-10: CEO Chat send runtime.start then resume on conflict; textContent only; never LiteLLM from UI |
 | 2026-09-24 | 06-09: CEO Chat send via runtime.start\|resume + ceo_chat meta; list via ceo_chat.message.list; no LiteLLM from UI |
 | 2026-09-24 | 06-09: fail-closed agent bootstrap — prefer credentialed role=ceo; seed uprava-ceo; deny if unconfigured |
 | 2026-09-24 | 06-08: resolve alerts in resolve_approve/reject; Core lifespan brief tick is SoT (not systemd) |
@@ -262,3 +265,4 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | Phase 06 P07 | 7min | 2 tasks | 4 files |
 | Phase 06 P08 | 9min | 2 tasks | 12 files |
 | Phase 06 P09 | 7min | 2 tasks | 7 files |
+| Phase 06 P10 | 4min | 2 tasks | 14 files |
