@@ -2,6 +2,10 @@
 #
 # Default coding job limits. WC enforces docker_socket=false and
 # network_profile package_registry + GitLab CE LAN allowlist.
+#
+# Env inject (D-20/D-42 / CODE-05): Core may pass ephemeral GITLAB_TOKEN only.
+# Never GITLAB_BOT_TOKEN / PRIVATE_TOKEN / root — stripped by sanitize_job_env
+# and OpenHands allowlist (workers/controller/podman_runtime.py, openhands.py).
 
 cpu_limit: 2
 memory_mb: 2048
@@ -15,3 +19,7 @@ network_allowlist:
   - host: uprava-git
     ip: 192.168.33.215
     ports: [80, 443, 22]
+
+# Job env allowlist note (not enforced by YAML — WC/adapters enforce):
+# allowed: GITLAB_TOKEN (ephemeral Project Access Token)
+# denied:  GITLAB_BOT_TOKEN, PRIVATE_TOKEN, GITLAB_ROOT_*

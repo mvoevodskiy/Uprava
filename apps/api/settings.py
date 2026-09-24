@@ -48,8 +48,10 @@ class Settings(BaseSettings):
     # Comma-separated hostnames allowed for http.get_allowlisted (SSRF guard T-04-04)
     external_read_allowlist: str = "example.com,httpbin.org"
 
-    # Phase 5 — GitLab CE LAN forge (05-04 health client; token/MR in 05-10)
+    # Phase 5 — GitLab CE LAN forge (05-04 health; 05-10 token/MR)
     gitlab_base_url: str = "http://192.168.33.215"
+    # uprava-bot PAT — Core only (secrets.yml / GITLAB_BOT_TOKEN); never job env (D-20/D-42)
+    gitlab_bot_token: str = ""
 
     # Phase 5 — Worker Controller thin client (D-01/D-03); Core has no container socket
     wc_base_url: str = "https://192.168.33.212:8443"

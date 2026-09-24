@@ -23,7 +23,8 @@ logger = logging.getLogger(__name__)
 
 OPENHANDS_IMAGE = "ghcr.io/openhands/openhands:1.16.0"
 
-# Explicit allowlist for OH job containers (T-05-11-01 / PLT-04).
+# Explicit allowlist for OH job containers (T-05-11-01 / PLT-04 / T-05-TOK).
+# GITLAB_TOKEN = ephemeral Project Access Token only — never GITLAB_BOT_TOKEN.
 _OH_ENV_ALLOWLIST = frozenset(
     {
         "LLM_BASE_URL",
@@ -34,6 +35,7 @@ _OH_ENV_ALLOWLIST = frozenset(
         "UPRAVA_OH_TASK",
         "UPRAVA_CORE_BASE_URL",
         "LOG_ALL_EVENTS",
+        "GITLAB_TOKEN",  # ephemeral per-job forge token (D-20/D-42)
     }
 )
 
@@ -54,6 +56,11 @@ _PROVIDER_DENY = frozenset(
         "WC_SERVICE_TOKEN",
         "OWNER_API_TOKEN",
         "DOCKER_HOST",
+        "GITLAB_BOT_TOKEN",
+        "GITLAB_ROOT_PASSWORD",
+        "GITLAB_ROOT_TOKEN",
+        "UPRAVA_GITLAB_BOT_TOKEN",
+        "PRIVATE_TOKEN",
     }
 )
 

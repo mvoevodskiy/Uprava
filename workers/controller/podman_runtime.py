@@ -16,7 +16,7 @@ from workers.controller.profiles import SandboxProfile
 
 logger = logging.getLogger(__name__)
 
-# Env keys never passed into job containers (T-05-ISO / PLT-04 / T-05-11-01).
+# Env keys never passed into job containers (T-05-ISO / PLT-04 / T-05-11-01 / T-05-TOK).
 _STRIP_ENV = frozenset(
     {
         "DATABASE_URL",
@@ -34,6 +34,12 @@ _STRIP_ENV = frozenset(
         "GEMINI_API_KEY",
         "AWS_SECRET_ACCESS_KEY",
         "AWS_ACCESS_KEY_ID",
+        # GitLab bot / root — ephemeral GITLAB_TOKEN only in job env (D-20/D-42)
+        "GITLAB_BOT_TOKEN",
+        "GITLAB_ROOT_PASSWORD",
+        "GITLAB_ROOT_TOKEN",
+        "UPRAVA_GITLAB_BOT_TOKEN",
+        "PRIVATE_TOKEN",
     }
 )
 
