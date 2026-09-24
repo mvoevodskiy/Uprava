@@ -68,7 +68,7 @@ Each task was committed atomically:
 1. **Task 1: Verify no Wave 0 skips remain + full channel suite** - `ff392b5` (test)
 2. **Task 2: VALIDATION sign-off + ROADMAP 999.1 + ops doc** - `55e811d` (docs)
 
-**Plan metadata:** (final docs commit in this wave)
+**Plan metadata:** `78f54af` (docs: complete plan)
 
 ## Files Created/Modified
 
