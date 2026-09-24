@@ -249,6 +249,7 @@ Plans:
 - 999.4 Owner Initiatives list: pagination + filter (UAT Phase 3 — вне минимального list/create/card)
 - 999.5 Owner UI polish from Phase 4 UI-REVIEW (17/24) — credential badges, token-gate copy, mobile nav
 - 999.6 Revisit optional agent/planning tooling (Graphify, intel maps, CodeGraph) after all active phases
+- 999.7 External partner-funded initiative type (full ops stack on partner)
 
 ### Phase 999.4: Owner Initiatives list pagination and filters (BACKLOG)
 
@@ -296,6 +297,21 @@ Plans:
 
 - [ ] TBD (promote with /gsd:review-backlog when ready)
 
+### Phase 999.7: External partner-funded initiative type (BACKLOG)
+
+**Goal:** Новый тип инициативы для внешнего проекта с внешним финансированием: партнёр предлагает идею и готов вложиться; в Управе создаётся проект, Owner получает долю от работы; **вся операционная обвязка** (серверы, доступы к сервисам, банки, эквайринг и т.п. — не только отдельные счета) ложится на партнёра. Управа даёт orchestration/coding kernel и учёт доли, без принятия на себя ops-стека продукта.
+**Requirements:** TBD (новый `initiative_type` + модель доли/финансирования + границы «что наше / что партнёра»; не путать с `CLIENT_DELIVERY` agency и с `OWNER_SPONSORED_COMMERCIAL`)
+**Plans:** 0 plans
+**Source:** Owner capture (2026-09-24) — расширение портфеля режимов за пределы текущих пяти типов Phase 3.
+**Distinct from:**
+- `CLIENT_DELIVERY` — агентская поставка клиенту (заказ/маржа/acceptance)
+- `OWNER_SPONSORED_COMMERCIAL` — коммерция на инфраструктуре/финансировании Owner
+- Обычный multi-account — недостаточно: здесь изолирован весь ops-контур партнёра
+
+Plans:
+
+- [ ] TBD (promote with /gsd:review-backlog when ready)
+
 ## Success criteria (near-term)
 
 1. Specs + ADR-021 + GSD planning agree on modes/kernel/costs
@@ -303,4 +319,4 @@ Plans:
 3. Next schema migration can add Initiative without breaking M0 Task model
 
 ---
-*Last updated: 2026-09-23 (backlog 999.6 — optional agent tooling post-phases)*
+*Last updated: 2026-09-24 (backlog 999.7 — partner-funded external initiative type)*
