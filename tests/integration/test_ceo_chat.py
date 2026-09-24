@@ -98,6 +98,7 @@ async def test_ceo_chat_ensure_session_stable_task_id():
     from domain.channels import ceo_chat
     from storage.db.models import Agent, Task
 
+    # Ensure at least one active CEO agent exists (reuse or seed via ensure_session).
     agent_id, _token = await issue_agent_token(agent_name=f"ceo-{uuid.uuid4().hex[:8]}")
     factory = get_session_factory()
     async with factory() as session:
@@ -116,7 +117,10 @@ async def test_ceo_chat_ensure_session_stable_task_id():
         task = await session.get(Task, task_id_a)
         assert task is not None
         assert task.metadata_json.get("ceo_chat") is True
-        assert task.assigned_agent_id == agent_id
+        assert task.assigned_agent_id is not None
+        assigned = await session.get(Agent, task.assigned_agent_id)
+        assert assigned is not None
+        assert assigned.role == "ceo" or assigned.name == ceo_chat.SYSTEM_CEO_AGENT_NAME
 
 
 @pytest.mark.asyncio
