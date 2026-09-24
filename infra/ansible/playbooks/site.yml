@@ -1,6 +1,6 @@
 ---
 # Variant A + Phase 5 Wave 0 base. Docker only on core/data (workers use Podman later).
-# GitLab / WC / preview / observe full roles: 05-04 / 05-05 — not here.
+# GitLab CE: uprava_git role (05-04). WC / preview / observe full roles: 05-05+.
 
 - name: Variant A — host prep core/data (hostname, hosts, docker)
   hosts: uprava_core:uprava_data
@@ -59,10 +59,11 @@
     - role: hostname
     - role: common
 
-- name: Phase 5 — git base (GitLab CE Omnibus in 05-04)
+- name: Phase 5 — git base + GitLab CE Omnibus (05-04 / CODE-05)
   hosts: uprava_git
   gather_facts: true
-  tags: [git, prep]
+  tags: [git, prep, gitlab]
   roles:
     - role: hostname
     - role: common
+    - role: uprava_git

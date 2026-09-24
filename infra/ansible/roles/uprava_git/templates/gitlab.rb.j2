@@ -1,0 +1,15 @@
+# Managed by Ansible role uprava_git — do not edit by hand on host.
+# EXTERNAL_URL LAN HTTP (OWNER-PREP §8 lock 8). TLS later on EDGE only.
+external_url '{{ uprava_gitlab_external_url }}'
+
+# Data lives on the 05-02 data-disk mount at {{ uprava_gitlab_data_dir }}.
+# Omnibus defaults already use /var/opt/gitlab — no path override required.
+
+{% if uprava_gitlab_set_initial_root | default(false) | bool %}
+# Initial root password — applied only on first Omnibus reconfigure (≤24h).
+# Source: secrets/variant-a/secrets.yml (gitignored). Owner rotates out-of-band.
+# Never paste into chat or CI logs.
+gitlab_rails['initial_root_password'] = '{{ gitlab_root_password }}'
+{% else %}
+# initial_root_password omitted — package already installed; rotate via UI/API if needed.
+{% endif %}

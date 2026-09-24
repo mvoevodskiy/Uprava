@@ -1,0 +1,9 @@
+---
+# GitLab CE Omnibus on uprava-git (CODE-05 / D-41 / OWNER-PREP §8 locks 7–8).
+# Pin re-checked at execute against packages.gitlab.com; document drift in docs/ops/gitlab-ce-m4.md.
+uprava_gitlab_ce_version: "18.7.5-ce.0"
+uprava_gitlab_external_url: "http://192.168.33.215"
+uprava_gitlab_data_dir: "/var/opt/gitlab"
+uprava_gitlab_config_dir: "/etc/gitlab"
+# Official CE apt repo script (packages.gitlab.com — not a random third-party).
+uprava_gitlab_repo_script_url: "https://packages.gitlab.com/install/repositories/gitlab/gitlab-ce/script.deb.sh"

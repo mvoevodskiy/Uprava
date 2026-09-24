@@ -1,0 +1,168 @@
+---
+# GitLab CE Omnibus on uprava-git only (D-41). No runners. No install on other roles.
+
+- name: Assert this host is the git role
+  ansible.builtin.assert:
+    that:
+      - uprava_role_git | default(false) | bool
+    fail_msg: "uprava_git role must only run on uprava_git inventory group"
+
+- name: Load Variant A secrets (gitlab_root_password)
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/../../../secrets/variant-a/secrets.yml"
+  no_log: true
+
+- name: Require gitlab_root_password in secrets.yml
+  ansible.builtin.assert:
+    that:
+      - gitlab_root_password is defined
+      - (gitlab_root_password | length) >= 16
+    fail_msg: >-
+      Generate gitlab_root_password into secrets/variant-a/secrets.yml
+      (openssl rand -base64 32). Never commit or paste into chat.
+  no_log: true
+
+- name: Ensure GitLab data mount exists and is a mountpoint
+  ansible.builtin.command:
+    cmd: findmnt -n -o TARGET {{ uprava_gitlab_data_dir }}
+  register: gitlab_data_mount
+  changed_when: false
+  failed_when: gitlab_data_mount.rc != 0
+
+- name: Install Omnibus prerequisites
+  ansible.builtin.apt:
+    name:
+      - curl
+      - ca-certificates
+      - openssh-server
+      - tzdata
+      - perl
+    state: present
+    update_cache: true
+
+- name: Check whether GitLab CE apt source is present
+  ansible.builtin.stat:
+    path: /etc/apt/sources.list.d/gitlab_gitlab-ce.list
+  register: gitlab_apt_list
+
+- name: Add GitLab CE official apt repository
+  ansible.builtin.shell: |
+    set -euo pipefail
+    curl -fsSL "{{ uprava_gitlab_repo_script_url }}" | bash
+  args:
+    executable: /bin/bash
+    creates: /etc/apt/sources.list.d/gitlab_gitlab-ce.list
+  when: not gitlab_apt_list.stat.exists
+
+- name: Refresh apt cache for GitLab packages
+  ansible.builtin.apt:
+    update_cache: true
+
+- name: Probe pinned gitlab-ce version in apt-cache
+  ansible.builtin.command:
+    cmd: apt-cache policy gitlab-ce
+  register: gitlab_policy
+  changed_when: false
+
+- name: Check if RESEARCH pin is available
+  ansible.builtin.shell: |
+    set -euo pipefail
+    apt-cache madison gitlab-ce | awk '{print $3}' | grep -Fx '{{ uprava_gitlab_ce_version }}' || true
+  args:
+    executable: /bin/bash
+  register: gitlab_pin_exact
+  changed_when: false
+
+- name: Pick nearest 18.x CE if exact pin missing
+  ansible.builtin.shell: |
+    set -euo pipefail
+    apt-cache madison gitlab-ce | awk '{print $3}' | grep -E '^18\.[0-9]+\.[0-9]+-ce\.0$' | head -1
+  args:
+    executable: /bin/bash
+  register: gitlab_pin_fallback
+  changed_when: false
+  when: (gitlab_pin_exact.stdout | trim | length) == 0
+
+- name: Set effective gitlab-ce package version
+  ansible.builtin.set_fact:
+    uprava_gitlab_ce_version_effective: "{{ (gitlab_pin_exact.stdout | trim) if (gitlab_pin_exact.stdout | trim | length) > 0 else (gitlab_pin_fallback.stdout | default(uprava_gitlab_ce_version) | trim) }}"
+
+- name: Fail if no 18.x CE package resolved
+  ansible.builtin.assert:
+    that:
+      - uprava_gitlab_ce_version_effective is match('^18\\.[0-9]+\\.[0-9]+-ce\\.0$')
+    fail_msg: >-
+      No gitlab-ce 18.x package found in apt-cache. Policy was:
+      {{ gitlab_policy.stdout }}
+
+- name: Show selected gitlab-ce pin
+  ansible.builtin.debug:
+    msg: >-
+      Installing gitlab-ce={{ uprava_gitlab_ce_version_effective }}
+      (requested {{ uprava_gitlab_ce_version }};
+      exact_hit={{ (gitlab_pin_exact.stdout | trim | length) > 0 }})
+
+- name: Check whether gitlab-ce is already installed
+  ansible.builtin.command:
+    cmd: dpkg-query -W -f='${Status} ${Version}' gitlab-ce
+  register: gitlab_dpkg
+  changed_when: false
+  failed_when: false
+
+- name: Ensure /etc/gitlab exists before first install
+  ansible.builtin.file:
+    path: "{{ uprava_gitlab_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Render gitlab.rb (EXTERNAL_URL; root password only on first install)
+  ansible.builtin.template:
+    src: gitlab.rb.j2
+    dest: "{{ uprava_gitlab_config_dir }}/gitlab.rb"
+    owner: root
+    group: root
+    mode: "0600"
+  vars:
+    uprava_gitlab_set_initial_root: >-
+      {{ 'ok installed' not in (gitlab_dpkg.stdout | default('')) }}
+  no_log: true
+  notify: Reconfigure GitLab
+
+- name: Install pinned GitLab CE Omnibus package
+  ansible.builtin.apt:
+    name: "gitlab-ce={{ uprava_gitlab_ce_version_effective }}"
+    state: present
+    update_cache: true
+    allow_downgrade: false
+  environment:
+    EXTERNAL_URL: "{{ uprava_gitlab_external_url }}"
+  # First install runs reconfigure internally; can take 10–20+ minutes.
+  async: 2400
+  poll: 15
+
+- name: Flush handlers (reconfigure if gitlab.rb changed post-install)
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure GitLab services are running
+  ansible.builtin.command:
+    cmd: gitlab-ctl status
+  register: gitlab_status
+  changed_when: false
+  failed_when: gitlab_status.rc != 0
+  retries: 12
+  delay: 20
+  until: gitlab_status.rc == 0
+
+- name: Wait for GitLab HTTP on EXTERNAL_URL
+  ansible.builtin.uri:
+    url: "{{ uprava_gitlab_external_url }}/"
+    method: GET
+    status_code: [200, 302]
+    follow_redirects: none
+    timeout: 10
+  register: gitlab_http
+  retries: 40
+  delay: 15
+  until: gitlab_http.status in [200, 302]

@@ -1,0 +1,6 @@
+---
+- name: Reconfigure GitLab
+  ansible.builtin.command:
+    cmd: gitlab-ctl reconfigure
+  # reconfigure is long and idempotent; always report changed when notified
+  changed_when: true

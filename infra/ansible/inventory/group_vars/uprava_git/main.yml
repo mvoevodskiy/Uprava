@@ -1,5 +1,5 @@
 ---
-# Git — GitLab CE Omnibus in 05-04; base hostname/common only until then.
+# Git — GitLab CE Omnibus (05-04 / CODE-05).
 uprava_hostname: uprava-git
 uprava_role_git: true
-uprava_enable_gitlab: false
+uprava_enable_gitlab: true
