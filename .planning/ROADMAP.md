@@ -237,16 +237,45 @@ Plans:
 **Plans:** 11 plans
 
 Plans:
+**Wave 1**
+
 - [ ] 06-01-PLAN.md — Wave 0 Nyquist stubs + VALIDATION map
 - [ ] 06-02-PLAN.md — Alembic 0006 schema + Settings/SOPS + blocking migrate
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 06-03-PLAN.md — Channel Protocol + Telegram/VK httpx adapters
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
 - [ ] 06-04-PLAN.md — Gateway telegram.send/vk.send + OPA + allowlist + kills (CHAT-03)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
 - [ ] 06-05-PLAN.md — Public webhooks + opaque callbacks + allowlist gate
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
 - [ ] 06-06-PLAN.md — Approval cards + Approve/Reject SoT + §46 race (CHAT-01, VK)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
 - [ ] 06-07-PLAN.md — Shop wizard OWNER_DIRECTED/CLIENT_DELIVERY (CHAT-02)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+
 - [ ] 06-08-PLAN.md — Configurable brief tick + approval alerts
+
+**Wave 8** *(blocked on Wave 7 completion)*
+
 - [ ] 06-09-PLAN.md — CEO Chat Gateway/Runtime + history
+
+**Wave 9** *(blocked on Wave 8 completion)*
+
 - [ ] 06-10-PLAN.md — Owner UI channels.html + ceo-chat.html
+
+**Wave 10** *(blocked on Wave 9 completion)*
+
 - [ ] 06-11-PLAN.md — Nyquist sign-off + ops + close backlog 999.1
 
 ### Phase 7: Autonomous commercial loop
@@ -318,6 +347,7 @@ Plans:
 **Plans:** 0 plans
 **Source:** Owner capture (2026-09-24) — расширение портфеля режимов за пределы текущих пяти типов Phase 3.
 **Distinct from:**
+
 - `CLIENT_DELIVERY` — агентская поставка клиенту (заказ/маржа/acceptance)
 - `OWNER_SPONSORED_COMMERCIAL` — коммерция на инфраструктуре/финансировании Owner
 - Обычный multi-account — недостаточно: здесь изолирован весь ops-контур партнёра
