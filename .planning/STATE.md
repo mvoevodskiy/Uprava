@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 5 in progress — 05-07 WC+stub+artifacts complete (Wave 4)
-last_updated: "2026-09-24T08:18:01Z"
+status: Phase 5 in progress — 05-08 Gateway coding tools + OPA complete (Wave 5)
+last_updated: "2026-09-24T08:26:00Z"
 progress:
   total_phases: 12
   completed_phases: 4
   total_plans: 43
-  completed_plans: 36
-  percent: 84
+  completed_plans: 37
+  percent: 86
 ---
 
 # STATE — Управа

@@ -177,7 +177,7 @@ Plans:
 **Goal:** Workers + sandbox; coding runtime adapter; preview ports/TTL/quotas; pathGuard; MR/review/merge → Approvals + Core transitions.
 **Depends on:** Phase 4
 **Requirements:** CODE-01, CODE-02, CODE-03, CODE-04, CODE-05, PLT-04
-**Plans:** 7/15 plans executed
+**Plans:** 8/15 plans executed
 
 Plans:
 **Wave 1**
@@ -201,7 +201,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 05-08-PLAN.md — Gateway coding tools + OPA + kill switches
+- [x] 05-08-PLAN.md — Gateway coding tools + OPA + kill switches
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
