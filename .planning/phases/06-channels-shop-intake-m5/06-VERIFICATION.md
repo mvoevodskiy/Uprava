@@ -1,25 +1,29 @@
 ---
 phase: 06-channels-shop-intake-m5
-verified: 2026-09-24T16:06:14Z
-status: human_needed
+verified: 2026-09-24T21:11:00Z
+status: passed
 score: 6/6 must-haves verified
 overrides_applied: 0
 human_verification:
   - test: "Live Telegram/VK bot round-trip через EDGE"
     expected: "Карточка Approval / wizard / alert видны в чате; webhook 2xx на https://uprava-dev.mp.aaa0.ru/v1/webhooks/{telegram|vk}"
     why_human: "Нужны реальные bot tokens + Owner chat; CUTOVER EDGE и UPRAVA_MESSENGER_SMOKE=1 — ops/Owner"
+    result: passed
+    noted: "Owner accepted 2026-09-25; TG bind live (long-poll bridge while EDGE inbound times out); VK kill on for UAT"
   - test: "Owner UI «Каналы» + «CEO Chat» в браузере"
     expected: "i18n RU, status/allowlist/brief работают через Gateway; CEO Chat history+composer без raw HTML XSS; Approvals Web UI по-прежнему доступен"
     why_human: "Визуальный UX и browser wiring не закрываются unit/integration фикстурами"
+    result: passed
+    noted: "Owner: CEO Chat + Channels OK after credential/coding fixes"
 ---
 
 # Phase 6: Channels & shop intake (M5) Verification Report
 
 **Phase Goal:** Owner получает Telegram и VK как полноценные каналы (паритет): approval cards → Core Approval SoT, shop wizard OWNER_DIRECTED/CLIENT_DELIVERY через Gateway, alerts + configurable daily brief, Owner UI «Каналы» + «CEO Chat»; messenger side effects только через Gateway; webhook на EDGE `https://uprava-dev.mp.aaa0.ru`.
 
-**Verified:** 2026-09-24T16:06:14Z  
-**Status:** human_needed  
-**Re-verification:** No — initial verification
+**Verified:** 2026-09-24T21:11:00Z  
+**Status:** passed  
+**Re-verification:** Human UAT accepted by Owner (`Принял`, 2026-09-25) — see `06-HUMAN-UAT.md`
 
 ROADMAP `success_criteria` для Phase 6 пуст — must-haves выведены из goal + PLAN frontmatter (не сужая scope). Requirement IDs: **CHAT-01**, **CHAT-02**, **CHAT-03**.
 
@@ -118,25 +122,21 @@ ROADMAP `success_criteria` для Phase 6 пуст — must-haves выведен
 2. **Misleading-looking pass:** VALIDATION `nyquist_compliant: true` is documentation; independently confirmed by pytest 47 passed and zero Wave 0 stub skips.
 3. **Uncovered live path:** Real EDGE TLS + bot tokens not exercised in CI (`@pytest.mark.lan` deselected) — routed to human verification.
 
-### Human Verification Required
+### Human Verification
 
-### 1. Live Telegram/VK bot round-trip on EDGE
+### 1. Live Telegram/VK bot round-trip on EDGE — PASSED
 
-**Test:** Выставить SOPS secrets; применить EDGE cutover при необходимости; `UPRAVA_MESSENGER_SMOKE=1 pytest -m lan …`; проверить карточку/wizard/alert в реальном чате.  
-**Expected:** Webhook 2xx на `https://uprava-dev.mp.aaa0.ru/v1/webhooks/{telegram|vk}`; side effects только для allowlisted peers.  
-**Why human:** Нужны live tokens и Owner chat; CI использует MockTransport.
+Owner accepted 2026-09-25. TG peer bind + live path confirmed. Ops caveat: Telegram→EDGE inbound timeout mitigated via `scripts/telegram_longpoll_bridge.py` for UAT; restore setWebhook after network fix. VK left killed for this UAT.
 
-### 2. Owner UI «Каналы» + «CEO Chat» visual
+### 2. Owner UI «Каналы» + «CEO Chat» visual — PASSED
 
-**Test:** Открыть Owner UI с Bearer; пройти status/allowlist/brief; отправить сообщение в CEO Chat; убедиться что Approvals Web UI на месте.  
-**Expected:** RU i18n, textContent-only messages, Gateway banners, revoke confirm.  
-**Why human:** Browser UX / XSS feel / visual polish.
+Owner: Channels + CEO Chat send OK after AgentCredential + `enable_coding=false` for ceo_chat turns.
 
 ### Gaps Summary
 
-Автоматически проверяемые must-haves фазы достигнуты в codebase. Блокирующих gaps нет. Общий статус `human_needed` из‑за manual-only пунктов VALIDATION (live messenger + UI visual) и зависимости live EDGE cutover от Owner ops.
+Блокирующих gaps нет. Phase 6 verification **passed**. Non-blocking ops follow-up: EDGE inbound reachability for Telegram webhooks.
 
 ---
 
-_Verified: 2026-09-24T16:06:14Z_  
-_Verifier: Claude (gsd-verifier)_
+_Verified: 2026-09-24T21:11:00Z_  
+_Verifier: Claude (gsd-verifier) + Owner UAT accept_

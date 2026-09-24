@@ -2,7 +2,7 @@
 
 ## Current position
 
-**Phase 5 execute complete** (2026-09-24) — Shared coding kernel; 15/15 plans; Nyquist green (`nyquist_compliant: true`). EDGE still on legacy `uklad-dev.mp.aaa0.ru` until Owner applies `infra/edge/CUTOVER.md` → `uprava-dev`. Next: **/gsd-verify-work** Phase 5, then Phase 6 (Channels & shop intake).
+**Phase 6 verified** (2026-09-25) — Channels & shop intake; 11/11 plans; Nyquist + human UAT passed (`06-VERIFICATION.md` / `06-HUMAN-UAT.md`). EDGE `uprava-dev.mp.aaa0.ru`. Next: **/gsd-plan-phase 7** (Autonomous commercial loop).
 
 ## Phases
 
@@ -12,7 +12,7 @@
 - [x] **Phase 3: Initiative domain** - Initiatives, pipeline profiles, cost attributions (INIT/COST) (completed 2026-09-21)
 - [x] **Phase 4: Runtime & Gateway (M2–M3)** - LangGraph runtime, LiteLLM accounting, Tool Gateway + OPA (completed 2026-09-22, UAT 6/6)
 - [x] **Phase 5: Shared coding kernel (M4+)** - Workers, coding adapter, preview, pathGuard, MR gates (completed 2026-09-24)
-- [x] **Phase 6: Channels & shop intake (M5)** - Telegram approvals + intake UX via Gateway (completed 2026-09-24)
+- [x] **Phase 6: Channels & shop intake (M5)** - Telegram approvals + intake UX via Gateway (completed 2026-09-24; UAT 2026-09-25)
 - [ ] **Phase 7: Autonomous commercial loop** - Opportunity→sales→DELIVERY + commercial AI Cost Ratio
 
 ## Phase Details

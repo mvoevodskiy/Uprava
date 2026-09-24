@@ -2,8 +2,8 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 6 execute complete — 06-11 Nyquist signed; next verify-work / Phase 7
-last_updated: "2026-09-24T15:56:13Z"
+status: Phase 6 verified — human UAT accepted; next Phase 7 plan
+last_updated: "2026-09-24T21:11:00Z"
 progress:
   total_phases: 12
   completed_phases: 6
@@ -36,35 +36,26 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 6 execute complete** (2026-09-24) — plans 06-01..**06-11**; Nyquist green (`nyquist_compliant: true`; 187 passed / 4 deselected lan); TG+VK parity CHAT-01/02/03; backlog **999.1 closed/absorbed**; Owner UI Channels + CEO Chat; Alembic `0006_channels_m5` at head.
 
+**Phase 6 verified** (2026-09-24/25) — `06-VERIFICATION.md` status **passed**; human UAT 2/2 (`06-HUMAN-UAT.md`); Owner `Принял`. Live TG bind + CEO Chat on EDGE; long-poll bridge ops note for Telegram→EDGE timeout.
+
 ## Now
 
-- Next: **/gsd-verify-work** Phase 6 (human UAT) → then Phase 7 plan
-- Phase 6: 11/11 plans; VALIDATION approved; `docs/ops/channels-m5.md` EDGE/SOPS/smoke/OPA
-- **06-11 done**: Wave 0 stubs cleared; messenger smoke = `UPRAVA_MESSENGER_SMOKE=1` + `@pytest.mark.lan`; 999.1 closed/absorbed
-- **06-10 done**: `/ui/channels.html` + `/ui/ceo-chat.html`; seven-link nav; Gateway-only; textContent; CHAT-01..03 UI surfaces
-- **06-09 done**: ceo_chat ensure/list + runtime.start|resume ceo_chat meta; fail-closed agent; SPEC-13 / D-14/D-15; CHAT-03 path closed for CEO
-- **06-08 done**: settings.brief.* + Core lifespan brief.daily idempotent tick; approve/deny TG/VK alerts; SPEC-11
-- **06-07 done**: shop wizard OWNER_DIRECTED + CLIENT_DELIVERY×3 via Gateway; autonomous rejected; TG+VK; CHAT-02 closed
-- **06-06 done**: PENDING → `channel.approval.notify` + TG/VK cards; callback → Gateway approve/reject; §46 D-05 race; CHAT-01 closed
-- **06-05 done**: `/v1/webhooks/telegram|vk`; opaque HMAC callbacks ≤64B; allowlist + bind /start
-- **06-04 done**: CHANNELS_EXECUTORS telegram.send/vk.send; peer allowlist; PolicyService+OPA kills; CHAT-03 closed
-- **06-03 done**: `integrations/channels/` Protocol + TelegramAdapter/VkAdapter + MockTransport fixtures
-- **06-02 done**: Alembic `0006_channels_m5` at head; channel ORM; Settings kills+secrets; `resolve_channel_secret_uri`; secrets tests green
-- **06-01 done**: Eleven Wave 0 stubs + VALIDATION map
-- Optional still: **/gsd-verify-work** Phase 5 (human LAN remnants)
-- Phase 5 complete: Nyquist green; coding kernel + UI
-- Optional: off-box encrypted backup destination (still TODO)
-- Backlog 999.4 / 999.5 / 999.6 — не сейчас; **999.1 closed/absorbed** by Phase 6 (2026-09-24)
-- **Deploy note:** next core deploy must `--force-recreate opa` after messenger Rego/seed (06-04); inject channel SOPS keys per `docs/ops/channels-m5.md`; setWebhook/VK Callback → EDGE `/v1/webhooks/*`
+- Next: **/gsd-plan-phase 7** (Autonomous commercial loop)
+- Phase 6 closed: 11/11 plans; Nyquist + human UAT passed; `docs/ops/channels-m5.md`
+- Ops follow-up (non-blocking): Telegram→EDGE inbound timeout — long-poll bridge on core until network fixed; then restore setWebhook
+- Optional: off-box encrypted backup destination; backlog 999.4 / 999.5 / 999.6
 
 ## Blocked
 
-- EDGE shell/DNS: jump-only access to `mp.aaa0.ru` — Owner must create `uprava-dev.mp.aaa0.ru` + TLS (SpaceWeb DNS)
+- (none for Phase 6) — EDGE `uprava-dev.mp.aaa0.ru` live; Telegram inbound DC path still flaky (mitigated by bridge)
 
 ## Decisions log (recent)
 
 | Date | Decision |
 |------|----------|
+| 2026-09-25 | Phase 6 human UAT accepted (Принял); VERIFICATION passed; next Phase 7 plan |
+| 2026-09-24 | 06 UAT ops: Telegram→EDGE Connection timed out → long-poll bridge on core until network fix |
+| 2026-09-24 | CEO Chat: honor explicit enable_coding=false; auto-issue AgentCredential; await graph for reply |
 | 2026-09-24 | 06-11: Wave 0 messenger smoke → UPRAVA_MESSENGER_SMOKE=1 opt-in (D-20); getMe/groups.getById live path |
 | 2026-09-24 | 06-11: backlog 999.1 closed/absorbed by Phase 6 TG+VK parity; VALIDATION nyquist_compliant true |
 | 2026-09-24 | 06-10: Channel bound badge = active allowlist peers; kill from Gateway flags; no kill toggles in UI |
