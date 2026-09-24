@@ -87,7 +87,7 @@ Each task was committed atomically:
 2. **Task 2 RED: browser_job tests** — `d8ad9f4` (test)
 3. **Task 2 GREEN: Playwright browser runtime** — `90166ea` (feat)
 
-**Plan metadata:** included in closing `docs(05-11): complete …` commit
+**Plan metadata:** `5168955` (docs: complete plan)
 
 ## Files Created/Modified
 
