@@ -22,6 +22,7 @@ from domain.channels.notify import (
     conflict_reply_text,
     enqueue_approval_alert,
 )
+from domain.channels import wizard as channel_wizard
 from domain.tools.executors.channels import execute_telegram_send, execute_vk_send
 from domain.tools.identity import GatewaySubject
 from domain.tools.pipeline import GatewayContext, gateway_execute
@@ -235,14 +236,18 @@ async def _reply_peer(
     peer_id: str,
     text: str,
     settings: Any,
+    reply_markup: dict[str, Any] | None = None,
 ) -> None:
-    """Best-effort short reply via Gateway channel send (D-05 conflict / ack)."""
+    """Best-effort short reply via Gateway channel send (D-05 conflict / ack / wizard)."""
     ctx = _SendCtx(session, settings)
-    payload = {
+    markup = channel_wizard.to_channel_reply_markup(channel, reply_markup)
+    payload: dict[str, Any] = {
         "peer_id": peer_id,
         "text": text,
         "idempotency_key": str(uuid4()),
     }
+    if markup is not None:
+        payload["reply_markup"] = markup
     try:
         if channel == "telegram" and not getattr(settings, "disable_telegram", True):
             await execute_telegram_send(ctx, payload)
@@ -394,6 +399,253 @@ async def _handle_approval_callback(
     )
 
 
+async def _handle_wizard(
+    session: AsyncSession,
+    update: NormalizedUpdate,
+    *,
+    settings: Any,
+    policy: Any | None,
+    user_input: str,
+    restart: bool = False,
+) -> ChannelUpdateResult:
+    """Advance shop wizard; confirm → Gateway initiative.create (CHAT-02)."""
+    channel = update.channel
+    peer_id = update.peer_id or ""
+    now = datetime.now(UTC)
+
+    if restart:
+        await channel_wizard.clear_wizard_session(
+            session, channel=channel, peer_id=peer_id
+        )
+        transition = channel_wizard.start_wizard()
+        await channel_wizard.save_wizard_session(
+            session,
+            channel=channel,
+            peer_id=peer_id,
+            step=transition.step,
+            draft=transition.draft,
+        )
+        await _reply_peer(
+            session,
+            channel=channel,
+            peer_id=peer_id,
+            text=transition.prompt,
+            settings=settings,
+            reply_markup=transition.reply_markup,
+        )
+        await _answer_callback_soft(
+            channel=channel,
+            callback_id=update.callback_id,
+            text=None,
+            settings=settings,
+        )
+        return ChannelUpdateResult(
+            status="wizard", detail=transition.step, peer_id=peer_id
+        )
+
+    row = await channel_wizard.load_wizard_session(
+        session, channel=channel, peer_id=peer_id
+    )
+    if row is None:
+        # No active session — ignore non-command message
+        return ChannelUpdateResult(
+            status="ignored", detail="no_wizard_session", peer_id=peer_id
+        )
+
+    transition = channel_wizard.apply_input(
+        row.step,
+        dict(row.draft or {}),
+        user_input,
+        expires_at=row.expires_at,
+        now=now,
+    )
+
+    if transition.status == "expired":
+        await channel_wizard.clear_wizard_session(
+            session, channel=channel, peer_id=peer_id
+        )
+        await _reply_peer(
+            session,
+            channel=channel,
+            peer_id=peer_id,
+            text=transition.prompt,
+            settings=settings,
+        )
+        await _answer_callback_soft(
+            channel=channel,
+            callback_id=update.callback_id,
+            text="Сессия истекла",
+            settings=settings,
+        )
+        return ChannelUpdateResult(
+            status="wizard_expired", detail="session_expired", peer_id=peer_id
+        )
+
+    if transition.status == "cancelled":
+        await channel_wizard.clear_wizard_session(
+            session, channel=channel, peer_id=peer_id
+        )
+        await _reply_peer(
+            session,
+            channel=channel,
+            peer_id=peer_id,
+            text=transition.prompt,
+            settings=settings,
+        )
+        await _answer_callback_soft(
+            channel=channel,
+            callback_id=update.callback_id,
+            text="Отменено",
+            settings=settings,
+        )
+        return ChannelUpdateResult(
+            status="wizard_cancelled", detail="cancelled", peer_id=peer_id
+        )
+
+    if transition.status == "error":
+        # Keep session on current step; refresh draft if unchanged
+        await channel_wizard.save_wizard_session(
+            session,
+            channel=channel,
+            peer_id=peer_id,
+            step=transition.step,
+            draft=transition.draft,
+            expires_at=row.expires_at,
+        )
+        await _reply_peer(
+            session,
+            channel=channel,
+            peer_id=peer_id,
+            text=transition.prompt or (transition.error or "Ошибка"),
+            settings=settings,
+            reply_markup=transition.reply_markup,
+        )
+        await _answer_callback_soft(
+            channel=channel,
+            callback_id=update.callback_id,
+            text=(transition.error or "Ошибка")[:200],
+            settings=settings,
+        )
+        return ChannelUpdateResult(
+            status="wizard_error",
+            detail=transition.error or "error",
+            peer_id=peer_id,
+        )
+
+    if transition.status == "confirmed":
+        payload = transition.create_payload or {}
+        result = await gateway_execute_side_effect(
+            session,
+            tool_id="initiative.create",
+            payload=payload,
+            settings=settings,
+            policy=policy,
+            idempotency_key=str(uuid4()),
+        )
+        await channel_wizard.clear_wizard_session(
+            session, channel=channel, peer_id=peer_id
+        )
+        if result.status != "ok":
+            msg = result.message or result.code or "не удалось создать"
+            await _reply_peer(
+                session,
+                channel=channel,
+                peer_id=peer_id,
+                text=f"Ошибка Gateway: {msg}",
+                settings=settings,
+            )
+            await _answer_callback_soft(
+                channel=channel,
+                callback_id=update.callback_id,
+                text="Ошибка",
+                settings=settings,
+            )
+            await write_audit(
+                session,
+                event_type="channel.wizard.create_denied",
+                actor_type="owner",
+                actor_id=peer_id,
+                resource_type="initiative",
+                resource_id=peer_id,
+                payload={
+                    "channel": channel,
+                    "status": result.status,
+                    "code": result.code,
+                    "payload": payload,
+                },
+            )
+            return ChannelUpdateResult(
+                status="wizard_create_denied",
+                detail=result.code or result.status,
+                peer_id=peer_id,
+            )
+
+        init_id = None
+        if isinstance(result.result, dict):
+            init_id = result.result.get("id")
+        ack = channel_wizard.PROMPT_DONE
+        if init_id:
+            ack = f"{ack}\nid: {init_id}"
+        await _reply_peer(
+            session,
+            channel=channel,
+            peer_id=peer_id,
+            text=ack,
+            settings=settings,
+        )
+        await _answer_callback_soft(
+            channel=channel,
+            callback_id=update.callback_id,
+            text="Создано",
+            settings=settings,
+        )
+        await write_audit(
+            session,
+            event_type="channel.wizard.confirmed",
+            actor_type="owner",
+            actor_id=peer_id,
+            resource_type="initiative",
+            resource_id=str(init_id) if init_id else peer_id,
+            payload={
+                "channel": channel,
+                "initiative_type": payload.get("initiative_type"),
+                "client_source": payload.get("client_source"),
+            },
+        )
+        return ChannelUpdateResult(
+            status="wizard_confirmed",
+            detail=str(init_id or "ok"),
+            peer_id=peer_id,
+        )
+
+    # status == ok — advance step
+    await channel_wizard.save_wizard_session(
+        session,
+        channel=channel,
+        peer_id=peer_id,
+        step=transition.step,
+        draft=transition.draft,
+        expires_at=row.expires_at,
+    )
+    await _reply_peer(
+        session,
+        channel=channel,
+        peer_id=peer_id,
+        text=transition.prompt,
+        settings=settings,
+        reply_markup=transition.reply_markup,
+    )
+    await _answer_callback_soft(
+        channel=channel,
+        callback_id=update.callback_id,
+        text=None,
+        settings=settings,
+    )
+    return ChannelUpdateResult(
+        status="wizard", detail=transition.step, peer_id=peer_id
+    )
+
+
 async def handle_update(
     session: AsyncSession,
     update: NormalizedUpdate,
@@ -483,8 +735,17 @@ async def handle_update(
         )
 
     if update.kind == "callback":
-        hmac_key = str(getattr(settings, "channel_callback_hmac_key", "") or "")
         data = update.callback_data or update.text or ""
+        wiz_input = channel_wizard.parse_wizard_callback(data)
+        if wiz_input is not None:
+            return await _handle_wizard(
+                session,
+                update,
+                settings=settings,
+                policy=policy,
+                user_input=wiz_input,
+            )
+        hmac_key = str(getattr(settings, "channel_callback_hmac_key", "") or "")
         try:
             payload_obj = await verify_callback_token(
                 session, data, hmac_key=hmac_key, consume=True
@@ -514,5 +775,36 @@ async def handle_update(
             payload_obj=payload_obj,
         )
 
-    # message / other / start (allowlisted, no bind payload) — wizard in 06-07
+    # message / start (allowlisted) — shop wizard entry / steps (CHAT-02)
+    cmd = channel_wizard.is_wizard_command(update.text)
+    if cmd == "new":
+        return await _handle_wizard(
+            session,
+            update,
+            settings=settings,
+            policy=policy,
+            user_input="",
+            restart=True,
+        )
+    if cmd == "cancel":
+        return await _handle_wizard(
+            session,
+            update,
+            settings=settings,
+            policy=policy,
+            user_input=channel_wizard.INPUT_CANCEL,
+        )
+
+    existing = await channel_wizard.load_wizard_session(
+        session, channel=channel, peer_id=peer_id
+    )
+    if existing is not None:
+        return await _handle_wizard(
+            session,
+            update,
+            settings=settings,
+            policy=policy,
+            user_input=update.text or "",
+        )
+
     return ChannelUpdateResult(status="ignored", detail=update.kind, peer_id=peer_id)

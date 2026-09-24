@@ -482,3 +482,43 @@ async def clear_wizard_session(
     if row is not None:
         await session.delete(row)
         await session.flush()
+
+
+def to_channel_reply_markup(
+    channel: str, markup: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """Adapt Telegram-style inline_keyboard to VK Callback keyboard when needed."""
+    if markup is None:
+        return None
+    if channel != "vk":
+        return markup
+    rows_in = markup.get("inline_keyboard") or []
+    buttons: list[list[dict[str, Any]]] = []
+    for row in rows_in:
+        out_row: list[dict[str, Any]] = []
+        for btn in row:
+            out_row.append(
+                {
+                    "action": {
+                        "type": "callback",
+                        "label": str(btn.get("text") or "")[:40],
+                        "payload": str(btn.get("callback_data") or ""),
+                    }
+                }
+            )
+        if out_row:
+            buttons.append(out_row)
+    return {"inline": True, "buttons": buttons}
+
+
+def is_wizard_command(text: str | None) -> str | None:
+    """Return 'new' | 'cancel' if text is a wizard command, else None."""
+    if not text:
+        return None
+    stripped = text.strip().lower()
+    # Telegram may append @botname
+    if stripped.startswith("/new"):
+        return "new"
+    if stripped.startswith("/cancel"):
+        return "cancel"
+    return None
