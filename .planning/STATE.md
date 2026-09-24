@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 6 execute — 06-04 Gateway send complete; next 06-05
-last_updated: "2026-09-24T14:48:30.000Z"
+status: Phase 6 execute — 06-05 webhooks complete; next 06-06
+last_updated: "2026-09-24T14:55:28.000Z"
 progress:
   total_phases: 12
   completed_phases: 5
   total_plans: 54
-  completed_plans: 47
-  percent: 87
+  completed_plans: 48
+  percent: 89
 ---
 
 # STATE — Управа
@@ -34,13 +34,14 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 6 planned** (2026-09-24) — 11 plans (06-01..06-11) in 11 waves; RESEARCH + PATTERNS + VALIDATION; plan-check passed; D-01..D-20 + CHAT-01/02/03 covered.
 
-**Phase 6 execute** — 06-01..**06-04** complete (2026-09-24); 4/11 plans; CHANNELS_EXECUTORS + OPA kills; `nyquist_compliant` false until 06-11.
+**Phase 6 execute** — 06-01..**06-05** complete (2026-09-24); 5/11 plans; public webhooks + opaque callbacks; `nyquist_compliant` false until 06-11.
 
 ## Now
 
-- Next: **06-05** (public webhooks + allowlist bind) — then approvals notify…
-- Plans: `.planning/phases/06-channels-shop-intake-m5/06-*-PLAN.md` (11; 4/11 done)
+- Next: **06-06** (approval notify cards + callback → Gateway approve/reject) — then wizard…
+- Plans: `.planning/phases/06-channels-shop-intake-m5/06-*-PLAN.md` (11; 5/11 done)
 - Artifacts: SPEC 14 + CONTEXT D-01..D-20 + UI-SPEC + RESEARCH + PATTERNS + VALIDATION (`wave_0_complete: true`)
+- **06-05 done**: `/v1/webhooks/telegram|vk`; opaque HMAC callbacks ≤64B; allowlist + bind /start; CHAT-01 ingress
 - **06-04 done**: CHANNELS_EXECUTORS telegram.send/vk.send; peer allowlist; PolicyService+OPA kills; CHAT-03 closed
 - **06-03 done**: `integrations/channels/` Protocol + TelegramAdapter/VkAdapter + MockTransport fixtures
 - **06-02 done**: Alembic `0006_channels_m5` at head; channel ORM; Settings kills+secrets; `resolve_channel_secret_uri`; secrets tests green
@@ -49,7 +50,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 - Phase 5 complete: Nyquist green; coding kernel + UI
 - Optional: off-box encrypted backup destination (still TODO)
 - Backlog 999.4 / 999.5 / 999.6 — не сейчас; 999.1 closes with VK parity in Phase 6
-- **Deploy note:** next core deploy must `--force-recreate opa` after messenger Rego/seed (06-04); inject channel SOPS keys per `docs/ops/channels-m5.md`
+- **Deploy note:** next core deploy must `--force-recreate opa` after messenger Rego/seed (06-04); inject channel SOPS keys per `docs/ops/channels-m5.md`; setWebhook/VK Callback → EDGE `/v1/webhooks/*`
 
 ## Blocked
 
@@ -59,6 +60,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 06-05: mapped a:{urlsafe} callback_data + HMAC row (≤64 bytes; Pitfall 1) |
+| 2026-09-24 | 06-05: pending bind in channel_dialog_sessions await_bind; bind_link registers hash |
 | 2026-09-24 | 06-04: dedicated hard_kill disable_telegram/vk + EXTERNAL_WRITE_TOOLS for messenger sends |
 | 2026-09-24 | 06-04: Agent caps exclude telegram.send/vk.send by default (Pitfall 5); CHAT-03 Gateway path closed |
 | 2026-09-24 | 06-03: SendReceipt.raw strips token-bearing data; TG returns message_id+chat only |
@@ -241,3 +244,4 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | Phase 05 P15 | 4min | 2 tasks | 2 files |
 | Phase 06 P03 | 3min | 2 tasks | 7 files |
 | Phase 06 P04 | 5min | 2 tasks | 9 files |
+| Phase 06 P05 | 6min | 2 tasks | 10 files |
