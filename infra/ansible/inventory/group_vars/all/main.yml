@@ -7,7 +7,8 @@ uprava_schema_version: "1"
 # Kill switches ON (Variant A)
 uprava_disable_all_external_writes: "true"
 uprava_disable_financial_actions: "true"
-uprava_disable_workers: "true"
+# Phase 5 coding kernel: workers enabled (WC on uprava-workers); flip to true for emergency kill
+uprava_disable_workers: "false"
 uprava_disable_self_modification: "true"
 uprava_disable_production_deploy: "true"
 uprava_disable_outbound_network: "true"
