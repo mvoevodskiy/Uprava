@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 5 in progress — 05-03 complete
-last_updated: "2026-09-24T05:12:00Z"
+status: Phase 5 in progress — 05-06 complete (Wave 1 peer)
+last_updated: "2026-09-24T05:15:59Z"
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 43
-  completed_plans: 32
-  percent: 74
+  completed_plans: 33
+  percent: 77
 ---
 
 # STATE — Управа
@@ -30,11 +30,12 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 5 planned** (2026-09-24) — 15 plans (05-01..05-15) in 11 waves; research + plan-check passed; D-01..D-42 covered.
 
-**Phase 5 execute** — 05-01 stubs + 05-02 disks/wipe + **05-03 inventory/firewall complete** (2026-09-24); 3/15 plans; PLT-04 network deny green; `nyquist_compliant` false until 05-15.
+**Phase 5 execute** — 05-01..05-03 + **05-06 coding SoT schema + worker_prices complete** (2026-09-24); 4/15 plans; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
 
 ## Now
 
-- Next: **05-04** GitLab CE Omnibus on `uprava-git` — then workers/staging/observe roles…
+- Next: **05-04** GitLab CE Omnibus on `uprava-git` (Wave 2) — then 05-05 workers/staging/observe…
+- Wave 1 peer **05-06 done**: `core.jobs` / leases / previews / secret_references + provisional `worker_prices.yaml`
 - Plans: `.planning/phases/05-shared-coding-kernel-m4/05-*-PLAN.md`
 - Hosts greenfield; firewall DROP workers|staging↛data:5432/6379; WC port **8443** reserved; forge = GitLab CE on vm215
 - Optional: off-box encrypted backup destination (still TODO)
@@ -48,6 +49,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 05-06: Job status enum QUEUED\|RUNNING\|SUCCEEDED\|FAILED\|CANCELLED\|ORPHANED via CHECK |
+| 2026-09-24 | 05-06: secret_references mint-receipt only — no PAT plaintext/ciphertext (D-19) |
+| 2026-09-24 | 05-06: worker_prices provisional coding=50/min browser=80/min preview=20/hour |
 | 2026-09-24 | 05-03: WC listen port = 8443 (nft Core↔workers allow) |
 | 2026-09-24 | 05-03: Firewall = inet `uprava` table + systemd (coexist Docker NAT) |
 | 2026-09-24 | 05-03: PLT-04 DROP workers\|staging→data:5432/6379 enforced + CI/lan tests |
@@ -169,3 +173,4 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | Phase 05 P01 | 4min | 2 tasks | 9 files |
 | Phase 05 P02 | 40min | 3 tasks | 7 files |
 | Phase 05 P03 | 18min | 2 tasks | 17 files |
+| Phase 05 P06 | 4min | 2 tasks | 7 files |
