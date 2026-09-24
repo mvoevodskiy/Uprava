@@ -177,7 +177,7 @@ Plans:
 **Goal:** Workers + sandbox; coding runtime adapter; preview ports/TTL/quotas; pathGuard; MR/review/merge → Approvals + Core transitions.
 **Depends on:** Phase 4
 **Requirements:** CODE-01, CODE-02, CODE-03, CODE-04, CODE-05, PLT-04
-**Plans:** 11/15 plans executed
+**Plans:** 12/15 plans executed
 
 Plans:
 **Wave 1**
@@ -214,7 +214,7 @@ Plans:
 
 **Wave 8** *(blocked on Wave 7 completion)*
 
-- [ ] 05-12-PLAN.md — Merge Approvals + worker COST-01
+- [x] 05-12-PLAN.md — Merge Approvals + worker COST-01
 
 **Wave 9** *(blocked on Wave 8 completion)*
 

@@ -19,7 +19,7 @@ Requirements below include locked domain decisions (modes, CLIENT_DELIVERY, codi
 - [x] **CODE-01** Single IMPLEMENTATION→QA→[PREVIEW]→ACCEPTANCE/DELIVERY kernel for all modes
 - [x] **CODE-02** Runtime is replaceable (OpenHands and/or coding-orch sidecar); Core owns Task status
 - [x] **CODE-03** Port pathGuard + port allocator + live TTL/quotas onto staging/workers trust zone
-- [ ] **CODE-04** Human merge/acceptance gates map to Core Approvals (not messenger-only truth)
+- [x] **CODE-04** Human merge/acceptance gates map to Core Approvals (not messenger-only truth)
 - [x] **CODE-05** Group/project onboarding & repo credentials via integrations + Secret refs
 
 ### Channels
