@@ -282,6 +282,14 @@ async def gateway_execute(
             required_actor_type = (
                 matrix.required_actor_type if matrix is not None else "owner"
             )
+            # Parse task_id from payload for Task FSM (§22 / gated tools).
+            task_raw = payload.get("task_id")
+            task_id: uuid.UUID | None = None
+            if task_raw is not None:
+                try:
+                    task_id = uuid.UUID(str(task_raw))
+                except (ValueError, TypeError):
+                    task_id = None
             # CODE-04 / T-05-SOT: coding.merge.* Approvals must not drive Task FSM.
             # Keep task_id only in resource; do not link action_request.task_id.
             merge_tools = {"coding.merge.execute", "coding.merge.request"}
