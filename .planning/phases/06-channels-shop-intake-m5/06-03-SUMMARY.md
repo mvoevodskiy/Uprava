@@ -72,7 +72,7 @@ Each task was committed atomically:
 1. **Task 1: Protocol + types + package layout** — `44b8269` (feat)
 2. **Task 2: Telegram + VK adapters + fixtures** — `df17337` (feat)
 
-**Plan metadata:** (docs commit with this SUMMARY)
+**Plan metadata:** `654024d` (docs: complete plan)
 
 ## Files Created/Modified
 
