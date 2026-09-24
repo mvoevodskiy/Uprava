@@ -131,6 +131,14 @@ class AgentRuntimeService:
                 meta["section22_payload"] = (
                     dict(s22_payload) if isinstance(s22_payload, dict) else {}
                 )
+            # Preserve CEO Chat turn text for the model node (not Task SoT).
+            if (request.metadata or {}).get("ceo_chat"):
+                meta["ceo_chat"] = True
+                msg = (request.metadata or {}).get("message")
+                if msg is None:
+                    msg = (request.metadata or {}).get("text")
+                if msg is not None and str(msg).strip():
+                    meta["message"] = str(msg).strip()
             run.metadata_json = meta
             await session.commit()
             await session.refresh(run)
