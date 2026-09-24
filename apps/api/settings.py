@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     wc_base_url: str = "https://192.168.33.212:8443"
     wc_service_token: str = ""
 
+    # Phase 5 — orch sidecar on uprava-staging (D-09); not core localhost SoT
+    orch_base_url: str = "http://192.168.33.213:9090"
+    preview_lan_base: str = "http://192.168.33.213"
+
     # Phase 5 — Core local volume artifacts (D-14 / OWNER-PREP §8 lock 1)
     artifacts_root: str = "/var/lib/uprava/artifacts"
     artifacts_presign_ttl_sec: int = 300

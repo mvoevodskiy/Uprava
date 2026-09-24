@@ -55,6 +55,7 @@ _DOMAIN_READS: tuple[tuple[str, str], ...] = (
     ("agent.credential.list", "R0"),
     ("coding.job.get", "R0"),
     ("coding.job.list", "R0"),
+    ("preview.get", "R0"),
 )
 
 _DOMAIN_WRITES: tuple[tuple[str, str], ...] = (
@@ -79,6 +80,8 @@ _DOMAIN_WRITES: tuple[tuple[str, str], ...] = (
     ("coding.execute", "R2"),
     ("coding.job.cancel", "R2"),
     ("browser.execute", "R2"),
+    ("preview.create", "R2"),
+    ("preview.destroy", "R2"),
 )
 
 _EXTERNAL: tuple[tuple[str, str, bool], ...] = (
@@ -86,7 +89,7 @@ _EXTERNAL: tuple[tuple[str, str, bool], ...] = (
 )
 
 # Telegram / git-write — still NOT_IMPLEMENTED (Phase 6+).
-# coding.execute / coding.job.* / browser.execute are live via CODING_EXECUTORS (05-08).
+# coding.* / browser.execute / preview.* are live via CODING_EXECUTORS (05-08/05-09).
 _NOT_IMPLEMENTED_IDS: tuple[str, ...] = (
     "telegram.send",
     "git.write",

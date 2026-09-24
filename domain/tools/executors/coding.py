@@ -1,6 +1,7 @@
-"""Gateway executors for coding.* / browser.execute (D-25 / D-26 / SPEC kill).
+"""Gateway executors for coding.* / browser.execute / preview.* (D-25 / D-26).
 
 Creates Core Job SoT then calls WC; stub adapter completes to SUCCEEDED in-process (D-40).
+Preview tools call staging orch (D-09) and persist core.previews (Postgres SoT).
 Never UPDATEs Task.status — only core.jobs (T-05-SOT).
 """
 
@@ -8,26 +9,35 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
 from apps.api.routes.workers_callbacks import hash_job_token, mint_job_token
+from domain.preview.allocator import DEFAULT_TTL_SEC, QuotaExceededError
 from domain.tools.executors._errors import map_exc, not_found, require_uuid, validation_error
 from domain.tools.responses import GatewayResult, deny, ok
-from storage.db.models import Job, Task
+from integrations.orch.client import OrchClient, OrchClientError, orch_client_from_settings
+from storage.db.models import Job, Preview, Project, Task
 from workers.adapters.stub import StubCodingRuntime
 from workers.client import WcClient, WcClientError
 
 _ALLOWED_ADAPTERS = frozenset({"stub", "openhands", "browser"})
 
 _wc_override: WcClient | None = None
+_orch_override: OrchClient | None = None
 
 
 def set_wc_client_override(client: WcClient | None) -> None:
     """Tests only — inject MockTransport-backed WcClient."""
     global _wc_override
     _wc_override = client
+
+
+def set_orch_client_override(client: OrchClient | None) -> None:
+    """Tests only — inject in-memory orch backend."""
+    global _orch_override
+    _orch_override = client
 
 
 def _wc_client(settings: Any) -> WcClient:
@@ -37,6 +47,12 @@ def _wc_client(settings: Any) -> WcClient:
         base_url=str(settings.wc_base_url or ""),
         service_token=str(settings.wc_service_token or ""),
     )
+
+
+def _orch_client(settings: Any) -> OrchClient:
+    if _orch_override is not None:
+        return _orch_override
+    return orch_client_from_settings(settings)
 
 
 def _coding_disabled(ctx: Any, tool_id: str) -> GatewayResult | None:
@@ -65,6 +81,68 @@ def _job_dict(job: Job) -> dict[str, Any]:
         "terminal_at": job.terminal_at.isoformat() if job.terminal_at else None,
         "meta": dict(job.meta or {}),
     }
+
+
+def _preview_dict(row: Preview) -> dict[str, Any]:
+    return {
+        "id": str(row.id),
+        "initiative_id": str(row.initiative_id),
+        "job_id": str(row.job_id) if row.job_id else None,
+        "port": row.port,
+        "lan_url": row.lan_url,
+        "expires_at": row.expires_at.isoformat() if row.expires_at else None,
+        "status": row.status,
+    }
+
+
+def _looks_uuid(value: str) -> bool:
+    try:
+        UUID(value)
+        return True
+    except (ValueError, TypeError):
+        return False
+
+
+async def _resolve_initiative_id(
+    ctx: Any, tool_id: str, payload: dict[str, Any]
+) -> tuple[UUID | None, GatewayResult | None]:
+    if payload.get("initiative_id"):
+        return require_uuid(tool_id, payload.get("initiative_id"), field="initiative_id")
+    if payload.get("job_id"):
+        job_id, err = require_uuid(tool_id, payload.get("job_id"), field="job_id")
+        if err:
+            return None, err
+        job = await ctx.session.get(Job, job_id)
+        if job is None:
+            return None, not_found(tool_id, f"job {job_id} not found")
+        task = await ctx.session.get(Task, job.task_id)
+        if task is None:
+            return None, not_found(tool_id, f"task {job.task_id} not found")
+        project = await ctx.session.get(Project, task.project_id)
+        if project is None or project.initiative_id is None:
+            return None, validation_error(tool_id, "job task project has no initiative_id")
+        return project.initiative_id, None
+    return None, validation_error(tool_id, "initiative_id or job_id required")
+
+
+async def _cleanup_job_previews(ctx: Any, job_id: UUID) -> None:
+    """On cancel/orphan — free orch ports for linked previews (Pitfall 4)."""
+    result = await ctx.session.execute(
+        select(Preview).where(
+            Preview.job_id == job_id,
+            Preview.status.in_(("allocating", "active")),
+        )
+    )
+    rows = list(result.scalars().all())
+    if not rows:
+        return
+    orch = _orch_client(ctx.settings)
+    for row in rows:
+        try:
+            await orch.destroy(str(row.id))
+        except OrchClientError:
+            pass
+        row.status = "released"
 
 
 async def _create_and_dispatch(
@@ -276,10 +354,126 @@ async def execute_coding_job_cancel(ctx: Any, payload: dict[str, Any]) -> Gatewa
         except WcClientError as exc:
             return deny(tool_id, code="wc_cancel_failed", message=exc.message)
 
+    await _cleanup_job_previews(ctx, job_id)
     job.status = "CANCELLED"
     job.terminal_at = datetime.now(UTC)
     await ctx.session.flush()
     return ok(tool_id, {**_job_dict(job), "cancelled": True})
+
+
+async def execute_preview_create(ctx: Any, payload: dict[str, Any]) -> GatewayResult:
+    tool_id = "preview.create"
+    disabled = _coding_disabled(ctx, tool_id)
+    if disabled:
+        return disabled
+
+    initiative_id, err = await _resolve_initiative_id(ctx, tool_id, payload)
+    if err:
+        return err
+    assert initiative_id is not None
+
+    job_id: UUID | None = None
+    if payload.get("job_id"):
+        job_id, jerr = require_uuid(tool_id, payload.get("job_id"), field="job_id")
+        if jerr:
+            return jerr
+
+    ttl_sec = float(payload.get("ttl_sec") or DEFAULT_TTL_SEC)
+    orch = _orch_client(ctx.settings)
+    try:
+        alloc = await orch.allocate(str(initiative_id), ttl_sec=ttl_sec)
+    except OrchClientError as exc:
+        if exc.code == "quota_exceeded":
+            return deny(tool_id, code="quota_exceeded", message=exc.message)
+        return deny(tool_id, code="orch_allocate_failed", message=exc.message)
+    except QuotaExceededError as exc:
+        return deny(tool_id, code="quota_exceeded", message=str(exc))
+
+    lan_base = str(
+        getattr(ctx.settings, "preview_lan_base", None) or "http://192.168.33.213"
+    ).rstrip("/")
+    lan_url = alloc.lan_url or f"{lan_base}:{alloc.port}/"
+    preview_uuid = UUID(alloc.id) if _looks_uuid(alloc.id) else uuid4()
+
+    row = Preview(
+        id=preview_uuid,
+        initiative_id=initiative_id,
+        job_id=job_id,
+        port=alloc.port,
+        lan_url=lan_url,
+        expires_at=alloc.expires_at
+        if alloc.expires_at.tzinfo
+        else alloc.expires_at.replace(tzinfo=UTC),
+        status="active",
+    )
+    ctx.session.add(row)
+    await ctx.session.flush()
+    return ok(tool_id, _preview_dict(row))
+
+
+async def execute_preview_get(ctx: Any, payload: dict[str, Any]) -> GatewayResult:
+    tool_id = "preview.get"
+    disabled = _coding_disabled(ctx, tool_id)
+    if disabled:
+        return disabled
+
+    preview_id, err = require_uuid(
+        tool_id, payload.get("preview_id") or payload.get("id"), field="preview_id"
+    )
+    if err:
+        return err
+    row = await ctx.session.get(Preview, preview_id)
+    if row is None:
+        return not_found(tool_id, f"preview {preview_id} not found")
+
+    # TTL expiry path: destroy-on-read ensure_expiry (D-18)
+    now = datetime.now(UTC)
+    if row.status == "active" and row.expires_at <= now:
+        orch = _orch_client(ctx.settings)
+        try:
+            await orch.destroy(str(row.id))
+        except OrchClientError:
+            pass
+        row.status = "expired"
+        await ctx.session.flush()
+
+    return ok(tool_id, _preview_dict(row))
+
+
+async def execute_preview_destroy(ctx: Any, payload: dict[str, Any]) -> GatewayResult:
+    tool_id = "preview.destroy"
+    disabled = _coding_disabled(ctx, tool_id)
+    if disabled:
+        return disabled
+
+    preview_id, err = require_uuid(
+        tool_id, payload.get("preview_id") or payload.get("id"), field="preview_id"
+    )
+    if err:
+        return err
+    row = await ctx.session.get(Preview, preview_id)
+    if row is None:
+        return not_found(tool_id, f"preview {preview_id} not found")
+
+    orch = _orch_client(ctx.settings)
+    free_before = orch.free_count()
+    try:
+        await orch.destroy(str(row.id))
+    except OrchClientError as exc:
+        return deny(tool_id, code="orch_destroy_failed", message=exc.message)
+
+    row.status = "released"
+    await ctx.session.flush()
+    free_after = orch.free_count()
+    return ok(
+        tool_id,
+        {
+            **_preview_dict(row),
+            "freed": True,
+            "free_count_before": free_before,
+            "free_count_after": free_after,
+        },
+    )
 
 
 CODING_EXECUTORS: dict[str, Any] = {
@@ -288,4 +482,7 @@ CODING_EXECUTORS: dict[str, Any] = {
     "coding.job.list": execute_coding_job_list,
     "coding.job.cancel": execute_coding_job_cancel,
     "browser.execute": execute_browser_execute,
+    "preview.create": execute_preview_create,
+    "preview.get": execute_preview_get,
+    "preview.destroy": execute_preview_destroy,
 }
