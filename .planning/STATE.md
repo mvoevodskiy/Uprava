@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 6 planned — Ready to execute
-last_updated: "2026-09-24T14:27:39.482Z"
+status: Phase 6 execute — 06-01 Wave 0 complete; next 06-02
+last_updated: "2026-09-24T14:28:30.000Z"
 progress:
   total_phases: 12
   completed_phases: 5
   total_plans: 54
   completed_plans: 44
-  percent: 42
+  percent: 81
 ---
 
 # STATE — Управа
@@ -34,29 +34,19 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 6 planned** (2026-09-24) — 11 plans (06-01..06-11) in 11 waves; RESEARCH + PATTERNS + VALIDATION; plan-check passed; D-01..D-20 + CHAT-01/02/03 covered.
 
+**Phase 6 execute** — 06-01 Wave 0 Nyquist stubs complete (2026-09-24); 1/11 plans; `nyquist_compliant` false until 06-11.
+
 ## Now
 
-- **Phase 6 planned — Ready to execute** — `/gsd-execute-phase 6`
-- Plans: `.planning/phases/06-channels-shop-intake-m5/06-*-PLAN.md` (11)
-- Artifacts: SPEC 14 + CONTEXT D-01..D-20 + UI-SPEC + RESEARCH + PATTERNS + VALIDATION
+- Next: **06-02** (Alembic 0006 schema + Settings/SOPS) — then adapters/Gateway/webhooks…
+- Plans: `.planning/phases/06-channels-shop-intake-m5/06-*-PLAN.md` (11; 1/11 done)
+- Artifacts: SPEC 14 + CONTEXT D-01..D-20 + UI-SPEC + RESEARCH + PATTERNS + VALIDATION (`wave_0_complete: true`)
+- **06-01 done**: Eleven skipped channel stubs + VALIDATION map; skip reason `M5 Wave 0 stub — unskip in later plan`
 - Optional still: **/gsd-verify-work** Phase 5 (human LAN remnants)
-- **05-15 done**: Nyquist unskip + VALIDATION sign-off; suite green; restored §22 task_id parse
-- **05-14 done**: Owner Coding Jobs UI UAT approved (list/preview/destroy/Approvals deep-link; nav Задания)
-- **05-13 done**: LangGraph coding.execute on OWNER_DIRECTED + CLIENT_DELIVERY (CODE-01/02 / D-24); two_types green
-- **05-12 done**: coding.merge.request/execute + OPA stage Approvals (CODE-04); record_worker_cost/infra (COST-01 / D-27/D-28)
-- **05-10 done**: ephemeral Project Access Tokens + SecretReference + trusted `ensure_merge_request` (CODE-05 / D-20/D-21/D-42); mock CI green
-- **05-11 done**: OpenHands 1.16.0 + Playwright browser_default; CI stub-default; OH smoke opt-in (`UPRAVA_OH_SMOKE=1`)
-- **05-09 done**: orch pathGuard/ports/preview on staging; worker path_guard; Gateway preview.*; CODE-03
-- **05-08 done**: CODING_EXECUTORS live; kill switches; stub Gateway→job FSM; OPA gateway_domain_tools + seed
-- **05-07 done**: WC FastAPI + leases/orphan/cancel; stub CodingRuntime; Core WcClient; job callbacks; ARTIFACTS_ROOT presign/put/get
-- **05-05 done**: Podman rootless on `uprava-workers`; nginx preview on `uprava-staging`; Prom+Grafana scrape on `uprava-observe`
-- **05-04 done**: GitLab CE Omnibus LAN HTTP; fixtures/`uprava-bot` Owner provision still open (ops checklist)
-- Wave 1 peer **05-06 done**: `core.jobs` / leases / previews / secret_references + provisional `worker_prices.yaml`
-- Plans: `.planning/phases/05-shared-coding-kernel-m4/05-*-PLAN.md`
-- Hosts greenfield; firewall DROP workers|staging↛data:5432/6379; WC port **8443**; forge live on vm215
+- Phase 5 complete: Nyquist green; coding kernel + UI; Alembic `0005_coding_jobs` at head
 - Optional: off-box encrypted backup destination (still TODO)
-- Backlog 999.4 / 999.5 / 999.6 — не сейчас
-- **Deploy note:** next core deploy must `--force-recreate opa` after coding Rego/seed (incl. merge stage gates); staging role deploys `uprava-orch`; set `gitlab_bot_token` when bot user ready
+- Backlog 999.4 / 999.5 / 999.6 — не сейчас; 999.1 closes with VK parity in Phase 6
+- **Deploy note:** next core deploy must `--force-recreate opa` after coding Rego/seed; messenger kills/tokens land in 06-02+
 
 ## Blocked
 
@@ -66,6 +56,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 06-01: Wave 0 stubs only — no production messenger modules; nyquist_compliant false until 06-11 |
+| 2026-09-24 | 06-01: CHAT-01/02/03 stay open until impl plans unskip green |
+| 2026-09-24 | 06-01: Optional smoke = UPRAVA_MESSENGER_SMOKE=1 + existing lan marker (no new marker) |
 | 2026-09-24 | Phase 6 planned: 11 plans / 11 waves; Open Questions RESOLVED (Settings URI; lifespan brief; fail-closed CEO); CHAT-01/02/03 + D-01..D-20 |
 | 2026-09-24 | Phase 6 UI-SPEC approved: channels.html + ceo-chat.html; visual parity Phase 3–5; CTA verb+noun after checker FLAG |
 | 2026-09-24 | Phase 6 discuss: D-01..D-20 — channels Protocol+Core webhooks; HMAC callbacks; telegram.send+vk.send; Postgres wizard sessions; brief 2×/day configurable; CEO Chat via Gateway/Runtime; channels.html+ceo-chat.html+UI-SPEC; per-channel kill; CI mocks+opt-in smoke |
@@ -194,6 +187,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| Phase 06 P01 | 2min | 2 tasks | 12 files |
 | 04 | 12 | 3min | 2 | 3 |
 | 04 | 11 | 2min | 2 | 6 |
 | 04 | 09 | 16min | 2 | 11 |

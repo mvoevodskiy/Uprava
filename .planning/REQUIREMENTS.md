@@ -24,9 +24,9 @@ Requirements below include locked domain decisions (modes, CLIENT_DELIVERY, codi
 
 ### Channels
 
-- [x] **CHAT-01** Telegram (then VK) for Owner approvals
-- [x] **CHAT-02** Shop-style intake commands for OWNER_DIRECTED / CLIENT_DELIVERY through Gateway
-- [x] **CHAT-03** No Agent→messenger side effects bypassing Tool Gateway
+- [ ] **CHAT-01** Telegram (then VK) for Owner approvals
+- [ ] **CHAT-02** Shop-style intake commands for OWNER_DIRECTED / CLIENT_DELIVERY through Gateway
+- [ ] **CHAT-03** No Agent→messenger side effects bypassing Tool Gateway
 
 ### Platform (from existing plan)
 

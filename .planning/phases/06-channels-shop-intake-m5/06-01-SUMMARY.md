@@ -36,12 +36,13 @@ key-decisions:
   - "Locked skip reason: M5 Wave 0 stub — unskip in later plan"
   - "Optional live smoke documents UPRAVA_MESSENGER_SMOKE=1 + existing lan marker (no new marker)"
   - "VALIDATION map points stubs to unskip plans 06-02..06-11; nyquist_compliant stays false"
+  - "CHAT-01/02/03 stay open — stubs do not close requirements"
 
 patterns-established:
   - "Wave 0 channel stubs: _SKIP decorator + assert False unskip hint naming target plan"
   - "Per-Task Verification Map File Exists ✅ W0 until later plans unskip"
 
-requirements-completed: [CHAT-01, CHAT-02, CHAT-03]
+requirements-completed: []  # Wave 0 stubs only; CHAT-01/02/03 stay open until impl plans green
 
 duration: 2min
 completed: 2026-09-24
@@ -94,10 +95,17 @@ Each task was committed atomically:
 - Skip reason string locked exactly as plan interface (`M5 Wave 0 stub — unskip in later plan`)
 - Documented optional `UPRAVA_MESSENGER_SMOKE=1` + reuse `lan` marker in `test_gateway_channels.py` instead of inventing `messenger_smoke`
 - Added ceo + nyquist rows to Verification Map so 06-09/06-11 are explicit unskip owners
+- CHAT-01/02/03 stay open until impl plans unskip green (same pattern as Phase 5 05-01)
 
 ## Deviations from Plan
 
-None - plan executed exactly as written.
+### Auto-fixed Issues
+
+**1. [Rule 2 - Missing critical] Reverted premature CHAT-* completion**
+- **Found during:** Close-out after `requirements.mark-complete`
+- **Issue:** Wave 0 stubs must not close CHAT-01/02/03 (Phase 5 05-01 kept CODE-* open)
+- **Fix:** Unchecked REQUIREMENTS.md; SUMMARY `requirements-completed: []`
+- **Files modified:** `.planning/REQUIREMENTS.md`, `06-01-SUMMARY.md`
 
 ## Issues Encountered
 
