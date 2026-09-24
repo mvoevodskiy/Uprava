@@ -79,7 +79,7 @@ Each task was committed atomically (TDD RED→GREEN):
 3. **Task 2 RED:** `100abd0` — failing kill-flag tests
 4. **Task 2 GREEN:** `166b46f` — OPA seed + PolicyService kills
 
-**Plan metadata:** (this commit)
+**Plan metadata:** `fcd39c2` (docs: complete plan)
 
 ## Files Created/Modified
 
