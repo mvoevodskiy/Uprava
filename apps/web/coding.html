@@ -120,6 +120,7 @@
               data-i18n="coding.preview.heading"
             ></h3>
             <p id="preview-none" class="muted" data-i18n="coding.preview.none" hidden></p>
+            <p id="preview-terminal" class="muted preview-terminal" hidden></p>
             <div id="preview-live" hidden>
               <div class="field">
                 <span class="label" data-i18n="coding.preview.url"></span>
@@ -130,8 +131,13 @@
                   target="_blank"
                   rel="noopener noreferrer"
                 ></a>
+                <div
+                  id="preview-url-inactive"
+                  class="preview-url mono preview-url-inactive muted"
+                  hidden
+                ></div>
               </div>
-              <p class="helper" data-i18n="coding.preview.openHint"></p>
+              <p id="preview-open-hint" class="helper" data-i18n="coding.preview.openHint"></p>
               <div class="field">
                 <span class="label" data-i18n="coding.preview.ttl"></span>
                 <div

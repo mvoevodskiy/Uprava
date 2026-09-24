@@ -457,6 +457,18 @@ textarea {
   text-decoration: underline;
 }
 
+.preview-url-inactive {
+  color: var(--muted);
+  text-decoration: line-through;
+  pointer-events: none;
+}
+
+.preview-terminal {
+  margin: 0;
+  font-size: var(--body);
+  line-height: 1.5;
+}
+
 .preview-ttl {
   font-size: var(--label);
   line-height: 1.4;

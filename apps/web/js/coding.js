@@ -90,7 +90,11 @@
     state.inFlight = disabled;
     var destroy = $("btn-destroy-preview");
     var reload = $("btn-reload");
-    if (destroy) destroy.disabled = disabled;
+    if (destroy) {
+      var canDestroy = previewPhase(state.preview) === "live";
+      destroy.disabled = disabled || !canDestroy;
+      if (!canDestroy) destroy.hidden = true;
+    }
     if (reload) reload.disabled = disabled;
   }
 
@@ -197,30 +201,30 @@
     var el = $("preview-ttl");
     var destroy = $("btn-destroy-preview");
     if (!el || !state.preview || !state.preview.expires_at) return;
+    if (previewPhase(state.preview) !== "live") return;
     var info = formatTtl(state.preview.expires_at);
     el.textContent = info.text;
-    el.className = "preview-ttl" + (info.warn && !info.expired ? " warning-text" : " muted");
-    var released =
-      state.preview.status === "released" ||
-      state.preview.status === "expired" ||
-      info.expired;
-    if (destroy) {
-      destroy.hidden = released;
-      destroy.disabled = state.inFlight || released;
-    }
-    if (info.expired && state.ttlTimer) {
-      /* Keep slow interval; text stays on expired key. */
+    el.className =
+      "preview-ttl" + (info.warn && !info.expired ? " warning-text" : " muted");
+    if (info.expired) {
+      /* Flip to expired terminal UI without waiting for next openDetail */
+      renderPreviewBlock();
     }
   }
 
   function scheduleTtl() {
     clearTtlTimer();
     if (!state.preview || !state.preview.expires_at) return;
+    if (previewPhase(state.preview) !== "live") return;
     tickTtl();
     var rem = new Date(state.preview.expires_at).getTime() - Date.now();
     var ms = rem > 0 && rem <= 60000 ? TTL_FAST_MS : TTL_TICK_MS;
     state.ttlTimer = setInterval(function () {
       tickTtl();
+      if (!state.preview || previewPhase(state.preview) !== "live") {
+        clearTtlTimer();
+        return;
+      }
       var left = new Date(state.preview.expires_at).getTime() - Date.now();
       var next = left > 0 && left <= 60000 ? TTL_FAST_MS : TTL_TICK_MS;
       if (next !== ms) {
@@ -229,6 +233,106 @@
         state.ttlTimer = setInterval(tickTtl, ms);
       }
     }, ms);
+  }
+
+  /** @returns {'none'|'live'|'expired'|'destroyed'} */
+  function previewPhase(preview) {
+    if (!preview || !preview.lan_url) return "none";
+    var st = String(preview.status || "").toLowerCase();
+    if (st === "released") return "destroyed";
+    if (st === "expired") return "expired";
+    if (preview.expires_at) {
+      var ts = new Date(preview.expires_at).getTime();
+      if (!isNaN(ts) && ts <= Date.now()) return "expired";
+    }
+    if (st && st !== "active" && st !== "allocating") {
+      /* Unknown terminal-ish status: treat as destroyed for safety */
+      if (st === "destroyed" || st === "freed") return "destroyed";
+    }
+    return "live";
+  }
+
+  function renderPreviewBlock() {
+    var noneEl = $("preview-none");
+    var termEl = $("preview-terminal");
+    var liveEl = $("preview-live");
+    var urlEl = $("preview-url");
+    var urlInactive = $("preview-url-inactive");
+    var hintEl = $("preview-open-hint");
+    var destroy = $("btn-destroy-preview");
+    var ttlEl = $("preview-ttl");
+    if (!noneEl || !liveEl) return;
+
+    var preview = state.preview;
+    var phase = previewPhase(preview);
+
+    if (phase === "none") {
+      noneEl.hidden = false;
+      noneEl.textContent = t("coding.preview.none");
+      if (termEl) {
+        termEl.hidden = true;
+        termEl.textContent = "";
+      }
+      liveEl.hidden = true;
+      clearTtlTimer();
+      return;
+    }
+
+    if (phase === "destroyed") {
+      noneEl.hidden = true;
+      if (termEl) {
+        termEl.hidden = false;
+        termEl.textContent = t("coding.preview.destroyed");
+      }
+      liveEl.hidden = true;
+      clearTtlTimer();
+      return;
+    }
+
+    /* live or expired — show block; expired: inactive URL, no Destroy */
+    noneEl.hidden = true;
+    if (termEl) {
+      termEl.hidden = true;
+      termEl.textContent = "";
+    }
+    liveEl.hidden = false;
+
+    var url = String(preview.lan_url);
+    if (phase === "expired") {
+      if (urlEl) urlEl.hidden = true;
+      if (urlInactive) {
+        urlInactive.hidden = false;
+        urlInactive.textContent = url;
+      }
+      if (hintEl) hintEl.hidden = true;
+      if (ttlEl) {
+        ttlEl.textContent = t("coding.preview.expired");
+        ttlEl.className = "preview-ttl muted";
+      }
+      if (destroy) {
+        destroy.hidden = true;
+        destroy.disabled = true;
+      }
+      clearTtlTimer();
+      return;
+    }
+
+    /* live */
+    if (urlEl) {
+      urlEl.hidden = false;
+      urlEl.href = url;
+      urlEl.textContent = url;
+    }
+    if (urlInactive) {
+      urlInactive.hidden = true;
+      urlInactive.textContent = "";
+    }
+    if (hintEl) hintEl.hidden = false;
+    if (destroy) {
+      destroy.hidden = false;
+      destroy.disabled = state.inFlight;
+    }
+    scheduleTtl();
   }
 
   function renderList() {
@@ -326,22 +430,7 @@
 
     var aid = approvalIdFromJob(d);
     renderMergeGate(aid, state.approval);
-
-    var preview = state.preview;
-    var noneEl = $("preview-none");
-    var liveEl = $("preview-live");
-    var urlEl = $("preview-url");
-    if (!preview || !preview.lan_url) {
-      noneEl.hidden = false;
-      liveEl.hidden = true;
-      clearTtlTimer();
-      return;
-    }
-    noneEl.hidden = true;
-    liveEl.hidden = false;
-    urlEl.href = String(preview.lan_url);
-    urlEl.textContent = String(preview.lan_url);
-    scheduleTtl();
+    renderPreviewBlock();
   }
 
   async function loadList() {
@@ -420,6 +509,7 @@
 
   async function doDestroyPreview() {
     if (!state.preview || state.inFlight) return;
+    if (previewPhase(state.preview) !== "live") return;
     var pid = state.preview.id;
     if (!pid) return;
     if (!window.confirm(t("coding.preview.destroyConfirm"))) return;
@@ -429,14 +519,14 @@
       var out = await callGw("PREVIEW_DESTROY", { preview_id: pid });
       if (!out.ok) return;
       setToast(t("coding.toast.previewDestroyed"));
-      state.preview = null;
+      /* Prefer destroy result (status=released); fall back to local terminal mark */
+      state.preview = out.result
+        ? Object.assign({}, out.result, { status: out.result.status || "released" })
+        : Object.assign({}, state.preview, { status: "released" });
       if (state.detail) {
-        delete state.detail.preview;
+        state.detail.preview = state.preview;
       }
-      renderDetail();
-      if (state.selectedId) {
-        await openDetail(state.selectedId);
-      }
+      renderPreviewBlock();
     } catch (_) {
       setBanner(t("common.errorGeneric"), false);
     } finally {
