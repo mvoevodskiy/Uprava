@@ -65,6 +65,16 @@ gateway_domain_tools := {
 	"agent.credential.issue",
 	"agent.credential.revoke",
 	"http.get_allowlisted",
+	"coding.execute",
+	"coding.job.get",
+	"coding.job.list",
+	"coding.job.cancel",
+	"browser.execute",
+	"preview.create",
+	"preview.get",
+	"preview.destroy",
+	"coding.merge.request",
+	"coding.merge.execute",
 }
 
 # Mutating / external-write class (§22 tools blocked by disable_all_external_writes).

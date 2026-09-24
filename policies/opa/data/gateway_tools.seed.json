@@ -34,6 +34,16 @@
     "agent.credential.list": {"risk_class": "R0", "owner_allow": true},
     "agent.credential.issue": {"risk_class": "R2", "owner_allow": true},
     "agent.credential.revoke": {"risk_class": "R2", "owner_allow": true},
-    "http.get_allowlisted": {"risk_class": "R1", "owner_allow": true}
+    "http.get_allowlisted": {"risk_class": "R1", "owner_allow": true},
+    "coding.execute": {"risk_class": "R2", "owner_allow": true},
+    "coding.job.get": {"risk_class": "R0", "owner_allow": true},
+    "coding.job.list": {"risk_class": "R0", "owner_allow": true},
+    "coding.job.cancel": {"risk_class": "R2", "owner_allow": true},
+    "browser.execute": {"risk_class": "R2", "owner_allow": true},
+    "preview.create": {"risk_class": "R2", "owner_allow": true},
+    "preview.get": {"risk_class": "R0", "owner_allow": true},
+    "preview.destroy": {"risk_class": "R2", "owner_allow": true},
+    "coding.merge.request": {"risk_class": "R2", "owner_allow": true},
+    "coding.merge.execute": {"risk_class": "R2", "owner_allow": true}
   }
 }

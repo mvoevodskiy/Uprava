@@ -57,6 +57,16 @@ _OWNER_GATEWAY_CAPABILITIES: tuple[str, ...] = (
     "http.get_allowlisted",
     "gateway.echo",
     "gateway.echo_write",
+    "coding.execute",
+    "coding.job.get",
+    "coding.job.list",
+    "coding.job.cancel",
+    "browser.execute",
+    "preview.create",
+    "preview.get",
+    "preview.destroy",
+    "coding.merge.request",
+    "coding.merge.execute",
 )
 
 # D-22 Agent allowlist: runtime.* + external read + selected reads.
@@ -71,6 +81,12 @@ _AGENT_GATEWAY_CAPABILITIES: tuple[str, ...] = (
     "task.get",
     "task.transition",
     "gateway.echo",
+    # Coding tools when present in agent caps (Phase 5 — mirror D-22)
+    "coding.execute",
+    "coding.job.get",
+    "coding.job.list",
+    "coding.job.cancel",
+    "browser.execute",
 )
 
 
