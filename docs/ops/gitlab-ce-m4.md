@@ -2,7 +2,7 @@
 
 **Host:** `uprava-git` (`vm215`, `192.168.33.215`)  
 **Role:** `infra/ansible/roles/uprava_git`  
-**Updated:** 2026-09-24 (plan 05-04)
+**Updated:** 2026-09-24 (plan 05-10 — ephemeral tokens + trusted MR)
 
 ## Pin & EXTERNAL_URL
 
@@ -47,31 +47,69 @@ cd infra/ansible
 - **Never** paste password into chat, commits, or Ansible logs (`no_log: true` on secret tasks)
 - Confirm ignore: `git check-ignore -v secrets/variant-a/secrets.yml`
 
-## Service user `uprava-bot` + fixtures (create after Owner UI confirm)
-
-Identity model (D-42):
+## Identity model (D-42) + bot PAT (D-20/D-21)
 
 1. Humans — personal GitLab users  
-2. Coding jobs — ephemeral Project Access Tokens (plan **05-10**)  
-3. Service `uprava-bot` — create projects/MR under group; **never** job identity; PAT only in secrets, not job env  
+2. Coding jobs — **ephemeral Project Access Tokens** minted by Core trusted adapter per job  
+3. Service `uprava-bot` — create projects/MR/token mint under group; **never** job identity; PAT only in secrets / Core env (`GITLAB_BOT_TOKEN`), **never** job sandbox  
 
-Checklist for executor / 05-10 (after root login works) — OWNER-PREP §8 lock 12:
+Core settings: `Settings.gitlab_bot_token` / env `GITLAB_BOT_TOKEN` (from secrets via `core.env.j2`).  
+Job inject: `GITLAB_TOKEN` only — stripped keys include `GITLAB_BOT_TOKEN`, `PRIVATE_TOKEN` (`sanitize_job_env` + OH allowlist).
+
+Adapter: `integrations.adapters.gitlab_ce.GitLabCeClient`  
+Helpers: `domain.secrets` (vault + SecretReference mint receipts — hash only in DB).
+
+## Protected branch policy (OWNER-PREP)
+
+| Stage | Branches | Gate |
+|-------|----------|------|
+| IMPLEMENTATION | `task/*`, `feat/*`, `job/*` | OPA auto OK |
+| ACCEPTANCE / DELIVERY | protected `main` / `release/*` | Owner Approval in Core (CODE-04 / plan **05-12**) |
+
+Forge UI: **protect `main`** (and `release/*`); **do not protect** feature namespaces (`task/*`, `feat/*`, `job/*`).
+
+MR create after job success: Core `ensure_merge_request` with bot PAT when `coding.execute` payload has `mr=true` + `gitlab_project_id`. Merge API execute stays in **05-12**.
+
+## Fixture bootstrap (LAN GitLab up)
+
+Checklist (OWNER-PREP §8 lock 12) — run as root / admin after UI login:
 
 - [ ] Create group `uprava-fixtures`
 - [ ] Create fixture project(s) under that group (clone/playground for coding jobs)
 - [ ] Create personal user(s) for Owner/humans (D-42)
-- [ ] Create service user `uprava-bot` with PAT → `secrets/variant-a/secrets.yml` only (e.g. `gitlab_bot_token`)
+- [ ] Create service user `uprava-bot` with PAT → `secrets/variant-a/secrets.yml` as `gitlab_bot_token` only
+- [ ] Protect `main` on fixture projects; leave `job/*` unprotected
 - [ ] Do **not** put bot PAT into workers env templates or shared agent env
-- [ ] Full Project Access Token mint + MR API — plan **05-10** (not this plan)
 
-Core health client (no token): `integrations.adapters.gitlab_ce.GitLabCeClient`
-(`Settings.gitlab_base_url`, default `http://192.168.33.215`).
+### Executor script (API bootstrap when LAN reachable)
+
+```bash
+# Requires: GITLAB_ROOT_TOKEN or root PAT with api scope; BASE=http://192.168.33.215
+export BASE=http://192.168.33.215
+export PRIVATE_TOKEN='<root-or-admin-pat>'   # never commit
+
+# Group
+curl -sS --header "PRIVATE-TOKEN: $PRIVATE_TOKEN" \
+  --data "name=uprava-fixtures&path=uprava-fixtures&visibility=private" \
+  "$BASE/api/v4/groups"
+
+# Fixture project (group id from previous response)
+curl -sS --header "PRIVATE-TOKEN: $PRIVATE_TOKEN" \
+  --data "name=coding-playground&path=coding-playground&namespace_id=<group_id>" \
+  "$BASE/api/v4/projects"
+
+# Service user uprava-bot (Admin → Users UI, or Users API) then create PAT with
+# api + write_repository; store only as gitlab_bot_token in secrets.yml
+```
+
+CI: token/MR paths are covered by `tests/integration/test_gitlab_tokens.py` via `httpx.MockTransport` (no live GitLab required).
 
 ## Out of scope here
 
 - GitLab Runner fleet  
 - Omnibus on workers / data / staging / observe  
-- GitFlic as coding forge (product origin may stay human-only on GitFlic)
+- GitFlic as coding forge (product origin may stay human-only on GitFlic)  
+- `coding.merge.execute` Approval gate — plan **05-12**
 
 ## Disk note
 

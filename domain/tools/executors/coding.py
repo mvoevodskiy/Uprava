@@ -2,12 +2,14 @@
 
 Creates Core Job SoT then calls WC; stub adapter completes to SUCCEEDED in-process (D-40).
 Preview tools call staging orch (D-09) and persist core.previews (Postgres SoT).
+Forge: ephemeral GitLab tokens + trusted MR ensure on Core (D-20/D-21/D-42) — never
+inject ``uprava-bot`` PAT into sandbox. Merge gate remains plan 05-12.
 Never UPDATEs Task.status — only core.jobs (T-05-SOT).
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -15,8 +17,15 @@ from sqlalchemy import select
 
 from apps.api.routes.workers_callbacks import hash_job_token, mint_job_token
 from domain.preview.allocator import DEFAULT_TTL_SEC, QuotaExceededError
+from domain.secrets.gitlab_tokens import (
+    create_secret_reference_for_mint,
+    default_vault,
+    persist_secret_reference,
+)
+from domain.secrets.store import load_gitlab_bot_token
 from domain.tools.executors._errors import map_exc, not_found, require_uuid, validation_error
 from domain.tools.responses import GatewayResult, deny, ok
+from integrations.adapters.gitlab_ce import GitLabCeClient, GitLabCeError
 from integrations.orch.client import OrchClient, OrchClientError, orch_client_from_settings
 from storage.db.models import Job, Preview, Project, Task
 from workers.adapters.browser import BrowserRuntime
@@ -27,6 +36,7 @@ _ALLOWED_ADAPTERS = frozenset({"stub", "openhands", "browser"})
 
 _wc_override: WcClient | None = None
 _orch_override: OrchClient | None = None
+_gitlab_override: GitLabCeClient | None = None
 
 
 def set_wc_client_override(client: WcClient | None) -> None:
@@ -39,6 +49,12 @@ def set_orch_client_override(client: OrchClient | None) -> None:
     """Tests only — inject in-memory orch backend."""
     global _orch_override
     _orch_override = client
+
+
+def set_gitlab_client_override(client: GitLabCeClient | None) -> None:
+    """Tests only — inject MockTransport-backed GitLabCeClient (bot on Core)."""
+    global _gitlab_override
+    _gitlab_override = client
 
 
 def _wc_client(settings: Any) -> WcClient:
@@ -54,6 +70,21 @@ def _orch_client(settings: Any) -> OrchClient:
     if _orch_override is not None:
         return _orch_override
     return orch_client_from_settings(settings)
+
+
+def _gitlab_client(settings: Any) -> GitLabCeClient:
+    if _gitlab_override is not None:
+        return _gitlab_override
+    bot = load_gitlab_bot_token(settings)
+    return GitLabCeClient.from_settings(settings, bot_token=bot or None)
+
+
+def _truthy(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return False
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _coding_disabled(ctx: Any, tool_id: str) -> GatewayResult | None:
@@ -146,6 +177,89 @@ async def _cleanup_job_previews(ctx: Any, job_id: UUID) -> None:
         row.status = "released"
 
 
+async def _mint_job_gitlab_token(
+    ctx: Any,
+    *,
+    tool_id: str,
+    job: Job,
+    project_id: int | str,
+) -> GatewayResult | None:
+    """Mint ephemeral Project Access Token; persist SecretReference; vault plaintext.
+
+    Returns deny GatewayResult on failure; None on success.
+    """
+    bot = load_gitlab_bot_token(ctx.settings)
+    if not bot and _gitlab_override is None:
+        return deny(
+            tool_id,
+            code="forge.bot_token_missing",
+            message="gitlab bot token missing on Core — cannot mint job token",
+        )
+    client = _gitlab_client(ctx.settings)
+    expires = (datetime.now(UTC) + timedelta(days=1)).date().isoformat()
+    try:
+        minted = await client.create_project_access_token(
+            project_id=project_id,
+            name=f"job-{job.id}",
+            scopes=["write_repository", "api"],
+            expires_at=expires,
+        )
+    except GitLabCeError as exc:
+        return deny(
+            tool_id,
+            code="forge.token_mint_failed",
+            message=str(exc),
+        )
+
+    draft = create_secret_reference_for_mint(
+        job_id=job.id,
+        mint=minted,
+        project_id=project_id,
+        vault=default_vault(),
+        scope="write_repository,api",
+    )
+    persist_secret_reference(ctx.session, draft)
+    meta = dict(job.meta or {})
+    meta["secret_ref_id"] = str(draft.id)
+    meta["gitlab_project_id"] = (
+        int(project_id) if str(project_id).isdigit() else project_id
+    )
+    meta["gitlab_token_id"] = minted.id
+    # Never store bot or ephemeral plaintext in job.meta
+    job.meta = meta
+    await ctx.session.flush()
+    return None
+
+
+async def _ensure_mr_after_success(
+    ctx: Any,
+    *,
+    job: Job,
+    project_id: int | str,
+    source_branch: str,
+    target_branch: str,
+    title: str,
+    description: str = "",
+) -> None:
+    """Trusted Core path — create/find MR with bot PAT (D-21). Not called from job sandbox."""
+    client = _gitlab_client(ctx.settings)
+    mr = await client.ensure_merge_request(
+        project_id=project_id,
+        source_branch=source_branch,
+        target_branch=target_branch,
+        title=title,
+        description=description,
+    )
+    meta = dict(job.meta or {})
+    meta["mr_iid"] = mr.iid
+    meta["mr_url"] = mr.web_url
+    meta["mr_source_branch"] = mr.source_branch
+    meta["mr_target_branch"] = mr.target_branch
+    meta["mr_ensured_by"] = "core_trusted_adapter"
+    job.meta = meta
+    await ctx.session.flush()
+
+
 async def _create_and_dispatch(
     ctx: Any,
     *,
@@ -155,6 +269,7 @@ async def _create_and_dispatch(
     adapter: str,
     task_run_id: UUID | None = None,
     extra_meta: dict[str, Any] | None = None,
+    forge: dict[str, Any] | None = None,
 ) -> GatewayResult:
     """Insert Job QUEUED → WC create → RUNNING; stub completes to SUCCEEDED."""
     task = await ctx.session.get(Task, task_id)
@@ -176,6 +291,22 @@ async def _create_and_dispatch(
     )
     ctx.session.add(job)
     await ctx.session.flush()
+
+    forge_opts = forge or {}
+    gitlab_project_id = forge_opts.get("gitlab_project_id")
+    if gitlab_project_id is not None:
+        mint_err = await _mint_job_gitlab_token(
+            ctx, tool_id=tool_id, job=job, project_id=gitlab_project_id
+        )
+        if mint_err is not None:
+            job.status = "FAILED"
+            job.terminal_at = datetime.now(UTC)
+            fail_meta = dict(job.meta or {})
+            fail_meta["error"] = mint_err.message
+            fail_meta["error_code"] = mint_err.code
+            job.meta = fail_meta
+            await ctx.session.flush()
+            return mint_err
 
     try:
         wc = _wc_client(ctx.settings)
@@ -236,6 +367,37 @@ async def _create_and_dispatch(
             job.terminal_at = datetime.now(UTC)
         await ctx.session.flush()
 
+    # Trusted MR ensure after job success — Core bot PAT only (D-21)
+    if (
+        job.status == "SUCCEEDED"
+        and forge_opts.get("mr")
+        and gitlab_project_id is not None
+    ):
+        source = str(
+            forge_opts.get("source_branch")
+            or (job.meta or {}).get("branch")
+            or f"job/{job.id}"
+        )
+        target = str(forge_opts.get("target_branch") or "main")
+        title = str(forge_opts.get("mr_title") or f"job {job.id}")
+        description = str(forge_opts.get("mr_description") or "")
+        try:
+            await _ensure_mr_after_success(
+                ctx,
+                job=job,
+                project_id=gitlab_project_id,
+                source_branch=source,
+                target_branch=target,
+                title=title,
+                description=description,
+            )
+        except GitLabCeError as exc:
+            fail_meta = dict(job.meta or {})
+            fail_meta["mr_error"] = str(exc)
+            job.meta = fail_meta
+            await ctx.session.flush()
+            return deny(tool_id, code="forge.mr_ensure_failed", message=str(exc))
+
     return ok(
         tool_id,
         {
@@ -244,6 +406,9 @@ async def _create_and_dispatch(
             "profile": job.profile,
             "adapter": job.adapter,
             "wc_job_id": (job.meta or {}).get("wc_job_id"),
+            "mr_iid": (job.meta or {}).get("mr_iid"),
+            "mr_url": (job.meta or {}).get("mr_url"),
+            "secret_ref_id": (job.meta or {}).get("secret_ref_id"),
         },
     )
 
@@ -273,6 +438,34 @@ async def execute_coding_execute(ctx: Any, payload: dict[str, Any]) -> GatewayRe
         if tr_err:
             return tr_err
 
+    want_mr = _truthy(payload.get("mr"))
+    gitlab_project_id = payload.get("gitlab_project_id")
+    if want_mr and gitlab_project_id is None:
+        return validation_error(
+            tool_id, "gitlab_project_id required when mr=true"
+        )
+
+    # Fail closed before job create when forge identity required but bot absent
+    if gitlab_project_id is not None:
+        bot = load_gitlab_bot_token(ctx.settings)
+        if not bot and _gitlab_override is None:
+            return deny(
+                tool_id,
+                code="forge.bot_token_missing",
+                message="gitlab bot token missing on Core — fail closed (CODE-05)",
+            )
+
+    forge: dict[str, Any] | None = None
+    if gitlab_project_id is not None or want_mr:
+        forge = {
+            "gitlab_project_id": gitlab_project_id,
+            "mr": want_mr,
+            "source_branch": payload.get("source_branch"),
+            "target_branch": payload.get("target_branch") or "main",
+            "mr_title": payload.get("mr_title"),
+            "mr_description": payload.get("mr_description") or "",
+        }
+
     try:
         return await _create_and_dispatch(
             ctx,
@@ -281,6 +474,7 @@ async def execute_coding_execute(ctx: Any, payload: dict[str, Any]) -> GatewayRe
             profile=profile,
             adapter=adapter,
             task_run_id=task_run_id,
+            forge=forge,
         )
     except Exception as exc:
         mapped = map_exc(tool_id, exc)
