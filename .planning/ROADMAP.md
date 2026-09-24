@@ -234,7 +234,7 @@ Plans:
 **Goal:** Owner получает Telegram и VK как полноценные каналы (паритет): approval cards → Core Approval SoT, shop wizard OWNER_DIRECTED/CLIENT_DELIVERY через Gateway, alerts + configurable daily brief, Owner UI «Каналы» + «CEO Chat»; messenger side effects только через Gateway; webhook на EDGE `https://uprava-dev.mp.aaa0.ru`.
 **Depends on:** Phase 5
 **Requirements:** CHAT-01, CHAT-02, CHAT-03
-**Plans:** 10/11 plans executed
+**Plans:** 11/11 plans executed
 
 Plans:
 **Wave 1**
@@ -276,7 +276,7 @@ Plans:
 
 **Wave 10** *(blocked on Wave 9 completion)*
 
-- [ ] 06-11-PLAN.md — Nyquist sign-off + ops + close backlog 999.1
+- [x] 06-11-PLAN.md — Nyquist sign-off + ops + close backlog 999.1
 
 ### Phase 7: Autonomous commercial loop
 
@@ -286,7 +286,7 @@ Plans:
 
 ## Backlog (999.x)
 
-- 999.1 VK transport parity for shop intake
+- ~~999.1 VK transport parity for shop intake~~ — **closed / absorbed by Phase 6** (2026-09-24; TG+VK parity in CHAT-01/02/03)
 - 999.2 Dogfood Управа self-mod via INTERNAL_CAPABILITY + coding kernel
 - 999.3 Contract/billing depth for CLIENT_DELIVERY agency mode
 - 999.4 Owner Initiatives list: pagination + filter (UAT Phase 3 — вне минимального list/create/card)
