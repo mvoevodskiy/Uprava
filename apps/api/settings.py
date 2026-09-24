@@ -51,6 +51,14 @@ class Settings(BaseSettings):
     # Phase 5 — GitLab CE LAN forge (05-04 health client; token/MR in 05-10)
     gitlab_base_url: str = "http://192.168.33.215"
 
+    # Phase 5 — Worker Controller thin client (D-01/D-03); Core has no container socket
+    wc_base_url: str = "https://192.168.33.212:8443"
+    wc_service_token: str = ""
+
+    # Phase 5 — Core local volume artifacts (D-14 / OWNER-PREP §8 lock 1)
+    artifacts_root: str = "/var/lib/uprava/artifacts"
+    artifacts_presign_ttl_sec: int = 300
+
 
 @lru_cache
 def get_settings() -> Settings:

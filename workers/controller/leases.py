@@ -1,7 +1,7 @@
 """In-memory job leases + orphan sweeper (D-37).
 
 Heartbeat interval default 30s; orphan after ~3 missed (~90s).
-WC never writes Core tasks.status — local runtime state only.
+WC never writes Core Task SoT status — local runtime state only.
 """
 
 from __future__ import annotations

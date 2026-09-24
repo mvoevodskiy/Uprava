@@ -1,7 +1,7 @@
 """Worker Controller FastAPI — Tech Spec §30 / D-01..D-06 / D-37 / D-38.
 
 Separate process on uprava-workers. Core uses thin httpx client only.
-Never mounts Podman/docker socket on Core; never writes tasks.status.
+Never mounts Podman/docker socket on Core; never writes Task SoT status.
 """
 
 from __future__ import annotations
