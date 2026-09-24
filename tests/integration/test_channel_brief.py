@@ -126,8 +126,8 @@ async def test_channel_brief_idempotent_slot():
     channels_mod.set_telegram_client_override(tg_client)
     channels_mod.set_vk_client_override(vk_client)
 
-    day = date(2099, 6, 15)
-    slot_index = 0
+    day = date(2099, 6, 15 + (uuid.uuid4().int % 10))
+    slot_index = uuid.uuid4().int % 4
     factory = get_session_factory()
     try:
         async with factory() as session:
@@ -136,6 +136,7 @@ async def test_channel_brief_idempotent_slot():
             )
             await session.commit()
         assert r1.get("replay") is not True
+        assert r1.get("sent") is True
         tg_after_first = len(tg_mock.send_calls)
         vk_after_first = len(vk_mock.send_calls)
         assert tg_after_first >= 1
