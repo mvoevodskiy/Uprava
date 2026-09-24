@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from apps.api.routes.actions import router as actions_router
 from apps.api.routes.api import router
 from apps.api.routes.approvals import router as approvals_router
+from apps.api.routes.artifacts import router as artifacts_router
 from apps.api.routes.gateway import router as gateway_router
 from apps.api.routes.initiatives import router as initiatives_router
 from apps.api.routes.policies import router as policies_router
@@ -133,6 +134,7 @@ def create_app() -> FastAPI:
     app.include_router(initiatives_router)
     app.include_router(gateway_router)
     app.include_router(workers_callbacks_router)
+    app.include_router(artifacts_router)
     # Mount after API routers so /health, /version, etc. stay first (UI-SPEC).
     # html=True serves index.html for /ui/ ; /ui is non-protected (registry).
     if _WEB_DIR.is_dir():
