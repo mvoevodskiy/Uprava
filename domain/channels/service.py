@@ -685,6 +685,14 @@ async def handle_update(
                     resource_id=peer_id,
                     payload={"channel": channel, "peer_id": peer_id},
                 )
+                # Best-effort ack in messenger so Owner sees bind succeeded
+                await _reply_peer(
+                    session,
+                    channel=channel,
+                    peer_id=peer_id,
+                    text="Канал привязан к Управе. Можно получать approvals и /new.",
+                    settings=settings,
+                )
                 return ChannelUpdateResult(
                     status="bound", detail="peer allowlisted", peer_id=peer_id, bound=True
                 )

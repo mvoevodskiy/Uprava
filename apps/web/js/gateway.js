@@ -124,6 +124,13 @@
             ? String(parsed.message)
             : t("common.errorGeneric");
         el.appendChild(document.createTextNode(msg));
+      } else if (
+        parsed.code &&
+        String(parsed.code).indexOf("ceo_chat.") === 0 &&
+        parsed.message
+      ) {
+        /* CEO Chat fail-closed codes — show real reason, not "change token" */
+        el.appendChild(document.createTextNode(String(parsed.message)));
       } else {
         msg = t("gateway.deny");
         el.appendChild(document.createTextNode(msg));

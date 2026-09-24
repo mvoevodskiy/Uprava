@@ -56,8 +56,11 @@ async def webhook_telegram(
     update = await adapter.parse_update(payload)
     result = await handle_update(session, update, settings=settings)
     await session.commit()
-    logger.debug(
-        "telegram webhook handled status=%s peer=%s", result.status, result.peer_id
+    logger.info(
+        "telegram webhook handled status=%s peer=%s kind=%s",
+        result.status,
+        result.peer_id,
+        update.kind,
     )
     return Response(status_code=status.HTTP_200_OK)
 

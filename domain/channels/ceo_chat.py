@@ -79,9 +79,11 @@ async def resolve_ceo_agent(session: AsyncSession, *, seed_if_missing: bool = Tr
     """Reuse CEO/default agent or seed documented system Agent (Open Q3).
 
     Fail closed if still missing after optional seed (no LiteLLM bypass).
+    Always ensures an active AgentCredential exists (Runtime D-14 gate).
     """
     agent = await find_ceo_agent(session)
     if agent is not None:
+        await ensure_ceo_agent_credential(session, agent)
         return agent
     if not seed_if_missing:
         raise CeoChatError(
@@ -96,6 +98,7 @@ async def resolve_ceo_agent(session: AsyncSession, *, seed_if_missing: bool = Tr
     )
     session.add(agent)
     await session.flush()
+    await ensure_ceo_agent_credential(session, agent)
     return agent
 
 
@@ -107,6 +110,28 @@ async def agent_has_active_credential(session: AsyncSession, agent_id: uuid.UUID
         )
     )
     return result.scalar_one_or_none() is not None
+
+
+async def ensure_ceo_agent_credential(session: AsyncSession, agent: Agent) -> None:
+    """Ensure system CEO Agent has an active credential row (D-14).
+
+    Runtime only checks that a row exists — plaintext is not needed after issue.
+    """
+    if await agent_has_active_credential(session, agent.id):
+        return
+    import secrets
+
+    from domain.tools.executors.agent_credentials import hash_agent_token
+
+    plaintext = secrets.token_urlsafe(32)
+    session.add(
+        AgentCredential(
+            agent_id=agent.id,
+            token_hash=hash_agent_token(plaintext),
+            status="active",
+        )
+    )
+    await session.flush()
 
 
 async def find_ceo_task(session: AsyncSession) -> Task | None:
