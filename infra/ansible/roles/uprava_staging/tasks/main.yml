@@ -91,3 +91,86 @@
     state: started
     enabled: true
   when: uprava_staging_install_node_exporter | bool
+
+# --- Orch sidecar on uprava-staging only (D-09); preview/ports co-located with nginx ---
+
+- name: Install Node.js {{ uprava_orch_node_major }} for orch sidecar
+  when: uprava_orch_enable | bool
+  block:
+    - name: Ensure NodeSource apt keyring dir
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Add NodeSource Node.js {{ uprava_orch_node_major }} repo
+      ansible.builtin.shell: |
+        set -euo pipefail
+        curl -fsSL https://deb.nodesource.com/setup_{{ uprava_orch_node_major }}.x | bash -
+      args:
+        creates: /etc/apt/sources.list.d/nodesource.list
+
+    - name: Install nodejs package
+      ansible.builtin.apt:
+        name: nodejs
+        state: present
+        update_cache: true
+
+- name: Create orch install directory
+  when: uprava_orch_enable | bool
+  ansible.builtin.file:
+    path: "{{ uprava_orch_home }}"
+    state: directory
+    owner: "{{ uprava_orch_user }}"
+    group: "{{ uprava_orch_group }}"
+    mode: "0755"
+
+- name: Sync orch package sources from control machine
+  when: uprava_orch_enable | bool
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../../orch/"
+    dest: "{{ uprava_orch_home }}/"
+    owner: "{{ uprava_orch_user }}"
+    group: "{{ uprava_orch_group }}"
+    mode: "0644"
+  notify: Restart uprava-orch
+
+- name: npm ci / install orch production deps + build
+  when: uprava_orch_enable | bool
+  ansible.builtin.shell: |
+    set -euo pipefail
+    cd "{{ uprava_orch_home }}"
+    if [ -f package-lock.json ]; then npm ci; else npm install; fi
+    npm run build
+  args:
+    executable: /bin/bash
+  become_user: "{{ uprava_orch_user }}"
+  notify: Restart uprava-orch
+
+- name: Install orch.env
+  when: uprava_orch_enable | bool
+  ansible.builtin.template:
+    src: orch.env.j2
+    dest: "{{ uprava_orch_home }}/orch.env"
+    owner: "{{ uprava_orch_user }}"
+    group: "{{ uprava_orch_group }}"
+    mode: "0640"
+  notify: Restart uprava-orch
+
+- name: Install uprava-orch systemd unit
+  when: uprava_orch_enable | bool
+  ansible.builtin.template:
+    src: uprava-orch.service.j2
+    dest: /etc/systemd/system/uprava-orch.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart uprava-orch
+
+- name: Ensure uprava-orch started and enabled
+  when: uprava_orch_enable | bool
+  ansible.builtin.systemd:
+    name: uprava-orch
+    state: started
+    enabled: true
+    daemon_reload: true

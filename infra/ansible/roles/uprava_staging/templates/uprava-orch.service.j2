@@ -1,0 +1,18 @@
+[Unit]
+Description=Uprava orch sidecar (pathGuard / ports / preview TTL)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ uprava_orch_user | default('aigent') }}
+Group={{ uprava_orch_group | default('aigent') }}
+WorkingDirectory={{ uprava_orch_home | default('/opt/uprava-orch') }}
+EnvironmentFile=-{{ uprava_orch_home | default('/opt/uprava-orch') }}/orch.env
+ExecStart=/usr/bin/node {{ uprava_orch_home | default('/opt/uprava-orch') }}/dist/server.js
+Restart=on-failure
+RestartSec=5
+# No Postgres/SQLite SoT on orch (D-10)
+
+[Install]
+WantedBy=multi-user.target

@@ -12,3 +12,10 @@
     state: restarted
     enabled: true
     daemon_reload: true
+
+- name: Restart uprava-orch
+  ansible.builtin.systemd:
+    name: uprava-orch
+    state: restarted
+    enabled: true
+    daemon_reload: true

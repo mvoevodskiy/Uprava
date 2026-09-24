@@ -21,6 +21,12 @@ from pydantic import BaseModel, Field
 from workers.controller.leases import Lease, orphan_after_sec
 from workers.controller.podman_runtime import Runtime, build_runtime, sanitize_job_env
 from workers.controller.profiles import ProfileError, SandboxProfile, load_profile
+from workers.sandbox.path_guard import (
+    PathGuardError,
+    assert_safe_project_local_path,
+    orch_home_from_env,
+    workspaces_root_from_env,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -142,6 +148,17 @@ def create_app(*, state: WcState | None = None) -> FastAPI:
         job_id = str(uuid4())
         # Strip DB/secrets before runtime (defense in depth)
         clean_env = sanitize_job_env(body.env)
+        # D-17: realpath allowlist before any workspace write / mount prep
+        ws_root = workspaces_root_from_env()
+        workspace_path = body.meta.get("workspace_path") or str(ws_root / job_id)
+        try:
+            assert_safe_project_local_path(
+                str(workspace_path),
+                workspaces_root=ws_root,
+                orch_home=orch_home_from_env(),
+            )
+        except PathGuardError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
         try:
             st.runtime.start(job_id, profile, env=clean_env, image=body.image)
         except Exception as exc:

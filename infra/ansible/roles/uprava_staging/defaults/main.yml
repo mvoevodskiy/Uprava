@@ -1,5 +1,5 @@
 ---
-# Staging — nginx LAN preview scaffolding (D-16 / D-18). Upstream snippets → 05-09.
+# Staging — nginx LAN preview + Node orch sidecar (D-09 / D-16 / D-18).
 uprava_staging_listen_ip: "{{ uprava_staging_ip | default('192.168.33.213') }}"
 uprava_staging_data_root: /var/lib/uprava-staging
 uprava_staging_nginx_conf_d: /etc/nginx/uprava-preview.d
@@ -7,3 +7,12 @@ uprava_staging_preview_root: "{{ uprava_staging_data_root }}/previews"
 uprava_preview_port_start: 30000
 uprava_preview_port_end: 30199
 uprava_staging_install_node_exporter: true
+# Orch sidecar on staging only — not on core (D-09)
+uprava_orch_enable: true
+uprava_orch_home: /opt/uprava-orch
+uprava_orch_port: 9090
+uprava_orch_user: aigent
+uprava_orch_group: aigent
+uprava_orch_workspaces_root: /var/lib/uprava-workers/workspaces
+uprava_orch_preview_ttl_ms: 86400000
+uprava_orch_node_major: "22"
