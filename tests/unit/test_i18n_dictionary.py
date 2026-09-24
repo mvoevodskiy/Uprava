@@ -89,6 +89,21 @@ REQUIRED_KEYS = (
     "channels.toast.briefSaved",
     "channels.errorLoad",
     "common.tokenBodyChannels",
+    # Phase 6 CEO Chat (06-UI-SPEC / CHAT-03)
+    "ceoChat.title",
+    "ceoChat.history.heading",
+    "ceoChat.empty.heading",
+    "ceoChat.empty.body",
+    "ceoChat.role.owner",
+    "ceoChat.role.agent",
+    "ceoChat.composer.label",
+    "ceoChat.send",
+    "ceoChat.sending",
+    "ceoChat.reload",
+    "ceoChat.errorLoad",
+    "ceoChat.errorSend",
+    "ceoChat.gatewayHint",
+    "common.tokenBodyCeoChat",
 )
 
 
@@ -110,3 +125,10 @@ def test_ru_json_contains_required_ui_spec_keys():
     flat = _flatten(data)
     missing = [k for k in REQUIRED_KEYS if k not in flat]
     assert missing == [], f"missing i18n keys: {missing}"
+
+
+def test_ceo_chat_owner_pages_exist():
+    """06-10: CEO Chat Owner Web surface files must exist."""
+    web = Path(__file__).resolve().parents[2] / "apps" / "web"
+    assert (web / "ceo-chat.html").is_file(), "missing apps/web/ceo-chat.html"
+    assert (web / "js" / "ceo-chat.js").is_file(), "missing apps/web/js/ceo-chat.js"
