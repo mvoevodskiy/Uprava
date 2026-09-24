@@ -1,53 +1,188 @@
-"""Worker Controller Wave 0 stubs (PLT-04 / §115 / D-05/D-37).
+"""Worker Controller integration (PLT-04 / §115 / D-05/D-06/D-37/D-38).
 
-Unskip lease/sandbox cases when WC lands (plan 05-07). Skip reason locked:
-`M4 Wave 0 stub — unskip in later plan`
-
-PLT-04 network isolation (05-03): rule-parse runs in CI; live connect is `@pytest.mark.lan`.
+WC FastAPI + mock runtime in CI (WC_RUNTIME=mock). Live Podman is lab-only.
 """
 
 from __future__ import annotations
 
+import asyncio
+import os
 import re
 import subprocess
 from pathlib import Path
 
 import pytest
-
-_SKIP = pytest.mark.skip(reason="M4 Wave 0 stub — unskip in later plan")
+from httpx import ASGITransport, AsyncClient
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _FIREWALL_ROLE = _REPO_ROOT / "infra" / "ansible" / "roles" / "uprava_firewall"
+_PROFILES = _REPO_ROOT / "workers" / "sandbox" / "profiles"
 _DATA_IP = "192.168.33.211"
 _WORKERS_SSH = "vm212"
+_TOKEN = "test-wc-service-token-32chars-xx"
 
 
-@_SKIP
+@pytest.fixture
+def wc_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.setenv("WC_SERVICE_TOKEN", _TOKEN)
+    monkeypatch.setenv("WC_RUNTIME", "mock")
+    monkeypatch.setenv("WC_HEARTBEAT_SEC", "1")
+    monkeypatch.setenv("WC_ORPHAN_MISSED", "3")
+    monkeypatch.setenv("WC_MAX_CONCURRENT", "3")
+    monkeypatch.setenv("WC_PROFILES_DIR", str(_PROFILES))
+    # Force re-import with fresh settings
+    import workers.controller.api as api_mod
+
+    yield api_mod
+    # reset singleton state between tests
+    if hasattr(api_mod, "_state"):
+        api_mod._state = None
+
+
+@pytest.fixture
+async def wc_client(wc_env):
+    from workers.controller.api import create_app
+
+    app = create_app()
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://wc.test") as ac:
+        yield ac, app
+
+
+def _auth() -> dict[str, str]:
+    return {"Authorization": f"Bearer {_TOKEN}"}
+
+
 @pytest.mark.asyncio
-async def test_worker_controller_lease_heartbeat_orphan():
-    """Lease/heartbeat; orphan reclaim ~90s (SPEC §115 / D-05)."""
-    assert False, "unskip in plan 05-07"
+async def test_worker_controller_health_ready_auth(wc_client):
+    client, _ = wc_client
+    denied = await client.get("/health/ready")
+    assert denied.status_code == 401
+    ok = await client.get("/health/ready", headers=_auth())
+    assert ok.status_code == 200
+    body = ok.json()
+    assert body.get("status") in {"ok", "ready"}
 
 
-@_SKIP
 @pytest.mark.asyncio
-async def test_worker_controller_cancel_kills_container():
+async def test_worker_controller_lease_heartbeat_orphan(wc_client):
+    """Lease/heartbeat; orphan reclaim after ~3 missed heartbeats (D-37)."""
+    client, app = wc_client
+    create = await client.post(
+        "/jobs",
+        headers=_auth(),
+        json={"profile": "coding_default", "adapter": "stub", "meta": {}},
+    )
+    assert create.status_code == 201, create.text
+    job_id = create.json()["id"]
+    assert create.json()["status"] == "RUNNING"
+
+    hb = await client.post(f"/jobs/{job_id}/heartbeat", headers=_auth())
+    assert hb.status_code == 200
+
+    # Advance lease clock past orphan threshold without heartbeat
+    from workers.controller import leases as leases_mod
+
+    state = app.state.wc_state
+    lease = state.leases[job_id]
+    lease.last_heartbeat_mono -= leases_mod.orphan_after_sec() + 1
+    await state.sweep_orphans()
+
+    got = await client.get(f"/jobs/{job_id}", headers=_auth())
+    assert got.status_code == 200
+    assert got.json()["status"] == "ORPHANED"
+    runtime = state.runtime
+    assert runtime.inspect(job_id) is None or runtime.inspect(job_id).get("removed") is True
+
+
+@pytest.mark.asyncio
+async def test_worker_controller_cancel_kills_container(wc_client):
     """Cancel kills the job container (SPEC §115)."""
-    assert False, "unskip in plan 05-07"
+    client, app = wc_client
+    create = await client.post(
+        "/jobs",
+        headers=_auth(),
+        json={"profile": "coding_default", "adapter": "stub"},
+    )
+    assert create.status_code == 201
+    job_id = create.json()["id"]
+
+    cancel = await client.post(f"/jobs/{job_id}/cancel", headers=_auth())
+    assert cancel.status_code == 200
+    assert cancel.json()["status"] == "CANCELLED"
+
+    runtime = app.state.wc_state.runtime
+    info = runtime.inspect(job_id)
+    assert info is None or info.get("removed") is True
+    assert not runtime.has_docker_sock_mount(job_id)
 
 
-@_SKIP
 @pytest.mark.asyncio
-async def test_worker_controller_no_sock_in_job():
-    """Job container has no docker.sock / DinD (T-05-SBX / D-37)."""
-    assert False, "unskip in plan 05-07"
+async def test_worker_controller_no_sock_in_job(wc_client):
+    """Job container has no docker.sock / DinD (T-05-SBX / D-05)."""
+    client, app = wc_client
+    create = await client.post(
+        "/jobs",
+        headers=_auth(),
+        json={"profile": "coding_default", "adapter": "stub"},
+    )
+    assert create.status_code == 201
+    job_id = create.json()["id"]
+    runtime = app.state.wc_state.runtime
+    assert runtime.has_docker_sock_mount(job_id) is False
+    mounts = runtime.inspect(job_id).get("mounts") or []
+    assert not any("docker.sock" in str(m) for m in mounts)
 
 
-@_SKIP
 @pytest.mark.asyncio
-async def test_worker_controller_isolation_no_database_url():
-    """Job env without DATABASE_URL; workers↛data (PLT-04 / T-05-ISO)."""
-    assert False, "unskip in plan 05-07"
+async def test_worker_controller_isolation_no_database_url(wc_client):
+    """Job env without DATABASE_URL (PLT-04 / T-05-ISO)."""
+    client, app = wc_client
+    create = await client.post(
+        "/jobs",
+        headers=_auth(),
+        json={
+            "profile": "coding_default",
+            "adapter": "stub",
+            "env": {"DATABASE_URL": "postgresql://should-not-pass", "FOO": "bar"},
+        },
+    )
+    assert create.status_code == 201
+    job_id = create.json()["id"]
+    env = app.state.wc_state.runtime.inspect(job_id).get("env") or {}
+    assert "DATABASE_URL" not in env
+    assert env.get("FOO") == "bar"
+
+
+@pytest.mark.asyncio
+async def test_worker_controller_concurrent_cap(wc_client):
+    """D-38: max concurrent coding jobs hard-capped at 3 → 429."""
+    client, _ = wc_client
+    ids = []
+    for _ in range(3):
+        r = await client.post(
+            "/jobs",
+            headers=_auth(),
+            json={"profile": "coding_default", "adapter": "stub"},
+        )
+        assert r.status_code == 201
+        ids.append(r.json()["id"])
+    over = await client.post(
+        "/jobs",
+        headers=_auth(),
+        json={"profile": "coding_default", "adapter": "stub"},
+    )
+    assert over.status_code == 429
+
+
+def test_coding_default_profile_d06_allowlist_and_no_sock():
+    """Profile YAML: docker_socket false + package_registry + uprava-git (D-06)."""
+    path = _PROFILES / "coding_default.yaml"
+    assert path.is_file(), f"missing profile: {path}"
+    text = path.read_text(encoding="utf-8")
+    assert re.search(r"docker_socket\s*:\s*false", text)
+    assert "package_registry" in text
+    assert "192.168.33.215" in text or "uprava-git" in text
 
 
 def test_worker_controller_isolation_firewall_rules_drop_data_ports():
@@ -66,7 +201,6 @@ def test_worker_controller_isolation_firewall_rules_drop_data_ports():
     assert (
         "uprava_data_ip" in blob or _DATA_IP in blob
     ), "firewall role must target uprava_data_ip / 192.168.33.211"
-    # DROP (or equivalent deny) for data-plane ports
     deny_hit = re.search(
         r"(drop|reject|deny).{0,80}(5432|6379)|(5432|6379).{0,80}(drop|reject|deny)",
         blob,
@@ -92,7 +226,6 @@ def test_worker_controller_isolation_workers_cannot_reach_data(port: int):
     )
     assert proc.returncode == 0, f"ssh to workers failed: {proc.stderr or proc.stdout}"
     out = proc.stdout
-    # nc success typically exit 0; we require non-zero (timeout/refused)
     m = re.search(r"EXIT:(\d+)", out)
     assert m, f"missing EXIT marker in: {out!r}"
     exit_code = int(m.group(1))
