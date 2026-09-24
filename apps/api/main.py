@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -119,9 +120,24 @@ async def lifespan(_app: FastAPI):
     await _startup_seed_pipeline_profiles()
     await _startup_idempotency_retention()
     await _startup_checkpointer()
+    brief_task = None
+    try:
+        from domain.channels.brief import start_brief_tick_task
+
+        brief_task = await start_brief_tick_task()
+    except Exception:
+        logger.warning("brief tick startup soft-fail (continuing)", exc_info=True)
     try:
         yield
     finally:
+        if brief_task is not None:
+            brief_task.cancel()
+            try:
+                await brief_task
+            except asyncio.CancelledError:
+                pass
+            except Exception:
+                logger.warning("brief tick shutdown soft-fail", exc_info=True)
         await teardown_checkpointer()
 
 

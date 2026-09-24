@@ -53,6 +53,15 @@ Public ingress on Core FastAPI via EDGE hostname — **no Owner Bearer**; platfo
 
 setWebhook / VK Callback server URL must point at the EDGE host above (not LAN Core directly).
 
+## Daily brief (SPEC-11 / D-11..D-12)
+
+- Schedule: Gateway `settings.brief.get` / `settings.brief.update` → `channel_settings.brief_schedule`
+  JSON `{timezone, slots[]}` (1–4 `HH:MM`). Defaults: `Europe/Moscow` + `09:00` / `18:00`.
+- **SoT for firing:** Core lifespan asyncio tick (`domain.channels.brief` / `start_brief_tick_task`).
+  Idempotency key `brief.daily:{YYYY-MM-DD}:{slot_index}` via Gateway idempotency store.
+- **Not SoT:** systemd timers / external cron / Ansible curl to `/ops/outbox/dispatch` — backup only.
+  Do not rely on host timers as the primary brief scheduler.
+
 ## Verify
 
 ```bash
@@ -60,7 +69,9 @@ make migrate
 .venv/bin/python scripts/check_channels_tables.py
 .venv/bin/pytest tests/unit/test_channel_secrets.py tests/unit/test_channel_callbacks.py -q
 .venv/bin/pytest tests/integration/test_webhooks_channels.py tests/integration/test_channel_allowlist.py -q
+.venv/bin/pytest tests/integration/test_channel_brief.py -q
 # expect: no live bot-token shapes in tracked sources
 rg -n 'BotToken' apps/ domain/ docs/ops/channels-m5.md || true
 rg -n 'require_owner' apps/api/routes/webhooks.py || true
+rg -n 'start_brief_tick_task|brief_tick' apps/api/main.py
 ```
