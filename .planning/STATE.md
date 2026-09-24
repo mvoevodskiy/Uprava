@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 5 in progress — 05-12 merge Approvals + worker COST-01 complete (Wave 8)
-last_updated: "2026-09-24T09:21:30Z"
+status: Phase 5 in progress — 05-13 LangGraph coding OWNER_DIRECTED+CLIENT_DELIVERY complete (Wave 9)
+last_updated: "2026-09-24T09:36:30Z"
 progress:
   total_phases: 12
   completed_phases: 4
   total_plans: 43
-  completed_plans: 41
-  percent: 95
+  completed_plans: 42
+  percent: 98
 ---
 
 # STATE — Управа
@@ -30,11 +30,12 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 5 planned** (2026-09-24) — 15 plans (05-01..05-15) in 11 waves; research + plan-check passed; D-01..D-42 covered.
 
-**Phase 5 execute** — 05-01..05-12 complete (2026-09-24); **12/15** plans; next **05-13** LangGraph coding; GitLab CE + ephemeral tokens/MR; Podman/nginx/observe; WC+stub+OH+browser; D-14 artifacts; Gateway CODING_EXECUTORS + preview.* + merge.* + OPA stage gates; orch pathGuard/ports/TTL; worker COST-01; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
+**Phase 5 execute** — 05-01..05-13 complete (2026-09-24); **13/15** plans; next **05-14** Owner UI coding.html; GitLab CE + ephemeral tokens/MR; Podman/nginx/observe; WC+stub+OH+browser; D-14 artifacts; Gateway CODING_EXECUTORS + preview.* + merge.* + OPA stage gates; orch pathGuard/ports/TTL; worker COST-01; LangGraph coding OWNER_DIRECTED+CLIENT_DELIVERY; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
 
 ## Now
 
-- Next: **05-13** LangGraph OWNER_DIRECTED + CLIENT_DELIVERY coding nodes
+- Next: **05-14** Owner UI coding.html (UI-SPEC) Approvals deep-link
+- **05-13 done**: LangGraph coding.execute on OWNER_DIRECTED + CLIENT_DELIVERY (CODE-01/02 / D-24); two_types green
 - **05-12 done**: coding.merge.request/execute + OPA stage Approvals (CODE-04); record_worker_cost/infra (COST-01 / D-27/D-28)
 - **05-10 done**: ephemeral Project Access Tokens + SecretReference + trusted `ensure_merge_request` (CODE-05 / D-20/D-21/D-42); mock CI green
 - **05-11 done**: OpenHands 1.16.0 + Playwright browser_default; CI stub-default; OH smoke opt-in (`UPRAVA_OH_SMOKE=1`)
@@ -58,6 +59,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 05-13: Coding node gated by enable_coding (metadata/settings); skip when off |
+| 2026-09-24 | 05-13: CLIENT_DELIVERY thin wrapper over shared OWNER_DIRECTED coding graph (CODE-01) |
+| 2026-09-24 | 05-13: Unsupported runtime.start → AUTONOMOUS_COMMERCIAL (CLIENT_DELIVERY supported) |
 | 2026-09-24 | 05-12: Merge Approvals coding.merge.* without Task FSM link (T-05-SOT) |
 | 2026-09-24 | 05-12: OPA stage gates — IMPLEMENTATION auto; ACCEPTANCE/DELIVERY/prod approval_required |
 | 2026-09-24 | 05-12: Worker COST-01 record_worker_cost best-effort YAML rates; skip on missing |
@@ -212,3 +216,4 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | Phase 05 P11 | 7min | 2 tasks | 14 files |
 | Phase 05 P10 | 9min | 2 tasks | 12 files |
 | Phase 05 P12 | 11min | 2 tasks | 14 files |
+| Phase 05 P13 | 13min | 2 tasks | 5 files |

@@ -177,7 +177,7 @@ Plans:
 **Goal:** Workers + sandbox; coding runtime adapter; preview ports/TTL/quotas; pathGuard; MR/review/merge → Approvals + Core transitions.
 **Depends on:** Phase 4
 **Requirements:** CODE-01, CODE-02, CODE-03, CODE-04, CODE-05, PLT-04
-**Plans:** 12/15 plans executed
+**Plans:** 13/15 plans executed
 
 Plans:
 **Wave 1**
@@ -218,7 +218,7 @@ Plans:
 
 **Wave 9** *(blocked on Wave 8 completion)*
 
-- [ ] 05-13-PLAN.md — LangGraph OWNER_DIRECTED + CLIENT_DELIVERY coding
+- [x] 05-13-PLAN.md — LangGraph OWNER_DIRECTED + CLIENT_DELIVERY coding
 
 **Wave 10** *(blocked on Wave 9 completion)*
 
