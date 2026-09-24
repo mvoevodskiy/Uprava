@@ -28,5 +28,9 @@
     AGENT_CREDENTIAL_LIST: "agent.credential.list",
     AGENT_CREDENTIAL_ISSUE: "agent.credential.issue",
     AGENT_CREDENTIAL_REVOKE: "agent.credential.revoke",
+    CODING_JOB_LIST: "coding.job.list",
+    CODING_JOB_GET: "coding.job.get",
+    PREVIEW_GET: "preview.get",
+    PREVIEW_DESTROY: "preview.destroy",
   };
 })(window);

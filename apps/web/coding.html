@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="coding.title"></title>
+    <link rel="stylesheet" href="css/approvals.css" />
+  </head>
+  <body data-page="coding">
+    <main class="page">
+      <nav class="nav" data-i18n-aria-label="nav.ariaLabel">
+        <a href="approvals.html" data-i18n="nav.approvals"></a>
+        <a href="policies.html" data-i18n="nav.policies"></a>
+        <a href="initiatives.html" data-i18n="nav.initiatives"></a>
+        <a href="agents.html" data-i18n="nav.agents"></a>
+        <a href="coding.html" aria-current="page" data-i18n="nav.coding"></a>
+      </nav>
+
+      <h1 class="page-title" data-i18n="coding.title"></h1>
+
+      <section id="token-gate" class="token-gate surface" hidden>
+        <h2 class="section-title" data-i18n="common.tokenHeading"></h2>
+        <p class="helper" data-i18n="common.tokenBodyCoding"></p>
+        <div id="token-error" class="error-banner" hidden></div>
+        <form id="token-form">
+          <div class="field">
+            <label class="label" for="token-input" data-i18n="common.tokenLabel"></label>
+            <input
+              id="token-input"
+              name="token"
+              type="password"
+              autocomplete="off"
+              required
+            />
+          </div>
+          <button type="submit" class="btn btn-primary" data-i18n="common.saveToken"></button>
+        </form>
+      </section>
+
+      <div id="app-main" hidden>
+        <div id="error-banner" class="error-banner" hidden></div>
+        <div id="status-toast" class="status-toast" aria-live="polite"></div>
+
+        <section aria-labelledby="list-heading">
+          <div class="section-head">
+            <h2
+              id="list-heading"
+              class="section-title"
+              data-i18n="coding.listHeading"
+            ></h2>
+            <button
+              id="btn-reload"
+              type="button"
+              class="btn btn-secondary"
+              data-i18n="common.reload"
+            ></button>
+          </div>
+
+          <div id="empty-state" class="empty-state" hidden>
+            <h2 data-i18n="coding.empty.heading"></h2>
+            <p class="muted" data-i18n="coding.empty.body"></p>
+          </div>
+
+          <ul id="job-list" class="pending-list" hidden></ul>
+        </section>
+
+        <section
+          id="detail-card"
+          class="detail-card surface"
+          aria-labelledby="card-heading"
+          hidden
+        >
+          <h2
+            id="card-heading"
+            class="section-title"
+            data-i18n="coding.card.heading"
+          ></h2>
+
+          <div class="field">
+            <span class="label" data-i18n="coding.fields.status"></span>
+            <div id="field-status"></div>
+          </div>
+          <div class="field">
+            <span class="label" data-i18n="coding.fields.id"></span>
+            <div id="field-id" class="mono muted"></div>
+          </div>
+          <div class="field">
+            <span class="label" data-i18n="coding.fields.taskId"></span>
+            <div id="field-task-id" class="mono muted"></div>
+          </div>
+          <div class="field">
+            <span class="label" data-i18n="coding.fields.taskRunId"></span>
+            <div id="field-task-run-id" class="mono muted"></div>
+          </div>
+          <p id="field-summary" class="muted" hidden></p>
+
+          <section
+            id="merge-block"
+            class="merge-gate card-section"
+            aria-live="polite"
+            hidden
+          >
+            <p class="merge-banner warning-text" data-i18n="coding.merge.required"></p>
+            <a
+              id="btn-open-approval"
+              class="btn btn-primary"
+              href="#"
+              data-i18n="coding.merge.openApproval"
+            ></a>
+          </section>
+
+          <section
+            id="preview-block"
+            class="preview-block card-section"
+            aria-labelledby="preview-heading"
+          >
+            <h3
+              id="preview-heading"
+              class="section-title"
+              data-i18n="coding.preview.heading"
+            ></h3>
+            <p id="preview-none" class="muted" data-i18n="coding.preview.none" hidden></p>
+            <div id="preview-live" hidden>
+              <div class="field">
+                <span class="label" data-i18n="coding.preview.url"></span>
+                <a
+                  id="preview-url"
+                  class="preview-url mono"
+                  href="#"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                ></a>
+              </div>
+              <p class="helper" data-i18n="coding.preview.openHint"></p>
+              <div class="field">
+                <span class="label" data-i18n="coding.preview.ttl"></span>
+                <div
+                  id="preview-ttl"
+                  class="preview-ttl muted"
+                  aria-live="polite"
+                ></div>
+              </div>
+              <div class="btn-row">
+                <button
+                  id="btn-destroy-preview"
+                  type="button"
+                  class="btn btn-destructive"
+                  data-i18n="coding.preview.destroy"
+                ></button>
+              </div>
+            </div>
+          </section>
+        </section>
+      </div>
+    </main>
+    <script src="js/auth.js"></script>
+    <script src="js/tool-map.js"></script>
+    <script src="js/gateway.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/coding.js"></script>
+  </body>
+</html>

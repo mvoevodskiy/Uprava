@@ -107,7 +107,14 @@ def _coding_disabled(ctx: Any, tool_id: str) -> GatewayResult | None:
 
 
 def _job_dict(job: Job) -> dict[str, Any]:
-    return {
+    meta = dict(job.meta or {})
+    # Owner UI merge deep-link (D-33): prefer explicit meta keys from Runtime/merge flow.
+    approval_id = (
+        meta.get("approval_id")
+        or meta.get("merge_approval_id")
+        or meta.get("pending_approval_id")
+    )
+    out: dict[str, Any] = {
         "id": str(job.id),
         "task_id": str(job.task_id),
         "task_run_id": str(job.task_run_id) if job.task_run_id else None,
@@ -117,8 +124,26 @@ def _job_dict(job: Job) -> dict[str, Any]:
         "created_at": job.created_at.isoformat() if job.created_at else None,
         "updated_at": job.updated_at.isoformat() if job.updated_at else None,
         "terminal_at": job.terminal_at.isoformat() if job.terminal_at else None,
-        "meta": dict(job.meta or {}),
+        "meta": meta,
     }
+    if approval_id:
+        out["approval_id"] = str(approval_id)
+    return out
+
+
+async def _preview_for_job(ctx: Any, job_id: UUID) -> dict[str, Any] | None:
+    """Latest Preview linked to job (prefer active, then any) for Owner UI (D-34)."""
+    result = await ctx.session.execute(
+        select(Preview)
+        .where(Preview.job_id == job_id)
+        .order_by(Preview.expires_at.desc())
+    )
+    rows = list(result.scalars().all())
+    if not rows:
+        return None
+    active = [r for r in rows if r.status in ("allocating", "active")]
+    row = active[0] if active else rows[0]
+    return _preview_dict(row)
 
 
 def _preview_dict(row: Preview) -> dict[str, Any]:
@@ -591,7 +616,11 @@ async def execute_coding_job_get(ctx: Any, payload: dict[str, Any]) -> GatewayRe
     job = await ctx.session.get(Job, job_id)
     if job is None:
         return not_found(tool_id, f"job {job_id} not found")
-    return ok(tool_id, _job_dict(job))
+    body = _job_dict(job)
+    preview = await _preview_for_job(ctx, job_id)
+    if preview is not None:
+        body["preview"] = preview
+    return ok(tool_id, body)
 
 
 async def execute_coding_job_list(ctx: Any, payload: dict[str, Any]) -> GatewayResult:
@@ -699,14 +728,28 @@ async def execute_preview_get(ctx: Any, payload: dict[str, Any]) -> GatewayResul
     if disabled:
         return disabled
 
-    preview_id, err = require_uuid(
-        tool_id, payload.get("preview_id") or payload.get("id"), field="preview_id"
-    )
-    if err:
-        return err
-    row = await ctx.session.get(Preview, preview_id)
-    if row is None:
-        return not_found(tool_id, f"preview {preview_id} not found")
+    row: Preview | None = None
+    raw_id = payload.get("preview_id") or payload.get("id")
+    if raw_id is not None:
+        preview_id, err = require_uuid(tool_id, raw_id, field="preview_id")
+        if err:
+            return err
+        row = await ctx.session.get(Preview, preview_id)
+        if row is None:
+            return not_found(tool_id, f"preview {preview_id} not found")
+    elif payload.get("job_id") is not None:
+        job_id, jerr = require_uuid(tool_id, payload.get("job_id"), field="job_id")
+        if jerr:
+            return jerr
+        preview_body = await _preview_for_job(ctx, job_id)
+        if preview_body is None:
+            return not_found(tool_id, f"preview for job {job_id} not found")
+        # Re-load ORM row for expiry side effect below
+        row = await ctx.session.get(Preview, UUID(preview_body["id"]))
+        if row is None:
+            return not_found(tool_id, f"preview for job {job_id} not found")
+    else:
+        return validation_error(tool_id, "preview_id or job_id required")
 
     # TTL expiry path: destroy-on-read ensure_expiry (D-18)
     now = datetime.now(UTC)

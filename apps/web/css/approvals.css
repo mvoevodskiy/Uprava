@@ -427,3 +427,57 @@ textarea {
   color: var(--muted);
   margin-bottom: var(--space-md);
 }
+
+/* Phase 5 — Coding / Jobs preview + merge gate */
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+
+.section-head .section-title {
+  margin: 0;
+}
+
+.preview-url {
+  display: block;
+  margin-top: var(--space-xs);
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: var(--label);
+  line-height: 1.4;
+  word-break: break-all;
+  text-decoration: none;
+}
+
+.preview-url:hover {
+  text-decoration: underline;
+}
+
+.preview-ttl {
+  font-size: var(--label);
+  line-height: 1.4;
+  margin-top: var(--space-sm);
+}
+
+.merge-gate {
+  padding: var(--space-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.merge-banner {
+  margin: 0 0 var(--space-md);
+  font-size: var(--body);
+  line-height: 1.5;
+}
+
+.merge-gate .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
