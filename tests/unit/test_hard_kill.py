@@ -128,6 +128,7 @@ async def test_kill_flags_included_in_opa_input_when_opa_reached():
 
 def test_is_non_protected_path_allowlist():
     """D-09 + Phase 4 Pitfall 1: health/version/ui/ops allow; /agents|/projects protected."""
+    assert is_non_protected_path("/") is True
     assert is_non_protected_path("/health/live") is True
     assert is_non_protected_path("/health/ready") is True
     assert is_non_protected_path("/version") is True

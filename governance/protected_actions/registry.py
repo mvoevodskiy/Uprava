@@ -80,6 +80,7 @@ SELF_MOD_TOOLS: frozenset[str] = frozenset(
 # Never list /v1/gateway/execute here — Gateway always evaluates via evaluate_tool.
 _NON_PROTECTED_EXACT: frozenset[str] = frozenset(
     {
+        "/",
         "/health/live",
         "/health/ready",
         "/version",

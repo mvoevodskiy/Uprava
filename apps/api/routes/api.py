@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import RedirectResponse
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +23,12 @@ from storage.db.session import get_session
 
 router = APIRouter()
 _BUILD_TIME = datetime.now(UTC).isoformat()
+
+
+@router.get("/")
+async def root_redirect() -> RedirectResponse:
+    """Bare EDGE hostname → Owner UI (avoids bare 404 on /)."""
+    return RedirectResponse(url="/ui/", status_code=302)
 
 
 @router.get("/health/live")

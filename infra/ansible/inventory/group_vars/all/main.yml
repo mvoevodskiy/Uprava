@@ -5,13 +5,18 @@ uprava_release_id: m0-variant-a
 uprava_schema_version: "1"
 
 # Kill switches ON (Variant A)
-uprava_disable_all_external_writes: "true"
+# Phase 6 messenger UAT: external-writes master off so telegram.send/vk.send can fire;
+# financial / workers / outbound / self-mod / deploy still gated by dedicated kills below.
+uprava_disable_all_external_writes: "false"
 uprava_disable_financial_actions: "true"
 # Phase 5 coding kernel: workers enabled (WC on uprava-workers); flip to true for emergency kill
 uprava_disable_workers: "false"
 uprava_disable_self_modification: "true"
 uprava_disable_production_deploy: "true"
 uprava_disable_outbound_network: "true"
+# Phase 6 — dedicated messenger kills (D-18). Telegram enabled for Owner UAT; VK stays off until token.
+uprava_disable_telegram: "false"
+uprava_disable_vk: "true"
 
 uprava_enable_self_modification: "false"
 uprava_enable_external_writes: "false"
