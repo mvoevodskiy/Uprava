@@ -169,9 +169,11 @@ capability_ok(row) if {
 row := data.uprava.approval_matrix[input.action.tool]
 
 # D-21/D-22/D-23: Owner Gateway domain tools — allow R0/R1/R2 when tool is known.
+# coding.merge.execute is stage-gated separately (D-22 / CODE-04).
 owner_gateway_domain_allow if {
 	input.subject.type == "owner"
 	gateway_domain_tools[input.action.tool]
+	input.action.tool != "coding.merge.execute"
 	input.action.risk in {"R0", "R1", "R2"}
 	caps := object.get(input.actor, "capabilities", [])
 	count(caps) > 0
@@ -182,6 +184,34 @@ owner_gateway_domain_allow if {
 agent_gateway_domain_allow if {
 	input.subject.type == "agent"
 	gateway_domain_tools[input.action.tool]
+	input.action.tool != "coding.merge.execute"
+	input.action.risk in {"R0", "R1", "R2"}
+	caps := object.get(input.actor, "capabilities", [])
+	input.action.tool in caps
+}
+
+# CODE-04 / D-22: merge stage from resource.stage (IMPLEMENTATION auto; protected → Approval).
+merge_stage := upper(object.get(input.resource, "stage", ""))
+
+merge_stage_auto if {
+	merge_stage == "IMPLEMENTATION"
+}
+
+merge_stage_approval_required if {
+	merge_stage in {"ACCEPTANCE", "DELIVERY", "PROD", "PRODUCTION"}
+}
+
+owner_merge_execute_ok if {
+	input.subject.type == "owner"
+	input.action.tool == "coding.merge.execute"
+	input.action.risk in {"R0", "R1", "R2"}
+	caps := object.get(input.actor, "capabilities", [])
+	count(caps) > 0
+}
+
+agent_merge_execute_ok if {
+	input.subject.type == "agent"
+	input.action.tool == "coding.merge.execute"
 	input.action.risk in {"R0", "R1", "R2"}
 	caps := object.get(input.actor, "capabilities", [])
 	input.action.tool in caps
@@ -195,6 +225,32 @@ decision := {"allow": true, "approval_required": false, "constraints": {}} if {
 decision := {"allow": true, "approval_required": false, "constraints": {}} if {
 	not killed
 	agent_gateway_domain_allow
+}
+
+# IMPLEMENTATION — autonomous merge (no Approval).
+decision := {"allow": true, "approval_required": false, "constraints": {"stage": merge_stage}} if {
+	not killed
+	owner_merge_execute_ok
+	merge_stage_auto
+}
+
+decision := {"allow": true, "approval_required": false, "constraints": {"stage": merge_stage}} if {
+	not killed
+	agent_merge_execute_ok
+	merge_stage_auto
+}
+
+# ACCEPTANCE / DELIVERY / prod — allow through to Core Approval gate.
+decision := {"allow": true, "approval_required": true, "constraints": {"stage": merge_stage}} if {
+	not killed
+	owner_merge_execute_ok
+	merge_stage_approval_required
+}
+
+decision := {"allow": true, "approval_required": true, "constraints": {"stage": merge_stage}} if {
+	not killed
+	agent_merge_execute_ok
+	merge_stage_approval_required
 }
 
 # Autonomous allow (no human gate) — §22 matrix path.

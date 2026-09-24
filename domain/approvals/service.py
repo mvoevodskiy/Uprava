@@ -32,6 +32,10 @@ class ApprovalExpiredError(ConflictError):
 DEFAULT_APPROVAL_TTL = timedelta(hours=24)
 
 
+# Coding merge Approvals use Core SoT without §22 action_type reuse (D-23 / CODE-04).
+CODING_MERGE_ACTION = "coding.merge.execute"
+
+
 async def create_action_request_with_approval(
     session: AsyncSession,
     *,
@@ -47,10 +51,12 @@ async def create_action_request_with_approval(
     task_id: uuid.UUID | None = None,
     expires_at: datetime | None = None,
     ttl: timedelta = DEFAULT_APPROVAL_TTL,
+    transition_task: bool = True,
 ) -> tuple[Any, Approval]:
     """Insert action_request + Approval(PENDING, expires_at, version=1).
 
-    Optional task_id → Task WAITING_APPROVAL (must already be RUNNING).
+    Optional task_id + transition_task=True → Task WAITING_APPROVAL (must already be RUNNING).
+    coding.merge.* passes transition_task=False — Task FSM only via task.transition (T-05-SOT).
     """
     if expires_at is None:
         expires_at = datetime.now(UTC) + ttl
@@ -74,7 +80,7 @@ async def create_action_request_with_approval(
         required_actor_id=required_actor_id,
         expires_at=expires_at,
     )
-    if task_id is not None:
+    if task_id is not None and transition_task:
         await _transition_task(
             session,
             task_id=task_id,

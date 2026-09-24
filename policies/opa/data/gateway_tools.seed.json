@@ -44,6 +44,17 @@
     "preview.get": {"risk_class": "R0", "owner_allow": true},
     "preview.destroy": {"risk_class": "R2", "owner_allow": true},
     "coding.merge.request": {"risk_class": "R2", "owner_allow": true},
-    "coding.merge.execute": {"risk_class": "R2", "owner_allow": true}
+    "coding.merge.execute": {
+      "risk_class": "R2",
+      "owner_allow": true,
+      "approval_by_stage": {
+        "IMPLEMENTATION": false,
+        "ACCEPTANCE": true,
+        "DELIVERY": true,
+        "PROD": true,
+        "PRODUCTION": true
+      },
+      "_comment": "Enforced in authz.rego via resource.stage (D-22/CODE-04); seed is reference."
+    }
   }
 }

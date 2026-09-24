@@ -319,6 +319,33 @@ class GitLabCeClient:
                 return again
             raise
 
+    async def merge(
+        self,
+        *,
+        project_id: int | str,
+        mr_iid: int,
+        merge_commit_message: str | None = None,
+    ) -> MergeRequestInfo:
+        """Accept/merge an MR via bot PAT (trusted Core path — coding.merge.execute).
+
+        Docs: PUT /api/v4/projects/:id/merge_requests/:merge_request_iid/merge
+        """
+        self._require_bot()
+        body: dict[str, Any] = {}
+        if merge_commit_message:
+            body["merge_commit_message"] = merge_commit_message
+        response = await self._request(
+            "PUT",
+            f"/api/v4/projects/{project_id}/merge_requests/{mr_iid}/merge",
+            json_body=body or None,
+        )
+        if not response.is_success:
+            raise GitLabCeError(
+                f"merge failed: {response.status_code} {(response.text or '')[:300]}",
+                status_code=response.status_code,
+            )
+        return self._map_mr(response.json())
+
     def _map_mr(self, mr: dict[str, Any]) -> MergeRequestInfo:
         has_conflicts = mr.get("has_conflicts")
         if not isinstance(has_conflicts, bool):

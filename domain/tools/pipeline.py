@@ -282,13 +282,11 @@ async def gateway_execute(
             required_actor_type = (
                 matrix.required_actor_type if matrix is not None else "owner"
             )
-            task_raw = payload.get("task_id")
-            task_id: uuid.UUID | None = None
-            if task_raw is not None:
-                try:
-                    task_id = uuid.UUID(str(task_raw))
-                except (ValueError, TypeError):
-                    task_id = None
+            # CODE-04 / T-05-SOT: coding.merge.* Approvals must not drive Task FSM.
+            # Keep task_id only in resource; do not link action_request.task_id.
+            merge_tools = {"coding.merge.execute", "coding.merge.request"}
+            if tool_id in merge_tools:
+                task_id = None
             _ar, approval = await create_action_request_with_approval(
                 ctx.session,
                 action_type=tool_id,
@@ -299,6 +297,7 @@ async def gateway_execute(
                 required_actor_type=required_actor_type or "owner",
                 opa_decision=opa_doc,
                 task_id=task_id,
+                transition_task=False if tool_id in merge_tools else True,
             )
             result = approval_required(
                 tool_id,

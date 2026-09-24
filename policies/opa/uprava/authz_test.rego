@@ -106,3 +106,33 @@ test_unknown_gateway_tool_denies if {
 
 	result.allow == false
 }
+
+# CODE-04 / D-22: IMPLEMENTATION merge → allow without Approval
+test_coding_merge_implementation_auto if {
+	result := authz.decision with input as {
+		"actor": {"id": "owner", "capabilities": ["coding.merge.execute"]},
+		"subject": {"type": "owner", "id": "owner"},
+		"action": {"tool": "coding.merge.execute", "risk": "R2"},
+		"resource": {"stage": "IMPLEMENTATION"},
+		"kill_flags": {},
+	}
+		with data.uprava.approval_matrix as {}
+
+	result.allow == true
+	result.approval_required == false
+}
+
+# CODE-04 / D-22: ACCEPTANCE merge → approval_required
+test_coding_merge_acceptance_requires_approval if {
+	result := authz.decision with input as {
+		"actor": {"id": "owner", "capabilities": ["coding.merge.execute"]},
+		"subject": {"type": "owner", "id": "owner"},
+		"action": {"tool": "coding.merge.execute", "risk": "R2"},
+		"resource": {"stage": "ACCEPTANCE"},
+		"kill_flags": {},
+	}
+		with data.uprava.approval_matrix as {}
+
+	result.allow == true
+	result.approval_required == true
+}

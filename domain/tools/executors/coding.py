@@ -1,9 +1,9 @@
-"""Gateway executors for coding.* / browser.execute / preview.* (D-25 / D-26).
+"""Gateway executors for coding.* / browser.execute / preview.* / coding.merge.* (D-25).
 
 Creates Core Job SoT then calls WC; stub adapter completes to SUCCEEDED in-process (D-40).
 Preview tools call staging orch (D-09) and persist core.previews (Postgres SoT).
 Forge: ephemeral GitLab tokens + trusted MR ensure on Core (D-20/D-21/D-42) — never
-inject ``uprava-bot`` PAT into sandbox. Merge gate remains plan 05-12.
+inject ``uprava-bot`` PAT into sandbox. Merge via coding.merge.* + Approvals (CODE-04).
 Never UPDATEs Task.status — only core.jobs (T-05-SOT).
 """
 
@@ -16,6 +16,10 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 
 from apps.api.routes.workers_callbacks import hash_job_token, mint_job_token
+from domain.approvals.service import (
+    CODING_MERGE_ACTION,
+    create_action_request_with_approval,
+)
 from domain.preview.allocator import DEFAULT_TTL_SEC, QuotaExceededError
 from domain.secrets.gitlab_tokens import (
     create_secret_reference_for_mint,
@@ -689,6 +693,124 @@ async def execute_preview_destroy(ctx: Any, payload: dict[str, Any]) -> GatewayR
     )
 
 
+def _merge_payload_fields(
+    tool_id: str, payload: dict[str, Any]
+) -> tuple[str, Any, int | None, GatewayResult | None]:
+    """Extract stage / gitlab_project_id / mr_iid; return err GatewayResult on validation fail."""
+    stage = str(payload.get("stage") or "").strip().upper()
+    project_raw = payload.get("gitlab_project_id") or payload.get("project_id")
+    if project_raw is None:
+        return stage, None, None, validation_error(
+            tool_id, "gitlab_project_id is required"
+        )
+    try:
+        mr_raw = payload.get("mr_iid")
+        if mr_raw is None:
+            mr_raw = payload.get("merge_request_iid")
+        if mr_raw is None:
+            return stage, project_raw, None, validation_error(
+                tool_id, "mr_iid is required"
+            )
+        mr_iid = int(mr_raw)
+    except (TypeError, ValueError):
+        return stage, project_raw, None, validation_error(
+            tool_id, "mr_iid must be an integer"
+        )
+    return stage, project_raw, mr_iid, None
+
+
+async def execute_coding_merge_request(ctx: Any, payload: dict[str, Any]) -> GatewayResult:
+    """Create Core Approval for a later coding.merge.execute (D-23). No GitLab side effect."""
+    tool_id = "coding.merge.request"
+    disabled = _coding_disabled(ctx, tool_id)
+    if disabled:
+        return disabled
+
+    stage, project_id, mr_iid, verr = _merge_payload_fields(tool_id, payload)
+    if verr:
+        return verr
+
+    task_id, err = require_uuid(tool_id, payload.get("task_id"), field="task_id")
+    if err:
+        return err
+    task = await ctx.session.get(Task, task_id)
+    if task is None:
+        return not_found(tool_id, f"task {task_id} not found")
+
+    resource = {
+        "task_id": str(task_id),
+        "stage": stage or None,
+        "gitlab_project_id": project_id,
+        "mr_iid": mr_iid,
+        "action": CODING_MERGE_ACTION,
+    }
+    _ar, approval = await create_action_request_with_approval(
+        ctx.session,
+        action_type=CODING_MERGE_ACTION,
+        actor_id=ctx.subject.id,
+        actor_type=ctx.subject.type,
+        resource=resource,
+        constraints={"stage": stage} if stage else {},
+        required_actor_type="owner",
+        task_id=None,  # T-05-SOT: Task only via task.transition; id lives in resource
+        transition_task=False,
+    )
+    return ok(
+        tool_id,
+        {
+            "approval_id": str(approval.id),
+            "action_request_id": str(_ar.id),
+            "action_type": CODING_MERGE_ACTION,
+            "stage": stage or None,
+            "mr_iid": mr_iid,
+            "gitlab_project_id": project_id,
+            "status": approval.status,
+        },
+    )
+
+
+async def execute_coding_merge_execute(ctx: Any, payload: dict[str, Any]) -> GatewayResult:
+    """Trusted GitLab merge after OPA stage gate (+ optional approved_approval_id)."""
+    tool_id = "coding.merge.execute"
+    disabled = _coding_disabled(ctx, tool_id)
+    if disabled:
+        return disabled
+
+    stage, project_id, mr_iid, verr = _merge_payload_fields(tool_id, payload)
+    if verr:
+        return verr
+    assert mr_iid is not None
+
+    task_raw = payload.get("task_id")
+    if task_raw is not None:
+        task_id, err = require_uuid(tool_id, task_raw, field="task_id")
+        if err:
+            return err
+        task = await ctx.session.get(Task, task_id)
+        if task is None:
+            return not_found(tool_id, f"task {task_id} not found")
+
+    client = _gitlab_client(ctx.settings)
+    try:
+        mr = await client.merge(project_id=project_id, mr_iid=mr_iid)
+    except GitLabCeError as exc:
+        return deny(tool_id, code="forge.merge_failed", message=str(exc))
+
+    return ok(
+        tool_id,
+        {
+            "merged": True,
+            "mr_iid": mr.iid,
+            "mr_url": mr.web_url,
+            "state": mr.state,
+            "stage": stage or None,
+            "gitlab_project_id": project_id,
+            # Explicit: merge success must not imply Task SUCCEEDED (T-05-SOT).
+            "task_status_unchanged": True,
+        },
+    )
+
+
 CODING_EXECUTORS: dict[str, Any] = {
     "coding.execute": execute_coding_execute,
     "coding.job.get": execute_coding_job_get,
@@ -698,4 +820,6 @@ CODING_EXECUTORS: dict[str, Any] = {
     "preview.create": execute_preview_create,
     "preview.get": execute_preview_get,
     "preview.destroy": execute_preview_destroy,
+    "coding.merge.request": execute_coding_merge_request,
+    "coding.merge.execute": execute_coding_merge_execute,
 }

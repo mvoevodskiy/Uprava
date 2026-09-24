@@ -82,6 +82,8 @@ _DOMAIN_WRITES: tuple[tuple[str, str], ...] = (
     ("browser.execute", "R2"),
     ("preview.create", "R2"),
     ("preview.destroy", "R2"),
+    ("coding.merge.request", "R2"),
+    ("coding.merge.execute", "R2"),
 )
 
 _EXTERNAL: tuple[tuple[str, str, bool], ...] = (
@@ -89,7 +91,7 @@ _EXTERNAL: tuple[tuple[str, str, bool], ...] = (
 )
 
 # Telegram / git-write — still NOT_IMPLEMENTED (Phase 6+).
-# coding.* / browser.execute / preview.* are live via CODING_EXECUTORS (05-08/05-09).
+# coding.* / browser.execute / preview.* / coding.merge.* live via CODING_EXECUTORS.
 _NOT_IMPLEMENTED_IDS: tuple[str, ...] = (
     "telegram.send",
     "git.write",
