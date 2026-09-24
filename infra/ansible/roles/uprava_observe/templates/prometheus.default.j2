@@ -1,0 +1,3 @@
+# Managed by uprava_observe — Prometheus args (Debian package).
+# Single-line ARGS: EnvironmentFile does not expand shell backslash continuations.
+ARGS="--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path={{ uprava_observe_prometheus_dir }}/data --web.listen-address={{ uprava_observe_prometheus_listen }} --web.enable-lifecycle"

@@ -3,3 +3,5 @@
 uprava_hostname: uprava-git
 uprava_role_git: true
 uprava_enable_gitlab: true
+# Omnibus already binds 127.0.0.1:9100 — host exporter for observe uses 9101.
+uprava_node_exporter_listen: ":9101"

@@ -53,13 +53,21 @@
     - role: uprava_firewall
     - role: uprava_staging
 
-- name: Phase 5 — observe base (Prom/Grafana scrape in 05-05)
+- name: Phase 5 — observe Prom/Grafana scrape (D-30)
   hosts: uprava_observe
   gather_facts: true
-  tags: [observe, prep]
+  tags: [observe, prep, scrape]
   roles:
     - role: hostname
     - role: common
+    - role: uprava_observe
+
+- name: Phase 5 — node_exporter on core + git for observe scrape
+  hosts: uprava_core:uprava_git
+  gather_facts: false
+  tags: [observe, exporters]
+  roles:
+    - role: uprava_node_exporter
 
 - name: Phase 5 — git base + GitLab CE Omnibus (05-04 / CODE-05)
   hosts: uprava_git

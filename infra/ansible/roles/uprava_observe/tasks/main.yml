@@ -1,0 +1,170 @@
+---
+# Prometheus + Grafana on uprava-observe (D-30). Scrape node exporters; no job alerts.
+# Grafana via Docker: apt.grafana.com returns 403 from LAN VMs (verified 2026-09-24).
+
+- name: Assert this host is the observe role
+  ansible.builtin.assert:
+    that:
+      - uprava_role_observe | default(false) | bool
+    fail_msg: "uprava_observe role must only run on uprava_observe inventory group"
+
+- name: Load Variant A secrets (grafana_admin_password)
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/../../../secrets/variant-a/secrets.yml"
+  no_log: true
+
+- name: Require grafana_admin_password in secrets.yml (T-05-05-02)
+  ansible.builtin.assert:
+    that:
+      - grafana_admin_password is defined
+      - (grafana_admin_password | length) >= 12
+    fail_msg: >-
+      Generate grafana_admin_password into secrets/variant-a/secrets.yml.
+      Never commit or paste into chat.
+  no_log: true
+
+- name: Ensure observe data mount exists
+  ansible.builtin.command:
+    cmd: findmnt -n -o TARGET {{ uprava_observe_data_root }}
+  register: observe_data_mount
+  changed_when: false
+  failed_when: observe_data_mount.rc != 0
+
+- name: Install Prometheus + node-exporter from Debian
+  ansible.builtin.apt:
+    name:
+      - prometheus
+      - prometheus-node-exporter
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+    state: present
+    update_cache: true
+
+- name: Ensure Docker running (Grafana container runtime)
+  ansible.builtin.systemd:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Ensure prometheus data dir on data disk
+  ansible.builtin.file:
+    path: "{{ uprava_observe_prometheus_dir }}/data"
+    state: directory
+    owner: prometheus
+    group: prometheus
+    mode: "0755"
+
+- name: Ensure grafana data dirs on data disk (uid 472 = grafana image)
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "472"
+    group: "472"
+    mode: "0755"
+  loop:
+    - "{{ uprava_observe_grafana_dir }}/data"
+    - "{{ uprava_observe_grafana_dir }}/logs"
+    - "{{ uprava_observe_grafana_dir }}/provisioning/datasources"
+    - "{{ uprava_observe_grafana_dir }}/provisioning/dashboards"
+    - "{{ uprava_observe_grafana_dir }}/provisioning/plugins"
+    - "{{ uprava_observe_grafana_dir }}/provisioning/alerting"
+
+- name: Install prometheus.yml (scrape core/workers/staging/git/self)
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /etc/prometheus/prometheus.yml
+    owner: root
+    group: prometheus
+    mode: "0644"
+  notify: Restart prometheus
+
+- name: Install prometheus defaults (data on observe disk)
+  ansible.builtin.template:
+    src: prometheus.default.j2
+    dest: /etc/default/prometheus
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart prometheus
+
+- name: Ensure no job-specific alert rule files
+  ansible.builtin.file:
+    path: /etc/prometheus/uprava-job-alerts.yml
+    state: absent
+
+- name: Provision Prometheus datasource for Grafana container
+  ansible.builtin.template:
+    src: grafana-datasource.yml.j2
+    dest: "{{ uprava_observe_grafana_dir }}/provisioning/datasources/prometheus.yml"
+    owner: "472"
+    group: "472"
+    mode: "0644"
+
+- name: Pull Grafana OSS image
+  ansible.builtin.command:
+    cmd: docker pull {{ uprava_observe_grafana_image }}
+  register: observe_grafana_pull
+  changed_when: "'Downloaded newer' in observe_grafana_pull.stdout or 'Pull complete' in observe_grafana_pull.stdout"
+  failed_when: observe_grafana_pull.rc != 0
+
+- name: Check whether Grafana container exists
+  ansible.builtin.command:
+    cmd: docker inspect --format '{% raw %}{{.State.Running}}{% endraw %}' uprava-grafana
+  register: observe_grafana_inspect
+  changed_when: false
+  failed_when: false
+
+- name: Run Grafana container (LAN :3000; admin password from secrets)
+  ansible.builtin.command:
+    cmd: >-
+      docker run -d --name uprava-grafana --restart unless-stopped
+      -p {{ uprava_observe_ip | default('192.168.33.214') }}:3000:3000
+      -e GF_SECURITY_ADMIN_USER=admin
+      -e GF_SECURITY_ADMIN_PASSWORD={{ grafana_admin_password }}
+      -e GF_SERVER_ROOT_URL=http://{{ uprava_observe_ip | default('192.168.33.214') }}:3000/
+      -e GF_ANALYTICS_REPORTING_ENABLED=false
+      -e GF_ANALYTICS_CHECK_FOR_UPDATES=false
+      -e GF_PATHS_PROVISIONING=/etc/grafana/provisioning
+      -v {{ uprava_observe_grafana_dir }}/data:/var/lib/grafana
+      -v {{ uprava_observe_grafana_dir }}/provisioning:/etc/grafana/provisioning
+      --add-host=host.docker.internal:host-gateway
+      {{ uprava_observe_grafana_image }}
+  no_log: true
+  register: observe_grafana_run
+  when: observe_grafana_inspect.rc != 0
+  changed_when: true
+
+- name: Ensure node-exporter listening for local scrape
+  ansible.builtin.systemd:
+    name: prometheus-node-exporter
+    state: started
+    enabled: true
+  when: uprava_observe_install_node_exporter | bool
+
+- name: Ensure Prometheus started
+  ansible.builtin.systemd:
+    name: prometheus
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Wait for Prometheus HTTP
+  ansible.builtin.uri:
+    url: http://127.0.0.1:9090/-/ready
+    method: GET
+    status_code: [200]
+  register: observe_prom_ready
+  retries: 20
+  delay: 3
+  until: observe_prom_ready.status | default(0) == 200
+
+- name: Wait for Grafana HTTP on LAN bind
+  ansible.builtin.uri:
+    url: "http://{{ uprava_observe_ip | default('192.168.33.214') }}:3000/api/health"
+    method: GET
+    status_code: [200]
+  register: observe_grafana_ready
+  retries: 30
+  delay: 3
+  until: observe_grafana_ready.status | default(0) == 200

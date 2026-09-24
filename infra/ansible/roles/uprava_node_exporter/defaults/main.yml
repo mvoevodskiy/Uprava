@@ -1,0 +1,4 @@
+---
+# Install prometheus-node-exporter for observe scrape (D-30). Safe on any host.
+# On uprava-git, Omnibus may already bind 127.0.0.1:9100 — use 9101 then.
+uprava_node_exporter_listen: ":9100"

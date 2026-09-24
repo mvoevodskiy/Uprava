@@ -1,0 +1,25 @@
+---
+# Install prometheus-node-exporter for observe scrape (D-30). Safe on any host.
+
+- name: Install prometheus-node-exporter
+  ansible.builtin.apt:
+    name: prometheus-node-exporter
+    state: present
+    update_cache: true
+
+- name: Configure node-exporter listen address
+  ansible.builtin.copy:
+    dest: /etc/default/prometheus-node-exporter
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by uprava_node_exporter
+      ARGS="--web.listen-address={{ uprava_node_exporter_listen }}"
+
+- name: Ensure node-exporter started and enabled
+  ansible.builtin.systemd:
+    name: prometheus-node-exporter
+    state: restarted
+    enabled: true
+    daemon_reload: true

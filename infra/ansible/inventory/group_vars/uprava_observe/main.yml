@@ -1,5 +1,5 @@
 ---
-# Observe — Prom/Grafana/exporters in 05-05.
+# Observe — Prom/Grafana + node scrape (05-05 / D-30).
 uprava_hostname: uprava-observe
 uprava_role_observe: true
-uprava_enable_observe_stack: false
+uprava_enable_observe_stack: true

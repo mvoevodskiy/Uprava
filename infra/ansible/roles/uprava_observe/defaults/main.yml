@@ -1,0 +1,18 @@
+---
+# Observe — Prometheus + Grafana scrape (D-30). No job-specific alerts.
+uprava_observe_data_root: /var/lib/uprava-observe
+uprava_observe_prometheus_dir: "{{ uprava_observe_data_root }}/prometheus"
+uprava_observe_grafana_dir: "{{ uprava_observe_data_root }}/grafana"
+uprava_observe_prometheus_listen: "0.0.0.0:9090"
+# Grafana OSS image (apt.grafana.com blocked 403 from LAN VMs — use Docker).
+uprava_observe_grafana_image: "grafana/grafana-oss:11.2.0"
+# Scrape targets (LAN). Exporters may be pending on peers — still list them.
+uprava_observe_scrape_targets:
+  - { job: node, instance: uprava-core, host: "{{ uprava_core_ip }}", port: 9100 }
+  - { job: node, instance: uprava-workers, host: "{{ uprava_workers_ip }}", port: 9100 }
+  - { job: node, instance: uprava-staging, host: "{{ uprava_staging_ip }}", port: 9100 }
+  - { job: node, instance: uprava-git, host: "{{ uprava_git_ip }}", port: 9101 }
+  - { job: node, instance: uprava-observe, host: "127.0.0.1", port: 9100 }
+# Optional cadvisor (8080) — scraped only when reachable; listed for ops doc.
+uprava_observe_cadvisor_port: 8080
+uprava_observe_install_node_exporter: true
