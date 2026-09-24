@@ -77,7 +77,7 @@ Each task was committed atomically:
 3. **Task 2 RED: two_types + CLIENT_DELIVERY / unsupported tests** - `a17ba03` (test)
 4. **Task 2 GREEN: CLIENT_DELIVERY parity + dispatch** - `b930d60` (feat)
 
-**Plan metadata:** _(see docs commit)_
+**Plan metadata:** `5e6bc5d` (docs: complete plan)
 
 ## Files Created/Modified
 
