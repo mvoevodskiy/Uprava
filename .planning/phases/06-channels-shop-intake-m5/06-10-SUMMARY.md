@@ -82,7 +82,7 @@ Each task was committed atomically:
 1. **Task 1: channels.html + i18n + nav + tool-map** — RED `8f63ff9` / GREEN `54d0c94`
 2. **Task 2: ceo-chat.html Gateway Runtime composer** — RED `518a5aa` / GREEN `6c9eab5`
 
-**Plan metadata:** _(pending final docs commit)_
+**Plan metadata:** `5d7757f` (docs: complete plan)
 
 _Note: TDD tasks may have multiple commits (test → feat → refactor)_
 
