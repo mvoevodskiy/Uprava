@@ -19,6 +19,7 @@
     selectedId: null,
     detail: null,
     preview: null,
+    approval: null,
     inFlight: false,
     ttlTimer: null,
   };
@@ -137,6 +138,30 @@
     var raw =
       meta.approval_id || meta.merge_approval_id || meta.pending_approval_id;
     return raw ? String(raw) : null;
+  }
+
+  function isPendingApproval(approval) {
+    if (!approval) return false;
+    if (approval.status !== "PENDING") return false;
+    if (approval.expires_at) {
+      var ts = new Date(approval.expires_at).getTime();
+      if (!isNaN(ts) && ts < Date.now()) return false;
+    }
+    return true;
+  }
+
+  function renderMergeGate(approvalId, approval) {
+    var merge = $("merge-block");
+    var openBtn = $("btn-open-approval");
+    if (!merge || !openBtn) return;
+    /* UI-SPEC: show only while merge/acceptance approval is still pending */
+    if (approvalId && isPendingApproval(approval)) {
+      merge.hidden = false;
+      openBtn.href = "/ui/approvals.html?id=" + encodeURIComponent(approvalId);
+    } else {
+      merge.hidden = true;
+      openBtn.href = "#";
+    }
   }
 
   function formatTtl(expiresAt) {
@@ -300,15 +325,7 @@
     }
 
     var aid = approvalIdFromJob(d);
-    var merge = $("merge-block");
-    var openBtn = $("btn-open-approval");
-    if (aid) {
-      merge.hidden = false;
-      openBtn.href = "/ui/approvals.html?id=" + encodeURIComponent(aid);
-    } else {
-      merge.hidden = true;
-      openBtn.href = "#";
-    }
+    renderMergeGate(aid, state.approval);
 
     var preview = state.preview;
     var noneEl = $("preview-none");
@@ -346,6 +363,7 @@
           state.selectedId = null;
           state.detail = null;
           state.preview = null;
+          state.approval = null;
           renderDetail();
         }
       }
@@ -369,11 +387,13 @@
         }
         state.detail = null;
         state.preview = null;
+        state.approval = null;
         renderDetail();
         return;
       }
       state.detail = out.result || {};
       state.preview = state.detail.preview || null;
+      state.approval = null;
       /* If get omitted preview but meta has preview_id, refresh via preview.get */
       if (!state.preview) {
         var meta = state.detail.meta || {};
@@ -383,6 +403,13 @@
           if (prevOut.ok) {
             state.preview = prevOut.result || null;
           }
+        }
+      }
+      var aid = approvalIdFromJob(state.detail);
+      if (aid) {
+        var apprOut = await callGw("APPROVAL_GET", { approval_id: aid });
+        if (apprOut.ok) {
+          state.approval = apprOut.result || null;
         }
       }
       renderDetail();
@@ -438,6 +465,22 @@
     window.addEventListener("uprava:unauthorized", function () {
       clearTtlTimer();
       showTokenGate(t("common.error401"));
+    });
+
+    /* UI-SPEC: after Approvals deep-link return, reload card so decided gate hides */
+    window.addEventListener("pageshow", function () {
+      if (state.selectedId && UpravaAuth.getToken()) {
+        openDetail(state.selectedId);
+      }
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (
+        document.visibilityState === "visible" &&
+        state.selectedId &&
+        UpravaAuth.getToken()
+      ) {
+        openDetail(state.selectedId);
+      }
     });
 
     window.addEventListener("pagehide", clearTtlTimer);
