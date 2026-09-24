@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 5 in progress — 05-06 complete (Wave 1 peer)
-last_updated: "2026-09-24T05:15:59Z"
+status: Phase 5 in progress — 05-04 GitLab CE Omnibus complete (Wave 2)
+last_updated: "2026-09-24T06:05:00Z"
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 43
-  completed_plans: 33
-  percent: 77
+  completed_plans: 34
+  percent: 79
 ---
 
 # STATE — Управа
@@ -30,14 +30,15 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 5 planned** (2026-09-24) — 15 plans (05-01..05-15) in 11 waves; research + plan-check passed; D-01..D-42 covered.
 
-**Phase 5 execute** — 05-01..05-03 + **05-06 coding SoT schema + worker_prices complete** (2026-09-24); 4/15 plans; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
+**Phase 5 execute** — 05-01..05-04 + **05-06** complete (2026-09-24); **5/15** plans; GitLab CE `18.7.5-ce.0` on `uprava-git`; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
 
 ## Now
 
-- Next: **05-04** GitLab CE Omnibus on `uprava-git` (Wave 2) — then 05-05 workers/staging/observe…
+- Next: **05-05** workers/staging/observe roles (Wave 2 peer) — then WC/orch waves
+- **05-04 done**: GitLab CE Omnibus LAN HTTP; Owner UI approved; `GitLabCeClient` health stub; fixtures/`uprava-bot` → 05-10
 - Wave 1 peer **05-06 done**: `core.jobs` / leases / previews / secret_references + provisional `worker_prices.yaml`
 - Plans: `.planning/phases/05-shared-coding-kernel-m4/05-*-PLAN.md`
-- Hosts greenfield; firewall DROP workers|staging↛data:5432/6379; WC port **8443** reserved; forge = GitLab CE on vm215
+- Hosts greenfield; firewall DROP workers|staging↛data:5432/6379; WC port **8443**; forge live on vm215
 - Optional: off-box encrypted backup destination (still TODO)
 - Backlog 999.4 / 999.5 / 999.6 — не сейчас
 
@@ -49,6 +50,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 05-04: Pin gitlab-ce=18.7.5-ce.0 on bookworm; EXTERNAL_URL http://192.168.33.215 |
+| 2026-09-24 | 05-04: /-/health localhost-only; LAN GitLabCeClient falls back to / |
+| 2026-09-24 | 05-04: Fixtures/uprava-bot PAT deferred to 05-10 (no shared job PAT) |
 | 2026-09-24 | 05-06: Job status enum QUEUED\|RUNNING\|SUCCEEDED\|FAILED\|CANCELLED\|ORPHANED via CHECK |
 | 2026-09-24 | 05-06: secret_references mint-receipt only — no PAT plaintext/ciphertext (D-19) |
 | 2026-09-24 | 05-06: worker_prices provisional coding=50/min browser=80/min preview=20/hour |
@@ -174,3 +178,4 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | Phase 05 P02 | 40min | 3 tasks | 7 files |
 | Phase 05 P03 | 18min | 2 tasks | 17 files |
 | Phase 05 P06 | 4min | 2 tasks | 7 files |
+| Phase 05 P04 | 45min | 3 tasks | 11 files |

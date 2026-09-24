@@ -177,7 +177,7 @@ Plans:
 **Goal:** Workers + sandbox; coding runtime adapter; preview ports/TTL/quotas; pathGuard; MR/review/merge → Approvals + Core transitions.
 **Depends on:** Phase 4
 **Requirements:** CODE-01, CODE-02, CODE-03, CODE-04, CODE-05, PLT-04
-**Plans:** 4/15 plans executed
+**Plans:** 5/15 plans executed
 
 Plans:
 **Wave 1**
@@ -189,7 +189,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 05-04-PLAN.md — GitLab CE Omnibus on uprava-git (CODE-05)
+- [x] 05-04-PLAN.md — GitLab CE Omnibus on uprava-git (CODE-05)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
