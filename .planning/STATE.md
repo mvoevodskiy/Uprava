@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 6 execute — 06-02 schema/Settings complete; next 06-03
-last_updated: "2026-09-24T14:35:00.000Z"
+status: Phase 6 execute — 06-03 adapters complete; next 06-04
+last_updated: "2026-09-24T14:40:46.330Z"
 progress:
   total_phases: 12
   completed_phases: 5
   total_plans: 54
-  completed_plans: 45
-  percent: 83
+  completed_plans: 46
+  percent: 85
 ---
 
 # STATE — Управа
@@ -34,13 +34,14 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 6 planned** (2026-09-24) — 11 plans (06-01..06-11) in 11 waves; RESEARCH + PATTERNS + VALIDATION; plan-check passed; D-01..D-20 + CHAT-01/02/03 covered.
 
-**Phase 6 execute** — 06-01 Wave 0 + **06-02** Alembic 0006 + Settings/SOPS complete (2026-09-24); 2/11 plans; `nyquist_compliant` false until 06-11.
+**Phase 6 execute** — 06-01..**06-03** complete (2026-09-24); 3/11 plans; ChannelAdapter + TG/VK httpx; `nyquist_compliant` false until 06-11.
 
 ## Now
 
-- Next: **06-03** (channel protocol/adapters) — then Gateway/webhooks…
-- Plans: `.planning/phases/06-channels-shop-intake-m5/06-*-PLAN.md` (11; 2/11 done)
+- Next: **06-04** (Gateway telegram.send / vk.send) — then webhooks…
+- Plans: `.planning/phases/06-channels-shop-intake-m5/06-*-PLAN.md` (11; 3/11 done)
 - Artifacts: SPEC 14 + CONTEXT D-01..D-20 + UI-SPEC + RESEARCH + PATTERNS + VALIDATION (`wave_0_complete: true`)
+- **06-03 done**: `integrations/channels/` Protocol + TelegramAdapter/VkAdapter + MockTransport fixtures
 - **06-02 done**: Alembic `0006_channels_m5` at head; channel ORM; Settings kills+secrets; `resolve_channel_secret_uri`; secrets tests green
 - **06-01 done**: Eleven Wave 0 stubs + VALIDATION map
 - Optional still: **/gsd-verify-work** Phase 5 (human LAN remnants)
@@ -57,6 +58,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 06-03: SendReceipt.raw strips token-bearing data; TG returns message_id+chat only |
+| 2026-09-24 | 06-03: VK answer_callback no-op without user_id/peer_id — domain supplies full event answer later |
+| 2026-09-24 | 06-03: Empty integrations/telegram/ kept as README redirect; CHAT-01/03 stay open until Gateway+webhooks |
 | 2026-09-24 | 06-02: disable_telegram/disable_vk default True (safe); CI flips via env; PolicyService in 06-04 |
 | 2026-09-24 | 06-02: channel_settings key=default seeded Europe/Moscow + secret_store URIs (no plaintext in DB) |
 | 2026-09-24 | 06-02: CHAT-01/03 stay open — schema/Settings foundation only |
@@ -191,6 +195,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| Phase 06 P03 | 3min | 2 tasks | 7 files |
 | Phase 06 P02 | 4min | 2 tasks | 7 files |
 | Phase 06 P01 | 2min | 2 tasks | 12 files |
 | 04 | 12 | 3min | 2 | 3 |
@@ -231,3 +236,4 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | Phase 05 P13 | 13min | 2 tasks | 5 files |
 | Phase 05 P14 | ~120min | 2 tasks | 12+ files |
 | Phase 05 P15 | 4min | 2 tasks | 2 files |
+| Phase 06 P03 | 3min | 2 tasks | 7 files |
