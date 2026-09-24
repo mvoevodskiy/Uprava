@@ -2,7 +2,7 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 6 discuss complete — SPEC 14 + CONTEXT D-01..D-20; next plan-phase
+status: Phase 6 UI-SPEC approved — Channels + CEO Chat; next plan-phase
 last_updated: "2026-09-24T13:36:08.050Z"
 progress:
   total_phases: 12
@@ -34,8 +34,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Now
 
-- **Phase 6 discuss complete** — `06-SPEC.md` (14) + `06-CONTEXT.md` (D-01..D-20); next **/gsd-plan-phase 6**
-- Optional still: **/gsd-verify-work** Phase 5 (human LAN remnants: Omnibus MR UI, OH smoke, firewall negative)
+- **Phase 6 UI-SPEC approved** — `06-UI-SPEC.md` (channels.html + ceo-chat.html); next **/gsd-plan-phase 6**
+- Artifacts: SPEC 14 + CONTEXT D-01..D-20 + UI-SPEC
+- Optional still: **/gsd-verify-work** Phase 5 (human LAN remnants)
 - **05-15 done**: Nyquist unskip + VALIDATION sign-off; suite green; restored §22 task_id parse
 - **05-14 done**: Owner Coding Jobs UI UAT approved (list/preview/destroy/Approvals deep-link; nav Задания)
 - **05-13 done**: LangGraph coding.execute on OWNER_DIRECTED + CLIENT_DELIVERY (CODE-01/02 / D-24); two_types green
@@ -62,6 +63,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | Phase 6 UI-SPEC approved: channels.html + ceo-chat.html; visual parity Phase 3–5; CTA verb+noun after checker FLAG |
 | 2026-09-24 | Phase 6 discuss: D-01..D-20 — channels Protocol+Core webhooks; HMAC callbacks; telegram.send+vk.send; Postgres wizard sessions; brief 2×/day configurable; CEO Chat via Gateway/Runtime; channels.html+ceo-chat.html+UI-SPEC; per-channel kill; CI mocks+opt-in smoke |
 | 2026-09-24 | 05-15: Nyquist signed — 141 passed / 3 deselected; lan/oh_smoke excluded from CI claim |
 | 2026-09-24 | 05-15: Restored payload task_id parse for non-merge Approvals; merge.* still None (T-05-SOT) |
