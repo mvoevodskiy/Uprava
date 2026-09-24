@@ -506,3 +506,136 @@ class CostAttribution(Base):
     actor_id: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     initiative: Mapped[Initiative] = relationship(back_populates="cost_attributions")
+
+
+class Job(Base):
+    """Coding/browser job SoT on Core (D-12/D-13); WC holds runtime lease only."""
+
+    __tablename__ = "jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ("
+            "'QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED','ORPHANED')",
+            name="ck_jobs_status",
+        ),
+        CheckConstraint(
+            "adapter IN ('stub','openhands','browser')",
+            name="ck_jobs_adapter",
+        ),
+        Index("ix_core_jobs_task_id", "task_id"),
+        Index("ix_core_jobs_task_run_id", "task_run_id"),
+        Index("ix_core_jobs_status", "status"),
+        Index("ix_core_jobs_created_at", "created_at"),
+        {"schema": "core"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    task_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("core.tasks.id"), nullable=False
+    )
+    task_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("core.task_runs.id"), nullable=True
+    )
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="QUEUED")
+    profile: Mapped[str] = mapped_column(Text, nullable=False)
+    adapter: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+    terminal_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    meta: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+
+    lease: Mapped[JobLease | None] = relationship(back_populates="job", uselist=False)
+    previews: Mapped[list[Preview]] = relationship(back_populates="job")
+    secret_references: Mapped[list[SecretReference]] = relationship(back_populates="job")
+
+
+class JobLease(Base):
+    """Runtime lease owned by a worker; heartbeat for orphan detection (D-37)."""
+
+    __tablename__ = "job_leases"
+    __table_args__ = (
+        UniqueConstraint("job_id", name="uq_job_leases_job_id"),
+        Index("ix_core_job_leases_heartbeat_at", "heartbeat_at"),
+        {"schema": "core"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("core.jobs.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    heartbeat_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    owner_worker_id: Mapped[str] = mapped_column(Text, nullable=False)
+
+    job: Mapped[Job] = relationship(back_populates="lease")
+
+
+class Preview(Base):
+    """Staging preview allocation (port pool / TTL / quota — D-16/D-18)."""
+
+    __tablename__ = "previews"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('allocating','active','expired','released','failed')",
+            name="ck_previews_status",
+        ),
+        Index("ix_core_previews_initiative_id", "initiative_id"),
+        Index("ix_core_previews_expires_at", "expires_at"),
+        Index("ix_core_previews_job_id", "job_id"),
+        {"schema": "core"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    initiative_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("core.initiatives.id"), nullable=False
+    )
+    job_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("core.jobs.id"), nullable=True
+    )
+    port: Mapped[int] = mapped_column(Integer, nullable=False)
+    lan_url: Mapped[str] = mapped_column(Text, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="allocating")
+
+    job: Mapped[Job | None] = relationship(back_populates="previews")
+
+
+class SecretReference(Base):
+    """Mint-receipt metadata only — no PAT plaintext/ciphertext in DB (D-19/D-20)."""
+
+    __tablename__ = "secret_references"
+    __table_args__ = (
+        CheckConstraint(
+            "provider IN ('gitlab_ce')",
+            name="ck_secret_references_provider",
+        ),
+        Index("ix_core_secret_references_job_id", "job_id"),
+        Index("ix_core_secret_references_expires_at", "expires_at"),
+        {"schema": "core"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    provider: Mapped[str] = mapped_column(Text, nullable=False, default="gitlab_ce")
+    uri: Mapped[str] = mapped_column(Text, nullable=False)
+    scope: Mapped[str] = mapped_column(Text, nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    job_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("core.jobs.id"), nullable=True
+    )
+    meta: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    job: Mapped[Job | None] = relationship(back_populates="secret_references")
