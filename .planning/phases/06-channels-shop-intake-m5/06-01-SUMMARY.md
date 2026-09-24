@@ -73,7 +73,7 @@ Each task was committed atomically:
 1. **Task 1: Wave 0 unit + integration stub modules** - `4a3faa8` (test)
 2. **Task 2: VALIDATION wave_0_complete + plan map** - `26e5fa2` (docs)
 
-**Plan metadata:** (pending final docs commit)
+**Plan metadata:** `3345ed7` / `9dc9f69` (docs: complete plan + STATE sync)
 
 ## Files Created/Modified
 
