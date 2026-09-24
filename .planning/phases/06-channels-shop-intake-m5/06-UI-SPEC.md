@@ -1,10 +1,11 @@
 ---
 phase: 6
 slug: channels-shop-intake-m5
-status: draft
+status: approved
 shadcn_initialized: false
 preset: none
 created: 2026-09-24
+reviewed_at: 2026-09-24T13:41:00Z
 ---
 
 # Phase 6 — UI Design Contract
@@ -178,7 +179,7 @@ Stacked sections (not master–detail list of jobs). **Focal point on load:** Ch
 |------|----------|
 | Show | TG user ids and VK ids already allowlisted (mono Label) |
 | Bind | Primary CTA opens/copies bot deep-link or start payload from API; after Owner completes messenger start, reload list shows new id — **no** auto-bind of first writer in UI |
-| Revoke | Destructive «Отозвать» → `window.confirm` → Gateway revoke tool |
+| Revoke | Destructive «Отозвать доступ» → `window.confirm` → Gateway revoke tool |
 | SoT | Settings/DB via Gateway — not Ansible-only display |
 | Non-Owner | UI never offers public client bind |
 
@@ -201,7 +202,7 @@ Chat transcript + composer. **Focal point on load:** message history (newest at 
 | Section | Behavior |
 |---------|----------|
 | History | Chronological messages: Owner vs agent role labels (RU); Body text; muted timestamp Label; empty state when none |
-| Composer | Textarea + primary «Отправить»; Enter submits only with modifier if needed — prefer explicit button click as primary (avoid accidental send); Shift+Enter newline default |
+| Composer | Textarea + primary «Отправить сообщение»; Enter submits only with modifier if needed — prefer explicit button click as primary (avoid accidental send); Shift+Enter newline default |
 | Transport | Send → Gateway `runtime.start` / `runtime.resume` (ceo_chat path); **never** direct LiteLLM from UI |
 | History load | Gateway list tool → Postgres-backed messages |
 | Reload | Secondary «Обновить историю» |
@@ -343,13 +344,13 @@ Reuse existing `gateway.*` keys from Phase 4 unchanged.
 | Status unbound | `channels.status.unbound` | Не привязан |
 | Status disabled | `channels.status.disabled` | Отключён (kill) |
 | Bot parallel hint | `channels.botParallelHint` | Боты дополняют веб-интерфейс и не заменяют страницу «Согласования». |
-| Bind CTA | `channels.bind` | Привязать |
+| Bind CTA | `channels.bind` | Привязать канал |
 | Bind open hint | `channels.bindHint` | Откройте ссылку в мессенджере и завершите привязку от разрешённого Owner-аккаунта. |
 | Allowlist heading | `channels.allowlist.heading` | Разрешённые идентификаторы |
 | Allowlist empty heading | `channels.allowlist.empty.heading` | Список пуст |
-| Allowlist empty body | `channels.allowlist.empty.body` | Привяжите Telegram или VK через кнопку «Привязать». Писать боту смогут только id из этого списка. |
+| Allowlist empty body | `channels.allowlist.empty.body` | Привяжите Telegram или VK через кнопку «Привязать канал». Писать боту смогут только id из этого списка. |
 | Peer id label | `channels.allowlist.peerId` | Идентификатор |
-| Revoke CTA (destructive) | `channels.allowlist.revoke` | Отозвать |
+| Revoke CTA (destructive) | `channels.allowlist.revoke` | Отозвать доступ |
 | Revoke confirm | `channels.allowlist.revokeConfirm` | Отозвать доступ для этого id: сообщения из мессенджера больше не будут обрабатываться. Продолжить? |
 | Revoke toast | `channels.toast.revoked` | Доступ отозван |
 | Brief heading | `channels.brief.heading` | Ежедневная сводка |
@@ -374,7 +375,7 @@ Reuse existing `gateway.*` keys from Phase 4 unchanged.
 | Role owner | `ceoChat.role.owner` | Владелец |
 | Role agent | `ceoChat.role.agent` | Агент |
 | Composer label | `ceoChat.composer.label` | Сообщение |
-| Send CTA (primary) | `ceoChat.send` | Отправить |
+| Send CTA (primary) | `ceoChat.send` | Отправить сообщение |
 | Sending | `ceoChat.sending` | Отправка… |
 | Reload | `ceoChat.reload` | Обновить историю |
 | Error load | `ceoChat.errorLoad` | Не удалось загрузить историю. Проверьте токен и сеть, затем обновите. |
@@ -394,10 +395,10 @@ No channel delete UI. No bulk wipe history. Approve/Reject remain on Approvals (
 
 | Screen | Primary CTA label |
 |--------|-------------------|
-| Channels (unbound) | Привязать |
+| Channels (unbound) | Привязать канал |
 | Channels (brief) | Сохранить расписание |
-| Channels (allowlist row) | Отозвать (destructive secondary) |
-| CEO Chat | Отправить |
+| Channels (allowlist row) | Отозвать доступ (destructive secondary) |
+| CEO Chat | Отправить сообщение |
 | Approvals (unchanged) | Одобрить запрос |
 
 ---
