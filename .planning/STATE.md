@@ -30,11 +30,12 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 5 planned** (2026-09-24) — 15 plans (05-01..05-15) in 11 waves; research + plan-check passed; D-01..D-42 covered.
 
-**Phase 5 execute** — 05-01..05-07 complete (2026-09-24); **7/15** plans; GitLab CE on `uprava-git`; Podman/nginx/observe roles live; WC+stub+D-14 artifacts; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
+**Phase 5 execute** — 05-01..05-08 complete (2026-09-24); **8/15** plans; GitLab CE on `uprava-git`; Podman/nginx/observe roles live; WC+stub+D-14 artifacts; Gateway CODING_EXECUTORS + OPA coding tools; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
 
 ## Now
 
-- Next: **05-08** Gateway coding.execute → WcClient + job FSM (stub path)
+- Next: **05-09** Orch pathGuard/ports/preview on staging (CODE-03)
+- **05-08 done**: CODING_EXECUTORS live; kill switches; stub Gateway→job FSM; OPA gateway_domain_tools + seed
 - **05-07 done**: WC FastAPI + leases/orphan/cancel; stub CodingRuntime; Core WcClient; job callbacks; ARTIFACTS_ROOT presign/put/get
 - **05-05 done**: Podman rootless on `uprava-workers`; nginx preview on `uprava-staging`; Prom+Grafana scrape on `uprava-observe`
 - **05-04 done**: GitLab CE Omnibus LAN HTTP; `GitLabCeClient` health stub; fixtures/`uprava-bot` → 05-10
@@ -43,6 +44,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 - Hosts greenfield; firewall DROP workers|staging↛data:5432/6379; WC port **8443**; forge live on vm215
 - Optional: off-box encrypted backup destination (still TODO)
 - Backlog 999.4 / 999.5 / 999.6 — не сейчас
+- **Deploy note:** next core deploy must `--force-recreate opa` after coding Rego/seed
 
 ## Blocked
 
@@ -52,6 +54,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 05-08: Stub completes Core Job SUCCEEDED in-process after WC create; meta.wc_job_id for cancel |
+| 2026-09-24 | 05-08: Deploy must --force-recreate opa after coding gateway_domain_tools seed (04-12) |
 | 2026-09-24 | 05-07: WC_RUNTIME=mock for CI; D-38 cap=3 → HTTP 429 |
 | 2026-09-24 | 05-07: D-06 enforced in profile loader (package_registry + uprava-git) |
 | 2026-09-24 | 05-07: ARTIFACTS_ROOT local volume + stub uploads via /v1/artifacts/presign |
@@ -189,3 +193,4 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | Phase 05 P04 | 45min | 3 tasks | 11 files |
 | Phase 05 P05 | 35min | 2 tasks | 26 files |
 | Phase 05 P07 | 98min | 3 tasks | 25 files |
+| Phase 05 P08 | 6min | 2 tasks | 8 files |
