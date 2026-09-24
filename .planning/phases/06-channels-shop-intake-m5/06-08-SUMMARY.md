@@ -142,8 +142,9 @@ None - no external service configuration required. Deploy note: `--force-recreat
 - `domain/channels/brief.py` FOUND
 - lifespan `start_brief_tick_task` FOUND in `apps/api/main.py`
 - seed includes `settings.brief.get` / `settings.brief.update`
-- commits `b706392` `5e338aa` `f918f90` `bac489f` `1a6c981` FOUND
+- commits `b706392` `5e338aa` `f918f90` `bac489f` `1a6c981` `0c458d2` `2ce5c19` FOUND
 - `pytest tests/integration/test_channel_brief.py -q` → 4 passed
+- `docs/ops/opa-m1.md` and `05-VERIFICATION.md` intentionally not committed
 
 ---
 *Phase: 06-channels-shop-intake-m5*
