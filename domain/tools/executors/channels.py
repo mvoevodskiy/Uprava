@@ -274,7 +274,7 @@ async def execute_channel_allowlist_list(
 async def execute_channel_allowlist_bind_link(
     ctx: Any, payload: dict[str, Any]
 ) -> GatewayResult:
-    """Return messenger deep-link; bind completes on /start in 06-05."""
+    """Return messenger deep-link; persist pending token for webhook /start bind."""
     tool_id = "channel.allowlist.bind_link"
     channel = str(payload.get("channel") or "").strip()
     if channel not in {"telegram", "vk"}:
@@ -298,8 +298,13 @@ async def execute_channel_allowlist_bind_link(
                 code="vk.group_missing",
                 message="vk_group_id not configured",
             )
-        # Community write deep-link; start payload carried for 06-05 bind verify
+        # Community write deep-link; start payload carried for webhook bind verify
         url = f"https://vk.me/club{group}?ref={bind_token}"
+    from domain.channels.service import register_pending_bind
+
+    await register_pending_bind(
+        ctx.session, channel=channel, bind_token=bind_token
+    )
     return ok(
         tool_id,
         {

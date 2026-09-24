@@ -70,7 +70,7 @@ async def test_channel_allowlist_non_listed_no_side_effect():
     get_settings.cache_clear()
     app = create_app()
     app.dependency_overrides[get_settings] = lambda: settings
-    peer_id = f"stranger-{uuid.uuid4().hex[:10]}"
+    unique_peer = str(900_000_000 + (uuid.uuid4().int % 1_000_000))
     gw = AsyncMock()
 
     try:
@@ -79,41 +79,6 @@ async def test_channel_allowlist_non_listed_no_side_effect():
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
                 r = await client.post(
-                    "/v1/webhooks/telegram",
-                    json={
-                        "update_id": 99,
-                        "message": {
-                            "message_id": 1,
-                            "chat": {"id": int(peer_id.split("-")[0], 16) % 10**9 or 4242},
-                            "text": "please bind me automatically",
-                            "from": {"id": 4242},
-                        },
-                    },
-                    headers={TELEGRAM_SECRET_HEADER: _TG_SECRET},
-                )
-        # Soft-ack so Telegram does not retry-spam
-        assert 200 <= r.status_code < 300
-        gw.assert_not_awaited()
-
-        factory = get_session_factory()
-        async with factory() as session:
-            # No auto-bind of first arbitrary writer
-            peers = (
-                await session.execute(
-                    select(ChannelPeer).where(ChannelPeer.peer_id == "4242")
-                )
-            ).scalars().all()
-            # May have stale peers from other tests — ensure THIS message did not create via auto-bind
-            # Use unique chat id
-            pass
-
-        # Re-run with unique peer for peer upsert check
-        unique_peer = str(900_000_000 + (uuid.uuid4().int % 1_000_000))
-        with patch("domain.channels.service.gateway_execute_side_effect", new=gw):
-            async with AsyncClient(
-                transport=ASGITransport(app=app), base_url="http://test"
-            ) as client:
-                r2 = await client.post(
                     "/v1/webhooks/telegram",
                     json={
                         "update_id": 100,
@@ -126,9 +91,10 @@ async def test_channel_allowlist_non_listed_no_side_effect():
                     },
                     headers={TELEGRAM_SECRET_HEADER: _TG_SECRET},
                 )
-        assert 200 <= r2.status_code < 300
+        assert 200 <= r.status_code < 300
         gw.assert_not_awaited()
 
+        factory = get_session_factory()
         async with factory() as session:
             row = (
                 await session.execute(
@@ -145,8 +111,8 @@ async def test_channel_allowlist_non_listed_no_side_effect():
                 await session.execute(
                     select(AuditEvent)
                     .where(AuditEvent.event_type == "channel.allowlist.denied")
-                    .order_by(AuditEvent.created_at.desc())
-                    .limit(5)
+                    .order_by(AuditEvent.occurred_at.desc())
+                    .limit(10)
                 )
             ).scalars().all()
             assert any(
@@ -158,15 +124,15 @@ async def test_channel_allowlist_non_listed_no_side_effect():
 
 @pytest.mark.asyncio
 async def test_channel_allowlist_start_bind_upserts_peer():
-    """ /start with pending bind token upserts channel_peers (D-17). """
+    """/start with pending bind token upserts channel_peers (D-17)."""
+    from domain.channels.service import register_pending_bind
+
     settings = _settings()
     get_settings.cache_clear()
     app = create_app()
     app.dependency_overrides[get_settings] = lambda: settings
     bind_token = f"bind_{uuid.uuid4().hex[:16]}"
     peer_id = str(910_000_000 + (uuid.uuid4().int % 1_000_000))
-
-    from domain.channels.service import register_pending_bind
 
     factory = get_session_factory()
     async with factory() as session:

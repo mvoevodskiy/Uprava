@@ -15,6 +15,7 @@ from apps.api.routes.artifacts import router as artifacts_router
 from apps.api.routes.gateway import router as gateway_router
 from apps.api.routes.initiatives import router as initiatives_router
 from apps.api.routes.policies import router as policies_router
+from apps.api.routes.webhooks import router as webhooks_router
 from apps.api.routes.workers_callbacks import router as workers_callbacks_router
 from apps.api.settings import get_settings
 from domain.initiatives.seed_profiles import seed_profiles
@@ -134,6 +135,7 @@ def create_app() -> FastAPI:
     app.include_router(initiatives_router)
     app.include_router(gateway_router)
     app.include_router(workers_callbacks_router)
+    app.include_router(webhooks_router)
     app.include_router(artifacts_router)
     # Mount after API routers so /health, /version, etc. stay first (UI-SPEC).
     # html=True serves index.html for /ui/ ; /ui is non-protected (registry).

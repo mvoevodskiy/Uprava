@@ -42,12 +42,25 @@ Postgres `core.channel_settings` stores **URI refs only** (seeded in Alembic `00
 Resolver: `domain.secrets.store.resolve_channel_secret_uri(uri, settings)`.  
 Job-scoped `SecretReference` is **not** extended for long-lived bot tokens (RESEARCH A2).
 
+## EDGE webhook URLs (plan 06-05 / D-02)
+
+Public ingress on Core FastAPI via EDGE hostname — **no Owner Bearer**; platform secrets only.
+
+| Channel | URL | Auth |
+|---------|-----|------|
+| Telegram | `https://uprava-dev.mp.aaa0.ru/v1/webhooks/telegram` | Header `X-Telegram-Bot-Api-Secret-Token` = `TELEGRAM_WEBHOOK_SECRET` |
+| VK | `https://uprava-dev.mp.aaa0.ru/v1/webhooks/vk` | Body `secret` = `VK_CALLBACK_SECRET`; `type=confirmation` → plain `VK_CONFIRMATION_CODE`; events → plain `ok` |
+
+setWebhook / VK Callback server URL must point at the EDGE host above (not LAN Core directly).
+
 ## Verify
 
 ```bash
 make migrate
 .venv/bin/python scripts/check_channels_tables.py
-.venv/bin/pytest tests/unit/test_channel_secrets.py -q
+.venv/bin/pytest tests/unit/test_channel_secrets.py tests/unit/test_channel_callbacks.py -q
+.venv/bin/pytest tests/integration/test_webhooks_channels.py tests/integration/test_channel_allowlist.py -q
 # expect: no live bot-token shapes in tracked sources
 rg -n 'BotToken' apps/ domain/ docs/ops/channels-m5.md || true
+rg -n 'require_owner' apps/api/routes/webhooks.py || true
 ```
