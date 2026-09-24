@@ -118,6 +118,7 @@ async def test_coding_kernel_stub_adapter_gateway_job_fsm(opa_mock_transport):
             session,
             project_id=proj.id,
             title=f"stub-fsm-task-{suffix}",
+            assigned_agent_id=None,
             actor_id="owner",
         )
         task_id = task.id

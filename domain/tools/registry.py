@@ -8,6 +8,7 @@ from typing import Any
 
 from domain.tools.executors.agent_credentials import AGENT_CREDENTIAL_EXECUTORS
 from domain.tools.executors.approvals_policies import APPROVAL_POLICY_EXECUTORS
+from domain.tools.executors.coding import CODING_EXECUTORS
 from domain.tools.executors.domain_initiatives import DOMAIN_INITIATIVE_EXECUTORS
 from domain.tools.executors.domain_projects_tasks import DOMAIN_PROJECT_TASK_EXECUTORS
 from domain.tools.executors.external_read import EXTERNAL_READ_EXECUTORS
@@ -32,6 +33,7 @@ _LIVE_EXECUTORS: dict[str, Executor] = {
     **RUNTIME_EXECUTORS,
     **EXTERNAL_READ_EXECUTORS,
     **SECTION22_EXECUTORS,
+    **CODING_EXECUTORS,
 }
 
 # Domain / runtime / approval / policy / agent / cost / project / task /
@@ -51,6 +53,8 @@ _DOMAIN_READS: tuple[tuple[str, str], ...] = (
     ("policy.list", "R0"),
     ("agent.list", "R0"),
     ("agent.credential.list", "R0"),
+    ("coding.job.get", "R0"),
+    ("coding.job.list", "R0"),
 )
 
 _DOMAIN_WRITES: tuple[tuple[str, str], ...] = (
@@ -72,16 +76,18 @@ _DOMAIN_WRITES: tuple[tuple[str, str], ...] = (
     ("policy.revoke", "R2"),
     ("agent.credential.issue", "R2"),
     ("agent.credential.revoke", "R2"),
+    ("coding.execute", "R2"),
+    ("coding.job.cancel", "R2"),
+    ("browser.execute", "R2"),
 )
 
 _EXTERNAL: tuple[tuple[str, str, bool], ...] = (
     ("http.get_allowlisted", "R1", False),
 )
 
-# Coding / Telegram / git-write — registered so lookups are explicit NOT_IMPLEMENTED
-# (SPEC req 8) rather than unknown.
+# Telegram / git-write — still NOT_IMPLEMENTED (Phase 6+).
+# coding.execute / coding.job.* / browser.execute are live via CODING_EXECUTORS (05-08).
 _NOT_IMPLEMENTED_IDS: tuple[str, ...] = (
-    "coding.execute",
     "telegram.send",
     "git.write",
 )

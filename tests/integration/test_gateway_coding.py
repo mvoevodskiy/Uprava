@@ -135,6 +135,7 @@ async def _seed_task() -> uuid.UUID:
             session,
             project_id=proj.id,
             title=f"coding-task-{suffix}",
+            assigned_agent_id=None,
             actor_id="owner",
         )
         return task.id
