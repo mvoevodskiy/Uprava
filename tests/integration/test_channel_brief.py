@@ -1,12 +1,13 @@
 """Approval alerts + daily brief (SPEC-11 / D-11..D-13).
 
-Plan 06-08: settings.brief.* + resolve alerts; brief tick idempotency in Task 2.
+Plan 06-08: settings.brief.* + resolve alerts + idempotent brief tick.
 """
 
 from __future__ import annotations
 
 import os
 import uuid
+from datetime import date
 from typing import Any
 
 import httpx
@@ -54,8 +55,6 @@ from tests.conftest import gateway_execute
 _TG_TOKEN = "test-tg-bot-token-secret-brief"
 _VK_TOKEN = "test-vk-bot-token-secret-brief"
 _HMAC = "test-channel-callback-hmac-key-06-08"
-
-_SKIP_BRIEF_TICK = pytest.mark.skip(reason="M5 Wave 0 stub — unskip in later plan")
 
 
 def _settings(**overrides: Any) -> Settings:
@@ -108,11 +107,57 @@ def _all_alert_texts(tg: MockTelegramTransport, vk: MockVkTransport) -> str:
     return "\n".join(bits)
 
 
-@_SKIP_BRIEF_TICK
 @pytest.mark.asyncio
 async def test_channel_brief_idempotent_slot():
     """brief.daily:{day}:{slot} tick is idempotent (SPEC-11 / D-12)."""
-    assert False, "unskip in plan 06-08 task 2"
+    from domain.channels.brief import run_brief_slot
+
+    reset_registry_for_tests()
+    settings = _settings()
+    tg_peer = f"tg-tick-{uuid.uuid4().hex[:8]}"
+    vk_peer = str(20_000_000 + (uuid.uuid4().int % 1_000_000))
+    await _seed_peer("telegram", tg_peer)
+    await _seed_peer("vk", vk_peer)
+
+    tg_mock = MockTelegramTransport(bot_token=_TG_TOKEN)
+    vk_mock = MockVkTransport(bot_token=_VK_TOKEN)
+    tg_client, _ = make_telegram_client(tg_mock)
+    vk_client, _ = make_vk_client(vk_mock)
+    channels_mod.set_telegram_client_override(tg_client)
+    channels_mod.set_vk_client_override(vk_client)
+
+    day = date(2099, 6, 15)
+    slot_index = 0
+    factory = get_session_factory()
+    try:
+        async with factory() as session:
+            r1 = await run_brief_slot(
+                session, day=day, slot_index=slot_index, settings=settings
+            )
+            await session.commit()
+        assert r1.get("replay") is not True
+        tg_after_first = len(tg_mock.send_calls)
+        vk_after_first = len(vk_mock.send_calls)
+        assert tg_after_first >= 1
+        assert vk_after_first >= 1
+        body = _all_alert_texts(tg_mock, vk_mock)
+        assert "Pending approvals" in body or "Daily brief" in body
+
+        async with factory() as session:
+            r2 = await run_brief_slot(
+                session, day=day, slot_index=slot_index, settings=settings
+            )
+            await session.commit()
+        assert r2.get("replay") is True
+        assert len(tg_mock.send_calls) == tg_after_first
+        assert len(vk_mock.send_calls) == vk_after_first
+    finally:
+        channels_mod.set_telegram_client_override(None)
+        channels_mod.set_vk_client_override(None)
+        await tg_client.aclose()
+        await vk_client.aclose()
+        get_settings.cache_clear()
+        reset_registry_for_tests()
 
 
 @pytest.mark.asyncio
