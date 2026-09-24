@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 5 in progress — 05-04 GitLab CE Omnibus complete (Wave 2)
-last_updated: "2026-09-24T06:05:00Z"
+status: Phase 5 in progress — 05-05 workers/staging/observe complete (Wave 2/3)
+last_updated: "2026-09-24T06:40:00Z"
 progress:
-  total_phases: 11
+  total_phases: 12
   completed_phases: 4
   total_plans: 43
-  completed_plans: 34
-  percent: 79
+  completed_plans: 35
+  percent: 81
 ---
 
 # STATE — Управа
@@ -30,12 +30,13 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 5 planned** (2026-09-24) — 15 plans (05-01..05-15) in 11 waves; research + plan-check passed; D-01..D-42 covered.
 
-**Phase 5 execute** — 05-01..05-04 + **05-06** complete (2026-09-24); **5/15** plans; GitLab CE `18.7.5-ce.0` on `uprava-git`; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
+**Phase 5 execute** — 05-01..05-06 complete (2026-09-24); **6/15** plans; GitLab CE on `uprava-git`; Podman/nginx/observe roles live; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
 
 ## Now
 
-- Next: **05-05** workers/staging/observe roles (Wave 2 peer) — then WC/orch waves
-- **05-04 done**: GitLab CE Omnibus LAN HTTP; Owner UI approved; `GitLabCeClient` health stub; fixtures/`uprava-bot` → 05-10
+- Next: **05-07** Worker Controller binary/systemd on workers (token ready) — then orch/OpenHands waves
+- **05-05 done**: Podman rootless on `uprava-workers`; nginx preview on `uprava-staging`; Prom+Grafana scrape on `uprava-observe`
+- **05-04 done**: GitLab CE Omnibus LAN HTTP; `GitLabCeClient` health stub; fixtures/`uprava-bot` → 05-10
 - Wave 1 peer **05-06 done**: `core.jobs` / leases / previews / secret_references + provisional `worker_prices.yaml`
 - Plans: `.planning/phases/05-shared-coding-kernel-m4/05-*-PLAN.md`
 - Hosts greenfield; firewall DROP workers|staging↛data:5432/6379; WC port **8443**; forge live on vm215
@@ -50,6 +51,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 05-05: Podman rootless on workers; Docker daemon disabled for jobs (D-05) |
+| 2026-09-24 | 05-05: Grafana via Docker (apt.grafana.com 403 from LAN VMs) |
+| 2026-09-24 | 05-05: git node_exporter on :9101 (Omnibus owns 127.0.0.1:9100) |
 | 2026-09-24 | 05-04: Pin gitlab-ce=18.7.5-ce.0 on bookworm; EXTERNAL_URL http://192.168.33.215 |
 | 2026-09-24 | 05-04: /-/health localhost-only; LAN GitLabCeClient falls back to / |
 | 2026-09-24 | 05-04: Fixtures/uprava-bot PAT deferred to 05-10 (no shared job PAT) |
@@ -179,3 +183,4 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | Phase 05 P03 | 18min | 2 tasks | 17 files |
 | Phase 05 P06 | 4min | 2 tasks | 7 files |
 | Phase 05 P04 | 45min | 3 tasks | 11 files |
+| Phase 05 P05 | 35min | 2 tasks | 26 files |
