@@ -1,7 +1,6 @@
 """Gateway telegram.send / vk.send (CHAT-03 / T-6-03).
 
-Unskip when Gateway channel executors + allowlist + kills land (plan 06-04).
-Optional live smoke stays skipped until 06-11.
+CI uses MockTransport. Optional live smoke: UPRAVA_MESSENGER_SMOKE=1 + @pytest.mark.lan (D-20).
 """
 
 from __future__ import annotations
@@ -14,7 +13,6 @@ from typing import Any
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
 
 os.environ.setdefault("OWNER_API_TOKEN", "dev-owner-token")
 os.environ.setdefault(
@@ -51,7 +49,6 @@ from tests.conftest import agent_auth_headers, gateway_execute, issue_agent_toke
 
 _TG_TOKEN = "test-tg-bot-token-secret"
 _VK_TOKEN = "test-vk-bot-token-secret"
-_SKIP_LAN = pytest.mark.skip(reason="M5 Wave 0 stub — unskip in later plan")
 
 
 def _settings(
@@ -417,9 +414,60 @@ async def test_gateway_channels_kill_disable_all_external_writes(
         reset_registry_for_tests()
 
 
-@_SKIP_LAN
 @pytest.mark.lan
+@pytest.mark.skipif(
+    os.environ.get("UPRAVA_MESSENGER_SMOKE", "").strip() != "1",
+    reason=(
+        "Messenger smoke opt-in only (set UPRAVA_MESSENGER_SMOKE=1); "
+        "CI uses MockTransport (D-20)"
+    ),
+)
 @pytest.mark.asyncio
 async def test_gateway_channels_messenger_smoke_lan():
-    """Optional live TG/VK round-trip when UPRAVA_MESSENGER_SMOKE=1 + lan."""
-    assert False, "unskip in plan 06-11 with live tokens"
+    """Optional live TG/VK getMe / groups.getById when UPRAVA_MESSENGER_SMOKE=1 + lan.
+
+    Requires TELEGRAM_BOT_TOKEN and VK_BOT_TOKEN from SOPS/env (never hardcode).
+    Optional send: UPRAVA_MESSENGER_SMOKE_PEER_TG / UPRAVA_MESSENGER_SMOKE_PEER_VK.
+    """
+    from integrations.channels.telegram import TelegramAdapter
+    from integrations.channels.types import SendRequest
+    from integrations.channels.vk import VkAdapter
+
+    tg_token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    vk_token = (os.environ.get("VK_BOT_TOKEN") or "").strip()
+    assert tg_token, "TELEGRAM_BOT_TOKEN required when UPRAVA_MESSENGER_SMOKE=1"
+    assert vk_token, "VK_BOT_TOKEN required when UPRAVA_MESSENGER_SMOKE=1"
+
+    tg = TelegramAdapter(bot_token=tg_token)
+    tg_me = await tg._request("getMe")
+    assert tg_me.is_success, f"Telegram getMe HTTP {tg_me.status_code}"
+    tg_data = tg_me.json()
+    assert tg_data.get("ok") is True, tg_data
+    assert (tg_data.get("result") or {}).get("is_bot") is True
+    assert tg_token not in json.dumps(tg_data)
+
+    vk = VkAdapter(bot_token=vk_token)
+    vk_resp = await vk._request("groups.getById", data={})
+    assert vk_resp.is_success, f"VK groups.getById HTTP {vk_resp.status_code}"
+    vk_data = vk_resp.json()
+    assert "error" not in vk_data, vk_data.get("error")
+    assert vk_data.get("response") is not None
+    assert vk_token not in json.dumps(vk_data)
+
+    peer_tg = (os.environ.get("UPRAVA_MESSENGER_SMOKE_PEER_TG") or "").strip()
+    if peer_tg:
+        receipt = await tg.send(
+            SendRequest(peer_id=peer_tg, text="uprava messenger smoke ok"),
+            idempotency_key=f"smoke-tg-{uuid.uuid4().hex}",
+        )
+        assert receipt.external_message_id
+        assert tg_token not in json.dumps(receipt.raw)
+
+    peer_vk = (os.environ.get("UPRAVA_MESSENGER_SMOKE_PEER_VK") or "").strip()
+    if peer_vk:
+        receipt = await vk.send(
+            SendRequest(peer_id=peer_vk, text="uprava messenger smoke ok"),
+            idempotency_key=f"smoke-vk-{uuid.uuid4().hex}",
+        )
+        assert receipt.external_message_id
+        assert vk_token not in json.dumps(receipt.raw)
