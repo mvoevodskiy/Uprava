@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 6 execute — 06-10 Owner UI complete; next 06-11
-last_updated: "2026-09-24T15:42:18Z"
+status: Phase 6 execute complete — 06-11 Nyquist signed; next verify-work / Phase 7
+last_updated: "2026-09-24T15:56:13Z"
 progress:
   total_phases: 12
-  completed_phases: 5
+  completed_phases: 6
   total_plans: 54
-  completed_plans: 53
-  percent: 98
+  completed_plans: 54
+  percent: 100
 ---
 
 # STATE — Управа
@@ -34,13 +34,13 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 6 planned** (2026-09-24) — 11 plans (06-01..06-11) in 11 waves; RESEARCH + PATTERNS + VALIDATION; plan-check passed; D-01..D-20 + CHAT-01/02/03 covered.
 
-**Phase 6 execute** — 06-01..**06-10** complete (2026-09-24); 10/11 plans; Owner UI Channels + CEO Chat; `nyquist_compliant` false until 06-11.
+**Phase 6 execute complete** (2026-09-24) — plans 06-01..**06-11**; Nyquist green (`nyquist_compliant: true`; 187 passed / 4 deselected lan); TG+VK parity CHAT-01/02/03; backlog **999.1 closed/absorbed**; Owner UI Channels + CEO Chat; Alembic `0006_channels_m5` at head.
 
 ## Now
 
-- Next: **06-11** (Nyquist sign-off + ops + close backlog 999.1)
-- Plans: `.planning/phases/06-channels-shop-intake-m5/06-*-PLAN.md` (11; 10/11 done)
-- Artifacts: SPEC 14 + CONTEXT D-01..D-20 + UI-SPEC + RESEARCH + PATTERNS + VALIDATION (`wave_0_complete: true`)
+- Next: **/gsd-verify-work** Phase 6 (human UAT) → then Phase 7 plan
+- Phase 6: 11/11 plans; VALIDATION approved; `docs/ops/channels-m5.md` EDGE/SOPS/smoke/OPA
+- **06-11 done**: Wave 0 stubs cleared; messenger smoke = `UPRAVA_MESSENGER_SMOKE=1` + `@pytest.mark.lan`; 999.1 closed/absorbed
 - **06-10 done**: `/ui/channels.html` + `/ui/ceo-chat.html`; seven-link nav; Gateway-only; textContent; CHAT-01..03 UI surfaces
 - **06-09 done**: ceo_chat ensure/list + runtime.start|resume ceo_chat meta; fail-closed agent; SPEC-13 / D-14/D-15; CHAT-03 path closed for CEO
 - **06-08 done**: settings.brief.* + Core lifespan brief.daily idempotent tick; approve/deny TG/VK alerts; SPEC-11
@@ -54,7 +54,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 - Optional still: **/gsd-verify-work** Phase 5 (human LAN remnants)
 - Phase 5 complete: Nyquist green; coding kernel + UI
 - Optional: off-box encrypted backup destination (still TODO)
-- Backlog 999.4 / 999.5 / 999.6 — не сейчас; **999.1 closed** with VK Approve/Reject parity in 06-06
+- Backlog 999.4 / 999.5 / 999.6 — не сейчас; **999.1 closed/absorbed** by Phase 6 (2026-09-24)
 - **Deploy note:** next core deploy must `--force-recreate opa` after messenger Rego/seed (06-04); inject channel SOPS keys per `docs/ops/channels-m5.md`; setWebhook/VK Callback → EDGE `/v1/webhooks/*`
 
 ## Blocked
@@ -65,6 +65,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 06-11: Wave 0 messenger smoke → UPRAVA_MESSENGER_SMOKE=1 opt-in (D-20); getMe/groups.getById live path |
+| 2026-09-24 | 06-11: backlog 999.1 closed/absorbed by Phase 6 TG+VK parity; VALIDATION nyquist_compliant true |
 | 2026-09-24 | 06-10: Channel bound badge = active allowlist peers; kill from Gateway flags; no kill toggles in UI |
 | 2026-09-24 | 06-10: CEO Chat send runtime.start then resume on conflict; textContent only; never LiteLLM from UI |
 | 2026-09-24 | 06-09: CEO Chat send via runtime.start\|resume + ceo_chat meta; list via ceo_chat.message.list; no LiteLLM from UI |
@@ -217,6 +219,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
+| Phase 06 P11 | 11min | 2 tasks | 4 files |
 | Phase 06 P06 | 9min | 2 tasks | 6 files |
 | Phase 06 P03 | 3min | 2 tasks | 7 files |
 | Phase 06 P02 | 4min | 2 tasks | 7 files |

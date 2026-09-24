@@ -12,7 +12,7 @@
 - [x] **Phase 3: Initiative domain** - Initiatives, pipeline profiles, cost attributions (INIT/COST) (completed 2026-09-21)
 - [x] **Phase 4: Runtime & Gateway (M2–M3)** - LangGraph runtime, LiteLLM accounting, Tool Gateway + OPA (completed 2026-09-22, UAT 6/6)
 - [x] **Phase 5: Shared coding kernel (M4+)** - Workers, coding adapter, preview, pathGuard, MR gates (completed 2026-09-24)
-- [ ] **Phase 6: Channels & shop intake (M5)** - Telegram approvals + intake UX via Gateway
+- [x] **Phase 6: Channels & shop intake (M5)** - Telegram approvals + intake UX via Gateway (completed 2026-09-24)
 - [ ] **Phase 7: Autonomous commercial loop** - Opportunity→sales→DELIVERY + commercial AI Cost Ratio
 
 ## Phase Details
@@ -234,7 +234,7 @@ Plans:
 **Goal:** Owner получает Telegram и VK как полноценные каналы (паритет): approval cards → Core Approval SoT, shop wizard OWNER_DIRECTED/CLIENT_DELIVERY через Gateway, alerts + configurable daily brief, Owner UI «Каналы» + «CEO Chat»; messenger side effects только через Gateway; webhook на EDGE `https://uprava-dev.mp.aaa0.ru`.
 **Depends on:** Phase 5
 **Requirements:** CHAT-01, CHAT-02, CHAT-03
-**Plans:** 11/11 plans executed
+**Plans:** 11/11 plans complete
 
 Plans:
 **Wave 1**
