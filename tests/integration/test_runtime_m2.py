@@ -286,7 +286,36 @@ async def test_owner_directed_happy_path(runtime_client, auth_headers):
 
 @pytest.mark.asyncio
 async def test_owner_directed_unsupported_type(runtime_client, auth_headers):
-    """Non-OWNER_DIRECTED start → explicit unsupported deny (not silent no-op)."""
+    """Non-supported initiative start → explicit unsupported deny (D-24 / CODE-01)."""
+    client, _ = runtime_client
+    task_id, agent_id, _ = await _seed_owner_directed_task(
+        initiative_type="AUTONOMOUS_COMMERCIAL"
+    )
+    assert agent_id is not None
+
+    start = await gateway_execute(
+        client,
+        "runtime.start",
+        {"task_id": str(task_id)},
+        headers=auth_headers,
+    )
+    assert start.status_code == 200, start.text
+    body = start.json()
+    assert body["status"] == "deny"
+    assert body.get("code") == "unsupported"
+    assert "AUTONOMOUS_COMMERCIAL" in (body.get("message") or "")
+
+    factory = get_session_factory()
+    async with factory() as session:
+        runs = (
+            await session.execute(select(TaskRun).where(TaskRun.task_id == task_id))
+        ).scalars().all()
+        assert runs == []
+
+
+@pytest.mark.asyncio
+async def test_client_delivery_runtime_start_supported(runtime_client, auth_headers):
+    """CLIENT_DELIVERY runtime.start is accepted (05-13 / D-24); graph may run without coding."""
     client, _ = runtime_client
     task_id, agent_id, _ = await _seed_owner_directed_task(
         initiative_type="CLIENT_DELIVERY"
@@ -301,16 +330,23 @@ async def test_owner_directed_unsupported_type(runtime_client, auth_headers):
     )
     assert start.status_code == 200, start.text
     body = start.json()
-    assert body["status"] == "deny"
-    assert body.get("code") == "unsupported"
-    assert "OWNER_DIRECTED" in (body.get("message") or "")
+    assert body["status"] == "ok", body
+    assert body["result"]["task_run_id"]
+
+    inspected = await _wait_inspect(
+        client,
+        auth_headers,
+        body["result"]["task_run_id"],
+        terminal={"SUCCEEDED", "FAILED", "CANCELLED"},
+        timeout=30.0,
+    )
+    assert inspected["status"] == "SUCCEEDED", inspected
 
     factory = get_session_factory()
     async with factory() as session:
-        runs = (
-            await session.execute(select(TaskRun).where(TaskRun.task_id == task_id))
-        ).scalars().all()
-        assert runs == []
+        task = await session.get(Task, task_id)
+        assert task is not None
+        assert task.status == "SUCCEEDED"
 
 
 @pytest.mark.asyncio

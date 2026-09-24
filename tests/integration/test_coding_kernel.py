@@ -16,17 +16,201 @@ import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-_SKIP_TWO_TYPES = pytest.mark.skip(reason="M4 05-13 Task 2 — CLIENT_DELIVERY graph")
 _REPO = Path(__file__).resolve().parents[2]
 _WORKERS = _REPO / "workers"
 _ORCHESTRATION = _REPO / "orchestration"
 
 
-@_SKIP_TWO_TYPES
+def _coding_runtime_env() -> None:
+    os.environ.setdefault("OWNER_API_TOKEN", "dev-owner-token")
+    os.environ["DISABLE_WORKERS"] = "false"
+    os.environ["DISABLE_ALL_EXTERNAL_WRITES"] = "false"
+    os.environ["DISABLE_FINANCIAL_ACTIONS"] = "false"
+    os.environ["DISABLE_SELF_MODIFICATION"] = "false"
+    os.environ["DISABLE_PRODUCTION_DEPLOY"] = "false"
+    os.environ["DISABLE_OUTBOUND_NETWORK"] = "false"
+    os.environ["ENABLE_CODING_WORKERS"] = "true"
+    os.environ["WC_BASE_URL"] = "http://wc.test"
+    os.environ["WC_SERVICE_TOKEN"] = "test-wc-token"
+    os.environ["OPA_URL"] = "http://opa.test"
+    os.environ["EXTERNAL_READ_MODE"] = "fixture"
+
+
+def _clear_coding_runtime_env() -> None:
+    for key in (
+        "ENABLE_CODING_WORKERS",
+        "DISABLE_WORKERS",
+        "DISABLE_ALL_EXTERNAL_WRITES",
+        "DISABLE_FINANCIAL_ACTIONS",
+        "DISABLE_SELF_MODIFICATION",
+        "DISABLE_PRODUCTION_DEPLOY",
+        "DISABLE_OUTBOUND_NETWORK",
+        "WC_BASE_URL",
+        "WC_SERVICE_TOKEN",
+        "OPA_URL",
+        "EXTERNAL_READ_MODE",
+    ):
+        os.environ.pop(key, None)
+
+
 @pytest.mark.asyncio
-async def test_coding_kernel_two_types_same_path():
+async def test_coding_kernel_two_types_same_path(opa_mock_transport):
     """OWNER_DIRECTED + CLIENT_DELIVERY share the same coding path (CODE-01 / D-24)."""
-    assert False, "unskip in plan 05-13 Task 2"
+    from apps.api.deps import get_opa_client, get_policy_service
+    from apps.api.main import create_app
+    from apps.api.settings import get_settings
+    from domain.tools.executors import coding as coding_mod
+    from domain.tools.registry import reset_registry_for_tests
+    from governance.policy_client import OpaClient
+    from governance.policy_service import PolicyService
+    from orchestration.langgraph.checkpointer import (
+        reset_checkpointer_for_tests,
+        setup_checkpointer,
+    )
+    from orchestration.runtime.service import (
+        reset_runtime_service_for_tests,
+        set_runtime_policy_override,
+    )
+    from storage.db.models import Initiative, Project
+    from storage.db.session import get_session_factory
+    from storage.repositories import commands
+    from tests.conftest import gateway_execute, issue_agent_token
+    from workers.client import WcClient
+
+    _coding_runtime_env()
+    reset_registry_for_tests()
+    reset_runtime_service_for_tests()
+    reset_checkpointer_for_tests()
+    get_settings.cache_clear()
+    settings = get_settings()
+    assert settings.enable_coding_workers is True
+
+    opa_http = httpx.AsyncClient(
+        transport=opa_mock_transport("allow"), base_url="http://opa.test"
+    )
+    svc = PolicyService(settings=settings, http_client=opa_http)
+    opa = OpaClient(settings=settings, http_client=opa_http)
+    set_runtime_policy_override(svc)
+    await setup_checkpointer(settings)
+
+    def wc_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/jobs" and request.method == "POST":
+            return httpx.Response(
+                201,
+                json={
+                    "id": str(uuid.uuid4()),
+                    "status": "RUNNING",
+                    "profile": "coding_default",
+                    "adapter": "stub",
+                },
+            )
+        return httpx.Response(404)
+
+    wc_http = httpx.AsyncClient(
+        transport=httpx.MockTransport(wc_handler), base_url="http://wc.test"
+    )
+    coding_mod.set_wc_client_override(
+        WcClient(base_url="http://wc.test", service_token="test-wc-token", http=wc_http)
+    )
+
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_policy_service] = lambda: svc
+    app.dependency_overrides[get_opa_client] = lambda: opa
+    headers = {"Authorization": "Bearer dev-owner-token"}
+    factory = get_session_factory()
+    job_ids: dict[str, str] = {}
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            for initiative_type in ("OWNER_DIRECTED", "CLIENT_DELIVERY"):
+                suffix = uuid.uuid4().hex[:8]
+                agent_id, _ = await issue_agent_token(
+                    agent_name=f"two-types-{initiative_type[:4]}-{suffix}"
+                )
+                async with factory() as session:
+                    init = Initiative(
+                        name=f"two-types-{suffix}",
+                        initiative_type=initiative_type,
+                        status="active",
+                        client_source="inbound"
+                        if initiative_type == "CLIENT_DELIVERY"
+                        else None,
+                    )
+                    session.add(init)
+                    await session.flush()
+                    project = await commands.create_project(
+                        session, name=f"two-types-proj-{suffix}", actor_id="owner"
+                    )
+                    proj = await session.get(Project, project.id)
+                    assert proj is not None
+                    proj.initiative_id = init.id
+                    await session.commit()
+                    task = await commands.create_task(
+                        session,
+                        project_id=proj.id,
+                        title=f"two-types-task-{suffix}",
+                        assigned_agent_id=agent_id,
+                        actor_id="owner",
+                    )
+                    task_id = task.id
+
+                start = await gateway_execute(
+                    client,
+                    "runtime.start",
+                    {"task_id": str(task_id), "enable_coding": True},
+                    headers=headers,
+                )
+                assert start.status_code == 200, start.text
+                body = start.json()
+                assert body["status"] == "ok", (
+                    f"{initiative_type} runtime.start failed: {body}"
+                )
+                task_run_id = body["result"]["task_run_id"]
+
+                deadline = asyncio.get_event_loop().time() + 30.0
+                inspected: dict = {}
+                while asyncio.get_event_loop().time() < deadline:
+                    resp = await gateway_execute(
+                        client,
+                        "runtime.inspect",
+                        {"task_run_id": task_run_id},
+                        headers=headers,
+                    )
+                    assert resp.status_code == 200, resp.text
+                    inspected = resp.json()["result"]
+                    if inspected.get("status") in {"SUCCEEDED", "FAILED", "CANCELLED"}:
+                        break
+                    await asyncio.sleep(0.15)
+
+                assert inspected.get("status") == "SUCCEEDED", (
+                    f"{initiative_type}: {inspected}"
+                )
+                detail = inspected.get("detail") or {}
+                graph = detail.get("graph_result") or {}
+                job_id = (
+                    detail.get("coding_job_id")
+                    or graph.get("coding_job_id")
+                    or (graph.get("coding_result") or {}).get("job_id")
+                )
+                assert job_id, f"{initiative_type}: missing coding job_id in {inspected}"
+                job_ids[initiative_type] = str(job_id)
+
+        assert set(job_ids) == {"OWNER_DIRECTED", "CLIENT_DELIVERY"}
+        assert job_ids["OWNER_DIRECTED"] != job_ids["CLIENT_DELIVERY"]
+    finally:
+        coding_mod.set_wc_client_override(None)
+        await wc_http.aclose()
+        await opa_http.aclose()
+        app.dependency_overrides.clear()
+        set_runtime_policy_override(None)
+        reset_runtime_service_for_tests()
+        reset_registry_for_tests()
+        reset_checkpointer_for_tests()
+        get_settings.cache_clear()
+        _clear_coding_runtime_env()
 
 
 @pytest.mark.asyncio
@@ -55,18 +239,7 @@ async def test_coding_kernel_owner_directed_via_runtime(opa_mock_transport):
     from tests.conftest import gateway_execute, issue_agent_token
     from workers.client import WcClient
 
-    os.environ.setdefault("OWNER_API_TOKEN", "dev-owner-token")
-    os.environ["DISABLE_WORKERS"] = "false"
-    os.environ["DISABLE_ALL_EXTERNAL_WRITES"] = "false"
-    os.environ["DISABLE_FINANCIAL_ACTIONS"] = "false"
-    os.environ["DISABLE_SELF_MODIFICATION"] = "false"
-    os.environ["DISABLE_PRODUCTION_DEPLOY"] = "false"
-    os.environ["DISABLE_OUTBOUND_NETWORK"] = "false"
-    os.environ["ENABLE_CODING_WORKERS"] = "true"
-    os.environ["WC_BASE_URL"] = "http://wc.test"
-    os.environ["WC_SERVICE_TOKEN"] = "test-wc-token"
-    os.environ["OPA_URL"] = "http://opa.test"
-    os.environ["EXTERNAL_READ_MODE"] = "fixture"
+    _coding_runtime_env()
     reset_registry_for_tests()
     reset_runtime_service_for_tests()
     reset_checkpointer_for_tests()
@@ -201,15 +374,7 @@ async def test_coding_kernel_owner_directed_via_runtime(opa_mock_transport):
         reset_registry_for_tests()
         reset_checkpointer_for_tests()
         get_settings.cache_clear()
-        for key in (
-            "ENABLE_CODING_WORKERS",
-            "DISABLE_WORKERS",
-            "DISABLE_ALL_EXTERNAL_WRITES",
-            "WC_BASE_URL",
-            "WC_SERVICE_TOKEN",
-            "OPA_URL",
-        ):
-            os.environ.pop(key, None)
+        _clear_coding_runtime_env()
 
 
 @pytest.mark.asyncio
