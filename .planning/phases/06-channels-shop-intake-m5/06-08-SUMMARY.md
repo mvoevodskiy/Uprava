@@ -78,7 +78,7 @@ Each task was committed atomically:
 1. **Task 1: settings.brief tools + alert on resolve** — RED `b706392` / GREEN `5e338aa`
 2. **Task 2: Idempotent Core brief tick** — RED `f918f90` / GREEN `bac489f` / fix `1a6c981`
 
-**Plan metadata:** `pending` — see final docs commit
+**Plan metadata:** `0c458d2` (docs: complete plan)
 
 ## Files Created/Modified
 
