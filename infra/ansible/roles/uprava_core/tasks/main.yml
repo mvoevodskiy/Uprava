@@ -27,6 +27,7 @@
     - "{{ uprava_deploy_root }}"
     - "{{ uprava_deploy_root }}/infra/compose"
     - "{{ uprava_deploy_root }}/infra/docker"
+    - "{{ uprava_artifacts_root | default('/var/lib/uprava/artifacts') }}"
 
 - name: Sync application source to core
   ansible.builtin.command:
@@ -89,9 +90,9 @@
   register: opa_up
   changed_when: true
 
-- name: Start API
+- name: Start API (force recreate so new image + env + volumes apply)
   ansible.builtin.command:
-    cmd: docker compose -f compose.prod.core.yml --env-file .env up -d api
+    cmd: docker compose -f compose.prod.core.yml --env-file .env up -d --force-recreate api
     chdir: "{{ uprava_deploy_root }}/infra/compose"
   register: api_up
   changed_when: true

@@ -197,6 +197,75 @@
     XDG_RUNTIME_DIR: "/run/user/{{ uprava_workers_runtime_uid }}"
     CONTAINERS_STORAGE_CONF: "/home/{{ uprava_workers_runtime_user }}/.config/containers/storage.conf"
 
+- name: Ensure WC app tree on workers
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ uprava_workers_runtime_user }}"
+    group: "{{ uprava_workers_runtime_user }}"
+    mode: "0755"
+  loop:
+    - "{{ uprava_workers_app_dir }}"
+    - "{{ uprava_workers_app_dir }}/workers"
+
+- name: Sync WC Python package + pyproject to workers
+  ansible.builtin.command:
+    argv:
+      - rsync
+      - -az
+      - --delete
+      - --exclude=__pycache__
+      - --exclude=.pytest_cache
+      - --exclude=*.pyc
+      - "{{ playbook_dir }}/../../../workers/"
+      - "{{ ansible_user }}@{{ ansible_host }}:{{ uprava_workers_app_dir }}/workers/"
+  delegate_to: localhost
+  become: false
+  changed_when: true
+
+- name: Sync pyproject.toml for WC venv deps
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../../pyproject.toml"
+    dest: "{{ uprava_workers_app_dir }}/pyproject.toml"
+    owner: "{{ uprava_workers_runtime_user }}"
+    group: "{{ uprava_workers_runtime_user }}"
+    mode: "0644"
+
+- name: Ensure python3-venv available for WC
+  ansible.builtin.apt:
+    name:
+      - python3-venv
+      - python3-pip
+    state: present
+
+- name: Create WC venv if missing
+  ansible.builtin.command:
+    cmd: python3 -m venv {{ uprava_workers_app_dir }}/.venv
+    creates: "{{ uprava_workers_app_dir }}/.venv/bin/python"
+
+- name: Ensure WC app + venv owned by runtime user
+  ansible.builtin.file:
+    path: "{{ uprava_workers_app_dir }}"
+    state: directory
+    owner: "{{ uprava_workers_runtime_user }}"
+    group: "{{ uprava_workers_runtime_user }}"
+    recurse: true
+
+- name: Install WC runtime deps into venv
+  ansible.builtin.pip:
+    virtualenv: "{{ uprava_workers_app_dir }}/.venv"
+    # Minimal WC surface — not full Core pyproject (no langgraph/litellm on workers).
+    name:
+      - "fastapi>=0.115.0"
+      - "uvicorn[standard]>=0.32.0"
+      - "pydantic>=2.0"
+      - "pydantic-settings>=2.0"
+      - "httpx>=0.27"
+      - "PyYAML>=6.0"
+      - "python-multipart>=0.0.9"
+  become: true
+  become_user: "{{ uprava_workers_runtime_user }}"
+
 - name: Ensure WC env directory exists
   ansible.builtin.file:
     path: "{{ uprava_wc_env_file | dirname }}"

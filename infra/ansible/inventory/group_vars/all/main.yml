@@ -15,8 +15,8 @@ uprava_disable_outbound_network: "true"
 uprava_enable_self_modification: "false"
 uprava_enable_external_writes: "false"
 uprava_enable_autonomous_deploy: "false"
-uprava_enable_browser: "false"
-uprava_enable_coding_workers: "false"
+uprava_enable_browser: "true"
+uprava_enable_coding_workers: "true"
 
 uprava_postgres_db: uprava
 uprava_postgres_user: uprava
