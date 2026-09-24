@@ -92,7 +92,7 @@ completed: 2026-09-24
 4. **Task 3 RED: preview Gateway registration tests** — `145a3f6` (test)
 5. **Task 3 GREEN: preview.* executors + OrchClient** — `ac3078a` (feat)
 
-**Plan metadata:** (docs commit after SUMMARY)
+**Plan metadata:** `13b45f7` (docs: complete plan)
 
 ## Files Created/Modified
 
