@@ -1,0 +1,75 @@
+---
+- name: Ensure nftables package present
+  ansible.builtin.apt:
+    name:
+      - nftables
+      - netcat-openbsd
+    state: present
+    update_cache: true
+
+- name: Ensure nftables.d directory exists
+  ansible.builtin.file:
+    path: /etc/nftables.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install Uprava nftables filter snippet
+  ansible.builtin.template:
+    src: uprava-filter.nft.j2
+    dest: "{{ uprava_firewall_nft_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Apply uprava nftables table
+
+- name: Install uprava nftables apply helper
+  ansible.builtin.copy:
+    dest: /usr/local/sbin/uprava-nftables-apply
+    owner: root
+    group: root
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      # Idempotent: replace inet uprava only (leave Docker iptables-nft NAT alone).
+      set -eu
+      NFT_FILE="${1:-{{ uprava_firewall_nft_path }}}"
+      /usr/sbin/nft delete table inet uprava 2>/dev/null || true
+      /usr/sbin/nft -f "$NFT_FILE"
+  notify: Apply uprava nftables table
+
+- name: Install uprava-nftables systemd unit (persist without flushing Docker NAT)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/uprava-nftables.service
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Uprava PLT-04 nftables filter (inet uprava)
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/local/sbin/uprava-nftables-apply {{ uprava_firewall_nft_path }}
+      ExecStop=/bin/sh -c '/usr/sbin/nft delete table inet uprava || true'
+
+      [Install]
+      WantedBy=multi-user.target
+  notify:
+    - Reload systemd
+    - Enable uprava-nftables
+
+- name: Apply uprava nftables table now
+  ansible.builtin.command:
+    cmd: "/usr/local/sbin/uprava-nftables-apply {{ uprava_firewall_nft_path }}"
+  changed_when: true
+
+- name: Ensure uprava-nftables enabled on boot
+  ansible.builtin.systemd:
+    name: uprava-nftables.service
+    enabled: true
+    daemon_reload: true

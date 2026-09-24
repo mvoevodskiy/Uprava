@@ -1,3 +1,6 @@
 ---
 uprava_hostname: uprava-core
 uprava_api_bind_ip: "{{ uprava_core_ip }}"
+# Explicit Core→WC / Core→git allows (no workers↛data DROP on core).
+uprava_firewall_profile: core
+uprava_wc_listen_port: 8443

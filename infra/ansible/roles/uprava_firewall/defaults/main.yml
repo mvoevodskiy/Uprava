@@ -1,0 +1,7 @@
+---
+# Profile: workers | staging | core (see group_vars)
+uprava_firewall_profile: workers
+uprava_lan_cidr: 192.168.33.0/24
+# WC listen port documented for Core↔workers allow (group_vars may override)
+uprava_wc_listen_port: 8443
+uprava_firewall_nft_path: /etc/nftables.d/uprava-filter.nft

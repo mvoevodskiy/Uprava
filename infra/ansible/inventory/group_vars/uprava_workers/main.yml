@@ -5,3 +5,4 @@ uprava_role_workers: true
 uprava_enable_worker_controller: false
 # Core ↔ WC API (HTTPS JSON); documented for firewall allow (05-03).
 uprava_wc_listen_port: 8443
+uprava_firewall_profile: workers

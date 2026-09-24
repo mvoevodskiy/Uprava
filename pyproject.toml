@@ -52,6 +52,9 @@ packages = [
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+markers = [
+  "lan: requires LAN SSH access to Variant A hosts (vm210–215)",
+]
 
 [tool.ruff]
 line-length = 100

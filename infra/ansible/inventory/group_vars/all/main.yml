@@ -23,3 +23,4 @@ uprava_postgres_user: uprava
 uprava_postgres_port: 5432
 uprava_redis_port: 6379
 uprava_backup_dir: /var/backups/uprava
+uprava_lan_cidr: 192.168.33.0/24

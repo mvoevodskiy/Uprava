@@ -3,3 +3,4 @@
 uprava_hostname: uprava-staging
 uprava_role_staging: true
 uprava_enable_preview: false
+uprava_firewall_profile: staging

@@ -26,21 +26,30 @@
   roles:
     - role: uprava_core
 
-- name: Phase 5 — workers base (firewall in tagged play; WC in 05-05/05-07)
+- name: Phase 5 — core firewall allows (WC + git; no data DROP)
+  hosts: uprava_core
+  gather_facts: true
+  tags: [firewall, core]
+  roles:
+    - role: uprava_firewall
+
+- name: Phase 5 — workers base (firewall PLT-04; WC in 05-05/05-07)
   hosts: uprava_workers
   gather_facts: true
-  tags: [workers, prep]
+  tags: [workers, prep, firewall]
   roles:
     - role: hostname
     - role: common
+    - role: uprava_firewall
 
-- name: Phase 5 — staging base (preview nginx in 05-05)
+- name: Phase 5 — staging base (preview nginx in 05-05; deny data + allow preview LAN)
   hosts: uprava_staging
   gather_facts: true
-  tags: [staging, prep]
+  tags: [staging, prep, firewall]
   roles:
     - role: hostname
     - role: common
+    - role: uprava_firewall
 
 - name: Phase 5 — observe base (Prom/Grafana in 05-05)
   hosts: uprava_observe

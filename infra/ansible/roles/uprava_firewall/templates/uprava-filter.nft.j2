@@ -1,0 +1,33 @@
+# Uprava PLT-04 filter — table inet uprava only (does not flush Docker/iptables-nft NAT).
+# Managed by Ansible role uprava_firewall. Do not hand-edit.
+# Applied via: nft delete table inet uprava (ignore missing); nft -f this file
+#
+table inet uprava {
+	chain input {
+		type filter hook input priority filter; policy accept;
+{% if uprava_firewall_profile == 'workers' %}
+		# ALLOW Core → Worker Controller API (WC listen port)
+		ip saddr {{ uprava_core_ip }} tcp dport {{ uprava_wc_listen_port }} ct state new accept comment "core-to-wc"
+{% endif %}
+{% if uprava_firewall_profile == 'staging' %}
+		# ALLOW LAN → staging preview pool (no EDGE hostname)
+		ip saddr {{ uprava_lan_cidr }} tcp dport {{ uprava_preview_port_start }}-{{ uprava_preview_port_end }} ct state new accept comment "lan-preview"
+{% endif %}
+	}
+
+	chain output {
+		type filter hook output priority filter; policy accept;
+{% if uprava_firewall_profile in ['workers', 'staging', 'core'] %}
+		# ALLOW → git LAN (HTTP/HTTPS/SSH) before deny extras
+		ip daddr {{ uprava_git_ip }} tcp dport { 22, 80, 443 } accept comment "to-git"
+{% endif %}
+{% if uprava_firewall_profile == 'core' %}
+		# ALLOW Core → WC
+		ip daddr {{ uprava_workers_ip }} tcp dport {{ uprava_wc_listen_port }} accept comment "core-to-wc"
+{% endif %}
+{% if uprava_firewall_profile in ['workers', 'staging'] %}
+		# PLT-04 / D-29: DROP workers|staging → data Postgres/Redis (never open for convenience)
+		ip daddr {{ uprava_data_ip }} tcp dport { 5432, 6379 } drop comment "deny-data-plane"
+{% endif %}
+	}
+}
