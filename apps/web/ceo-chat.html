@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="ceoChat.title"></title>
+    <link rel="stylesheet" href="css/approvals.css" />
+  </head>
+  <body data-page="ceo-chat">
+    <main class="page">
+      <nav class="nav" data-i18n-aria-label="nav.ariaLabel">
+        <a href="approvals.html" data-i18n="nav.approvals"></a>
+        <a href="policies.html" data-i18n="nav.policies"></a>
+        <a href="initiatives.html" data-i18n="nav.initiatives"></a>
+        <a href="agents.html" data-i18n="nav.agents"></a>
+        <a href="coding.html" data-i18n="nav.coding"></a>
+        <a href="channels.html" data-i18n="nav.channels"></a>
+        <a href="ceo-chat.html" aria-current="page" data-i18n="nav.ceoChat"></a>
+      </nav>
+
+      <h1 class="page-title" data-i18n="ceoChat.title"></h1>
+
+      <section id="token-gate" class="token-gate surface" hidden>
+        <h2 class="section-title" data-i18n="common.tokenHeading"></h2>
+        <p class="helper" data-i18n="common.tokenBodyCeoChat"></p>
+        <div id="token-error" class="error-banner" hidden></div>
+        <form id="token-form">
+          <div class="field">
+            <label class="label" for="token-input" data-i18n="common.tokenLabel"></label>
+            <input
+              id="token-input"
+              name="token"
+              type="password"
+              autocomplete="off"
+              required
+            />
+          </div>
+          <button type="submit" class="btn btn-primary" data-i18n="common.saveToken"></button>
+        </form>
+      </section>
+
+      <div id="app-main" hidden>
+        <div id="error-banner" class="error-banner" hidden></div>
+        <div id="status-toast" class="status-toast" aria-live="polite"></div>
+
+        <p class="helper" data-i18n="ceoChat.gatewayHint"></p>
+
+        <section aria-labelledby="history-heading">
+          <div class="section-head">
+            <h2
+              id="history-heading"
+              class="section-title"
+              data-i18n="ceoChat.history.heading"
+            ></h2>
+            <button
+              id="btn-reload"
+              type="button"
+              class="btn btn-secondary"
+              data-i18n="ceoChat.reload"
+            ></button>
+          </div>
+
+          <div id="empty-state" class="empty-state" hidden>
+            <h2 data-i18n="ceoChat.empty.heading"></h2>
+            <p class="muted" data-i18n="ceoChat.empty.body"></p>
+          </div>
+
+          <ul
+            id="message-list"
+            class="ceo-chat-history"
+            aria-live="polite"
+            hidden
+          ></ul>
+        </section>
+
+        <section
+          aria-labelledby="composer-heading"
+          class="detail-card surface card-section"
+        >
+          <h2
+            id="composer-heading"
+            class="section-title"
+            data-i18n="ceoChat.composer.label"
+          ></h2>
+          <form id="composer-form" class="ceo-chat-composer">
+            <div class="field">
+              <label
+                class="label"
+                for="composer-input"
+                data-i18n="ceoChat.composer.label"
+              ></label>
+              <textarea
+                id="composer-input"
+                name="message"
+                rows="4"
+                required
+              ></textarea>
+            </div>
+            <div class="btn-row">
+              <button
+                id="btn-send"
+                type="submit"
+                class="btn btn-primary"
+                data-i18n="ceoChat.send"
+              ></button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </main>
+    <script src="js/auth.js"></script>
+    <script src="js/tool-map.js"></script>
+    <script src="js/gateway.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/ceo-chat.js"></script>
+  </body>
+</html>
