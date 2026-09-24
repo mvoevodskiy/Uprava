@@ -1,23 +1,40 @@
-"""Worker/infra pricing Wave 0 stubs (COST-01 / D-27/D-28).
+"""Worker/infra pricing (COST-01 / D-27/D-28 / OWNER-PREP §8.1).
 
-Unskip when worker_prices.yaml + writer land (plan 05-12). Skip reason locked:
-`M4 Wave 0 stub — unskip in later plan`
+Unskipped in plan 05-06 — rates loadable; COST writer wires in 05-12.
 """
 
 from __future__ import annotations
 
-import pytest
-
-_SKIP = pytest.mark.skip(reason="M4 Wave 0 stub — unskip in later plan")
+from pathlib import Path
 
 
-@_SKIP
 def test_worker_pricing_yaml_classes_to_amount_minor():
-    """YAML classes coding_default/browser_default/preview_default → amount_minor."""
-    assert False, "unskip in plan 05-12"
+    """YAML classes coding_default/browser_default/preview_default → locked rates."""
+    from llm.pricing.loader import load_worker_prices, rate_for_class
+
+    table = load_worker_prices()
+    assert table.currency == "RUB"
+    assert table.provisional is True
+    assert rate_for_class(table, "coding_default") == {
+        "minor_per_minute": 50,
+    }
+    assert rate_for_class(table, "browser_default") == {
+        "minor_per_minute": 80,
+    }
+    assert rate_for_class(table, "preview_default") == {
+        "minor_per_hour": 20,
+    }
 
 
-@_SKIP
-def test_worker_cost_missing_rate_skip_metric_path():
-    """Missing worker rate → skip + metric path (OWNER-PREP §8.1 / D-27/D-28)."""
-    assert False, "unskip in plan 05-12"
+def test_worker_cost_missing_rate_skip_metric_path(tmp_path: Path):
+    """Missing worker rate → None (skip path) without exception (D-27)."""
+    from llm.pricing.loader import load_worker_prices, rate_for_class
+
+    yaml_path = tmp_path / "worker_prices.yaml"
+    yaml_path.write_text(
+        "currency: RUB\nprovisional: true\nclasses:\n  coding_default:\n    minor_per_minute: 50\n",
+        encoding="utf-8",
+    )
+    table = load_worker_prices(yaml_path)
+    assert rate_for_class(table, "coding_default") == {"minor_per_minute": 50}
+    assert rate_for_class(table, "missing_class") is None
