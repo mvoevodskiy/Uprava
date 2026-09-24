@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 5 in progress — 05-08 Gateway coding tools + OPA complete (Wave 5)
-last_updated: "2026-09-24T08:26:00Z"
+status: Phase 5 in progress — 05-09 orch pathGuard/ports/preview complete (Wave 6)
+last_updated: "2026-09-24T08:46:00Z"
 progress:
   total_phases: 12
   completed_phases: 4
   total_plans: 43
-  completed_plans: 37
-  percent: 86
+  completed_plans: 38
+  percent: 88
 ---
 
 # STATE — Управа
@@ -30,11 +30,12 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 5 planned** (2026-09-24) — 15 plans (05-01..05-15) in 11 waves; research + plan-check passed; D-01..D-42 covered.
 
-**Phase 5 execute** — 05-01..05-08 complete (2026-09-24); **8/15** plans; GitLab CE on `uprava-git`; Podman/nginx/observe roles live; WC+stub+D-14 artifacts; Gateway CODING_EXECUTORS + OPA coding tools; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
+**Phase 5 execute** — 05-01..05-09 complete (2026-09-24); **9/15** plans; GitLab CE on `uprava-git`; Podman/nginx/observe roles live; WC+stub+D-14 artifacts; Gateway CODING_EXECUTORS + preview.* + OPA; orch sidecar pathGuard/ports/TTL on staging; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
 
 ## Now
 
-- Next: **05-09** Orch pathGuard/ports/preview on staging (CODE-03)
+- Next: **05-10** GitLab ephemeral tokens + MR trusted adapter (CODE-05)
+- **05-09 done**: orch pathGuard/ports/preview on staging; worker path_guard; Gateway preview.*; CODE-03
 - **05-08 done**: CODING_EXECUTORS live; kill switches; stub Gateway→job FSM; OPA gateway_domain_tools + seed
 - **05-07 done**: WC FastAPI + leases/orphan/cancel; stub CodingRuntime; Core WcClient; job callbacks; ARTIFACTS_ROOT presign/put/get
 - **05-05 done**: Podman rootless on `uprava-workers`; nginx preview on `uprava-staging`; Prom+Grafana scrape on `uprava-observe`
@@ -44,7 +45,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 - Hosts greenfield; firewall DROP workers|staging↛data:5432/6379; WC port **8443**; forge live on vm215
 - Optional: off-box encrypted backup destination (still TODO)
 - Backlog 999.4 / 999.5 / 999.6 — не сейчас
-- **Deploy note:** next core deploy must `--force-recreate opa` after coding Rego/seed
+- **Deploy note:** next core deploy must `--force-recreate opa` after coding Rego/seed; staging role deploys `uprava-orch`
 
 ## Blocked
 
@@ -54,6 +55,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 05-09: Orch sidecar on uprava-staging only; Core orch_base_url → 192.168.33.213:9090 (D-09) |
+| 2026-09-24 | 05-09: pathGuard on workers Python + orch HTTP (D-17); Owner approved fastify+zod |
 | 2026-09-24 | 05-08: Stub completes Core Job SUCCEEDED in-process after WC create; meta.wc_job_id for cancel |
 | 2026-09-24 | 05-08: Deploy must --force-recreate opa after coding gateway_domain_tools seed (04-12) |
 | 2026-09-24 | 05-07: WC_RUNTIME=mock for CI; D-38 cap=3 → HTTP 429 |
