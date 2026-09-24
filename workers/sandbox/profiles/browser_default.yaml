@@ -1,0 +1,48 @@
+# browser_default — Playwright + Chromium sandbox (D-15 / SPEC req 5)
+#
+# Real controlled browser job — not stub-only. Same lease/limits/cleanup as coding.
+# Image pin: mcr.microsoft.com/playwright:v1.48.0-jammy (see images/playwright.yaml).
+
+cpu_limit: 2
+memory_mb: 2048
+wall_time_sec: 900
+network_profile: package_registry
+docker_socket: false
+privileged: false
+
+image: mcr.microsoft.com/playwright:v1.48.0-jammy
+
+# Minimal smoke: open about:blank (or UPRAVA_BROWSER_URL) and exit 0/1.
+# Adapter substitutes the URL; MockRuntime in CI does not execute this command.
+command:
+  - node
+  - -e
+  - |
+    const { chromium } = require('playwright');
+    (async () => {
+      const url = process.env.UPRAVA_BROWSER_URL || 'about:blank';
+      const browser = await chromium.launch({ headless: true });
+      const page = await browser.newPage();
+      try {
+        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        const title = await page.title();
+        console.log(JSON.stringify({ ok: true, url, title }));
+        await browser.close();
+        process.exit(0);
+      } catch (err) {
+        console.error(JSON.stringify({ ok: false, url, error: String(err) }));
+        try { await browser.close(); } catch (_) {}
+        process.exit(1);
+      }
+    })();
+
+network_allowlist:
+  - host: uprava-git
+    ip: 192.168.33.215
+    ports: [80, 443, 22]
+  - host: uprava-core
+    ip: 192.168.33.210
+    ports: [80, 443, 8000]
+  - host: uprava-staging
+    ip: 192.168.33.213
+    ports: [80, 443]

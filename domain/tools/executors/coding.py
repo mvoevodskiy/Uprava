@@ -19,6 +19,7 @@ from domain.tools.executors._errors import map_exc, not_found, require_uuid, val
 from domain.tools.responses import GatewayResult, deny, ok
 from integrations.orch.client import OrchClient, OrchClientError, orch_client_from_settings
 from storage.db.models import Job, Preview, Project, Task
+from workers.adapters.browser import BrowserRuntime
 from workers.adapters.stub import StubCodingRuntime
 from workers.client import WcClient, WcClientError
 
@@ -215,6 +216,25 @@ async def _create_and_dispatch(
         if handle.status in {"SUCCEEDED", "FAILED", "CANCELLED", "ORPHANED"}:
             job.terminal_at = datetime.now(UTC)
         await ctx.session.flush()
+    elif adapter == "browser":
+        # Mock Playwright path in CI (D-15); live image on workers when WC_RUNTIME=podman
+        handle = await BrowserRuntime().start(
+            {
+                "id": str(job.id),
+                "profile": profile,
+                "adapter": "browser",
+                "meta": dict(job.meta or {}),
+            }
+        )
+        job.status = handle.status
+        browser_meta = dict(job.meta or {})
+        browser_meta["message"] = handle.message
+        if handle.detail:
+            browser_meta["detail"] = handle.detail
+        job.meta = browser_meta
+        if handle.status in {"SUCCEEDED", "FAILED", "CANCELLED", "ORPHANED"}:
+            job.terminal_at = datetime.now(UTC)
+        await ctx.session.flush()
 
     return ok(
         tool_id,
@@ -281,7 +301,6 @@ async def execute_browser_execute(ctx: Any, payload: dict[str, Any]) -> GatewayR
         return err
 
     profile = str(payload.get("profile") or "browser_default")
-    # Until 05-11: still create Job + WC; use stub completion if requested
     adapter = str(payload.get("adapter") or "browser")
     if adapter not in _ALLOWED_ADAPTERS:
         return validation_error(

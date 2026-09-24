@@ -1,0 +1,13 @@
+# Pinned Playwright + Chromium image for browser jobs (D-15).
+# Official Microsoft Playwright image — Chromium included.
+#
+# Pin note: bump intentionally with plan research; optional Ansible pre-pull
+# via uprava_playwright_image / uprava_workers_prepull_playwright.
+
+name: playwright
+image: mcr.microsoft.com/playwright:v1.48.0-jammy
+digest: ""
+official: true
+notes: |
+  Headless Chromium smoke via node/playwright CLI inside the image.
+  docker_socket must remain false; network_profile package_registry.
