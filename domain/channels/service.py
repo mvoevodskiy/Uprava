@@ -1,4 +1,4 @@
-"""Channel update handling — allowlist gate, bind/start, callback scaffolding (D-17/D-18)."""
+"""Channel update handling — allowlist gate, bind/start, approval callbacks (D-17/D-18/CHAT-01)."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +18,18 @@ from domain.channels.callbacks import (
     CallbackTokenError,
     verify_callback_token,
 )
+from domain.channels.notify import (
+    conflict_reply_text,
+    enqueue_approval_alert,
+)
+from domain.tools.executors.channels import execute_telegram_send, execute_vk_send
+from domain.tools.identity import GatewaySubject
+from domain.tools.pipeline import GatewayContext, gateway_execute
+from domain.tools.responses import GatewayResult
+from governance.policy_service import PolicyService
+from integrations.channels.telegram import TelegramAdapter
 from integrations.channels.types import NormalizedUpdate
+from integrations.channels.vk import VkAdapter
 from observability.audit.writer import write_audit
 from storage.db.models import ChannelDialogSession, ChannelPeer
 
@@ -30,9 +42,12 @@ _PENDING_BIND_STEP = "await_bind"
 _PENDING_PEER = "_pending_bind_"
 DEFAULT_BIND_TTL = timedelta(hours=1)
 
+# Short toast for Telegram answerCallbackQuery (≤200 chars)
+CONFLICT_MSG_SHORT = "Уже решено в другом канале"
+
 
 class ChannelUpdateResult:
-    """Structured handler outcome for webhooks / 06-06 approvals."""
+    """Structured handler outcome for webhooks / approvals."""
 
     def __init__(
         self,
@@ -73,13 +88,33 @@ def extract_start_payload(text: str | None) -> str | None:
     return payload or None
 
 
-async def gateway_execute_side_effect(*_args: Any, **_kwargs: Any) -> None:
-    """Hook for Gateway mutate paths (approvals/wizard). Patchable in tests (SPEC-9).
+async def gateway_execute_side_effect(
+    session: AsyncSession,
+    *,
+    tool_id: str,
+    payload: dict[str, Any],
+    settings: Any,
+    policy: Any | None = None,
+    idempotency_key: str | None = None,
+) -> GatewayResult:
+    """In-process Gateway mutate (Pattern 4) — Owner subject, no HTTP loopback.
 
-    Bind upsert is DB-local and does not use this hook. Approval transitions (06-06)
-    and wizard confirm will call through here.
+    Patchable in tests (SPEC-9). Default: real gateway_execute.
     """
-    return None
+    subject = GatewaySubject(type="owner", id="owner")
+    pol = policy if policy is not None else PolicyService(settings=settings)
+    ctx = GatewayContext(
+        session=session,
+        subject=subject,
+        policy=pol,
+        settings=settings,
+    )
+    return await gateway_execute(
+        ctx,
+        tool_id=tool_id,
+        payload=payload,
+        idempotency_key=idempotency_key or str(uuid4()),
+    )
 
 
 def _channel_disabled(settings: Any, channel: str) -> bool:
@@ -184,11 +219,187 @@ async def upsert_channel_peer(
     return row
 
 
+class _SendCtx:
+    __slots__ = ("session", "settings", "subject")
+
+    def __init__(self, session: AsyncSession, settings: Any) -> None:
+        self.session = session
+        self.settings = settings
+        self.subject = GatewaySubject(type="owner", id="owner")
+
+
+async def _reply_peer(
+    session: AsyncSession,
+    *,
+    channel: str,
+    peer_id: str,
+    text: str,
+    settings: Any,
+) -> None:
+    """Best-effort short reply via Gateway channel send (D-05 conflict / ack)."""
+    ctx = _SendCtx(session, settings)
+    payload = {
+        "peer_id": peer_id,
+        "text": text,
+        "idempotency_key": str(uuid4()),
+    }
+    try:
+        if channel == "telegram" and not getattr(settings, "disable_telegram", True):
+            await execute_telegram_send(ctx, payload)
+        elif channel == "vk" and not getattr(settings, "disable_vk", True):
+            await execute_vk_send(ctx, payload)
+    except Exception:
+        logger.exception("channel reply soft-fail channel=%s peer=%s", channel, peer_id)
+
+
+async def _answer_callback_soft(
+    *,
+    channel: str,
+    callback_id: str | None,
+    text: str | None,
+    settings: Any,
+) -> None:
+    if not callback_id:
+        return
+    try:
+        from domain.tools.executors import channels as ch
+
+        if channel == "telegram":
+            adapter = TelegramAdapter.from_settings(
+                settings, client=ch._telegram_client_override
+            )
+            await adapter.answer_callback(callback_id, text=text)
+        elif channel == "vk":
+            adapter = VkAdapter.from_settings(
+                settings, client=ch._vk_client_override
+            )
+            await adapter.answer_callback(callback_id, text=text)
+    except Exception:
+        logger.exception(
+            "answer_callback soft-fail channel=%s callback_id=%s", channel, callback_id
+        )
+
+
+async def _handle_approval_callback(
+    session: AsyncSession,
+    update: NormalizedUpdate,
+    *,
+    settings: Any,
+    policy: Any | None,
+    payload_obj: CallbackPayload,
+) -> ChannelUpdateResult:
+    """Gateway approval.approve|reject + D-05 conflict UX (CHAT-01)."""
+    channel = update.channel
+    peer_id = update.peer_id or ""
+    action = payload_obj.action
+    tool_id = "approval.approve" if action == "approve" else "approval.reject"
+    gw_payload: dict[str, Any] = {
+        "approval_id": str(payload_obj.approval_id),
+        "version": int(payload_obj.version),
+    }
+    if tool_id == "approval.reject":
+        gw_payload["reason"] = "rejected via messenger"
+
+    result = await gateway_execute_side_effect(
+        session,
+        tool_id=tool_id,
+        payload=gw_payload,
+        settings=settings,
+        policy=policy,
+    )
+
+    if result.status == "conflict":
+        msg = conflict_reply_text(payload_obj.approval_id)
+        await _reply_peer(
+            session, channel=channel, peer_id=peer_id, text=msg, settings=settings
+        )
+        await _answer_callback_soft(
+            channel=channel,
+            callback_id=update.callback_id,
+            text=CONFLICT_MSG_SHORT,
+            settings=settings,
+        )
+        await write_audit(
+            session,
+            event_type="channel.callback.conflict",
+            actor_type="owner",
+            actor_id=peer_id or "messenger",
+            resource_type="approval",
+            resource_id=str(payload_obj.approval_id),
+            payload={
+                "channel": channel,
+                "action": action,
+                "code": result.code,
+                "message": result.message,
+            },
+        )
+        return ChannelUpdateResult(
+            status="conflict",
+            detail=result.message or "conflict",
+            callback=payload_obj,
+            peer_id=peer_id,
+        )
+
+    if result.status != "ok":
+        await _answer_callback_soft(
+            channel=channel,
+            callback_id=update.callback_id,
+            text=result.message or "error",
+            settings=settings,
+        )
+        await write_audit(
+            session,
+            event_type="channel.callback.denied",
+            actor_type="system",
+            actor_id=peer_id or "webhook",
+            resource_type="approval",
+            resource_id=str(payload_obj.approval_id),
+            payload={
+                "channel": channel,
+                "action": action,
+                "status": result.status,
+                "code": result.code,
+            },
+        )
+        return ChannelUpdateResult(
+            status="callback_denied",
+            detail=result.code or result.status,
+            callback=payload_obj,
+            peer_id=peer_id,
+        )
+
+    decision = "approved" if action == "approve" else "rejected"
+    try:
+        await enqueue_approval_alert(
+            session,
+            approval_id=payload_obj.approval_id,
+            decision=decision,
+            actor_id=peer_id or "owner",
+        )
+    except Exception:
+        logger.exception("channel.approval.alert enqueue soft-fail")
+
+    ack = "Одобрено" if action == "approve" else "Отклонено"
+    await _answer_callback_soft(
+        channel=channel,
+        callback_id=update.callback_id,
+        text=ack,
+        settings=settings,
+    )
+    return ChannelUpdateResult(
+        status=decision,
+        detail="ok",
+        callback=payload_obj,
+        peer_id=peer_id,
+    )
+
+
 async def handle_update(
     session: AsyncSession,
     update: NormalizedUpdate,
     *,
     settings: Any,
+    policy: Any | None = None,
 ) -> ChannelUpdateResult:
     """Allowlist-gated dispatch. Kill flags: accept, no side effects (D-18)."""
     channel = update.channel
@@ -295,12 +506,12 @@ async def handle_update(
             return ChannelUpdateResult(
                 status="callback_denied", detail=exc.code, peer_id=peer_id
             )
-        # Scaffolding only — Approval transitions in 06-06
-        return ChannelUpdateResult(
-            status="callback_ok",
-            detail="verified",
-            callback=payload_obj,
-            peer_id=peer_id,
+        return await _handle_approval_callback(
+            session,
+            update,
+            settings=settings,
+            policy=policy,
+            payload_obj=payload_obj,
         )
 
     # message / other / start (allowlisted, no bind payload) — wizard in 06-07
