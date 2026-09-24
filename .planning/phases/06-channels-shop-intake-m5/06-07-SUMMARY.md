@@ -71,7 +71,7 @@ Each task was committed atomically:
 1. **Task 1: Wizard step machine unit tests** — RED `997bc06` / GREEN `ca31829`
 2. **Task 2: Webhook wizard → Gateway initiative.create** — RED `189c996` / GREEN `83a9e6e`
 
-**Plan metadata:** _(pending final docs commit)_
+**Plan metadata:** `6d03a5b` (docs: complete plan)
 
 ## Files Created/Modified
 
