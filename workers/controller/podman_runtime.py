@@ -16,7 +16,7 @@ from workers.controller.profiles import SandboxProfile
 
 logger = logging.getLogger(__name__)
 
-# Env keys never passed into job containers (T-05-ISO / PLT-04).
+# Env keys never passed into job containers (T-05-ISO / PLT-04 / T-05-11-01).
 _STRIP_ENV = frozenset(
     {
         "DATABASE_URL",
@@ -25,6 +25,15 @@ _STRIP_ENV = frozenset(
         "WC_SERVICE_TOKEN",
         "OWNER_API_TOKEN",
         "DOCKER_HOST",
+        # Cloud provider keys — OH uses LLM_API_KEY = job-scoped LiteLLM token only
+        "ANTHROPIC_API_KEY",
+        "OPENAI_API_KEY",
+        "AZURE_OPENAI_API_KEY",
+        "AZURE_API_KEY",
+        "GOOGLE_API_KEY",
+        "GEMINI_API_KEY",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_ACCESS_KEY_ID",
     }
 )
 
@@ -142,7 +151,11 @@ class PodmanRuntime:
         if profile.docker_socket or profile.privileged:
             raise RuntimeError("refusing privileged/docker_socket profile")
         clean = sanitize_job_env(env)
-        img = image or os.environ.get("WC_JOB_IMAGE", "docker.io/library/alpine:3.20")
+        img = (
+            image
+            or (str(profile.raw.get("image")) if profile.raw.get("image") else None)
+            or os.environ.get("WC_JOB_IMAGE", "docker.io/library/alpine:3.20")
+        )
         name = f"uprava-job-{job_id}"
         cmd = [
             self._podman,
@@ -161,9 +174,14 @@ class PodmanRuntime:
         ]
         for key, value in clean.items():
             cmd.extend(["-e", f"{key}={value}"])
-        # No -v docker.sock — ever
-        cmd.extend([img, "sleep", str(max(profile.wall_time_sec, 1))])
-        logger.info("podman start job=%s", job_id)
+        # No -v docker.sock — ever (D-05 / T-05-SBX)
+        entry = profile.raw.get("command")
+        if isinstance(entry, list) and entry:
+            cmd.append(img)
+            cmd.extend(str(x) for x in entry)
+        else:
+            cmd.extend([img, "sleep", str(max(profile.wall_time_sec, 1))])
+        logger.info("podman start job=%s image=%s", job_id, img)
         proc = subprocess.run(cmd, check=False, capture_output=True, text=True)
         if proc.returncode != 0:
             raise RuntimeError(f"podman run failed: {proc.stderr or proc.stdout}")

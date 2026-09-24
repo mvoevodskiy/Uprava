@@ -18,3 +18,10 @@ uprava_wc_enable: true
 uprava_workers_disable_docker_daemon: true
 # Node exporter for observe scrape (D-30).
 uprava_workers_install_node_exporter: true
+# OpenHands pin (05-11 / D-07) — optional pre-pull; CI never requires this image.
+uprava_openhands_image: "ghcr.io/openhands/openhands:1.16.0"
+uprava_openhands_image_digest: ""  # fill after lab pull (podman image inspect --format '{{.Digest}}')
+uprava_workers_prepull_openhands: false
+# Playwright browser pin (05-11 / D-15) — optional pre-pull.
+uprava_playwright_image: "mcr.microsoft.com/playwright:v1.48.0-jammy"
+uprava_workers_prepull_playwright: false

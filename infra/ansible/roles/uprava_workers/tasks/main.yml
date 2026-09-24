@@ -150,8 +150,52 @@
       - **Forbidden:** DinD, bind-mount of `/var/run/docker.sock`, or host Podman
         socket into job containers. Only Worker Controller may use the Podman API.
       - Do **not** put Data `DATABASE_URL` / Redis credentials on this host.
-      - OpenHands image preload is optional (05-11); not required for this role.
+      - OpenHands pin: `{{ uprava_openhands_image }}` (optional pre-pull; see docs/ops/openhands-m4.md).
+      - Playwright pin: `{{ uprava_playwright_image }}` (browser jobs; optional pre-pull).
       - WC systemd unit: `{{ uprava_wc_unit_path }}` (05-07).
+
+- name: Optionally pre-pull OpenHands image (05-11 / D-07)
+  ansible.builtin.command:
+    cmd: podman pull {{ uprava_openhands_image }}
+  become: true
+  become_user: "{{ uprava_workers_runtime_user }}"
+  register: workers_oh_pull
+  changed_when: "'Writing' in (workers_oh_pull.stderr | default('')) or workers_oh_pull.rc == 0"
+  when: uprava_workers_prepull_openhands | default(false) | bool
+  environment:
+    HOME: "/home/{{ uprava_workers_runtime_user }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ uprava_workers_runtime_uid }}"
+    CONTAINERS_STORAGE_CONF: "/home/{{ uprava_workers_runtime_user }}/.config/containers/storage.conf"
+
+- name: Record OpenHands image digest when pre-pulled
+  ansible.builtin.command:
+    cmd: >-
+      podman image inspect {{ uprava_openhands_image }}
+      --format {% raw %}{{.Digest}}{% endraw %}
+  become: true
+  become_user: "{{ uprava_workers_runtime_user }}"
+  register: workers_oh_digest
+  changed_when: false
+  when:
+    - uprava_workers_prepull_openhands | default(false) | bool
+    - workers_oh_pull is succeeded
+  environment:
+    HOME: "/home/{{ uprava_workers_runtime_user }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ uprava_workers_runtime_uid }}"
+    CONTAINERS_STORAGE_CONF: "/home/{{ uprava_workers_runtime_user }}/.config/containers/storage.conf"
+
+- name: Optionally pre-pull Playwright browser image (05-11 / D-15)
+  ansible.builtin.command:
+    cmd: podman pull {{ uprava_playwright_image }}
+  become: true
+  become_user: "{{ uprava_workers_runtime_user }}"
+  register: workers_pw_pull
+  changed_when: workers_pw_pull.rc == 0
+  when: uprava_workers_prepull_playwright | default(false) | bool
+  environment:
+    HOME: "/home/{{ uprava_workers_runtime_user }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ uprava_workers_runtime_uid }}"
+    CONTAINERS_STORAGE_CONF: "/home/{{ uprava_workers_runtime_user }}/.config/containers/storage.conf"
 
 - name: Ensure WC env directory exists
   ansible.builtin.file:

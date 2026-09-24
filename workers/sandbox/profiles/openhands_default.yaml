@@ -1,0 +1,33 @@
+# openhands_default — per-job OpenHands sandbox (D-07 / D-05 / D-06)
+#
+# Same limits/allowlist as coding_default. Image pin in workers/sandbox/images/openhands.yaml.
+# Adapter field must be `openhands` (CI default remains stub / D-40).
+
+cpu_limit: 2
+memory_mb: 4096
+wall_time_sec: 1800
+network_profile: package_registry
+docker_socket: false
+privileged: false
+
+image: ghcr.io/openhands/openhands:1.16.0
+
+# Headless one-shot; task text injected via -e UPRAVA_OH_TASK by the adapter.
+# --override-with-envs is mandatory so LLM_* env wins over empty ~/.openhands.
+command:
+  - openhands
+  - --headless
+  - --json
+  - --override-with-envs
+  - --exit-without-confirmation
+  - -t
+  - "$(UPRAVA_OH_TASK)"
+
+network_allowlist:
+  - host: uprava-git
+    ip: 192.168.33.215
+    ports: [80, 443, 22]
+  # LiteLLM/Core LAN (workers → core LLM proxy only; no data plane)
+  - host: uprava-core
+    ip: 192.168.33.210
+    ports: [80, 443, 8000]

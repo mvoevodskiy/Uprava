@@ -1,0 +1,14 @@
+# Pinned OpenHands app image (D-07 / OWNER-PREP §8 lock 3 / RESEARCH).
+# Digest filled at Ansible pull time (optional pre-pull on workers).
+#
+# Never run this image on uprava-core. Never mount docker.sock into the job
+# (Uprava uses OH as the per-job container itself — not DinD / openhands serve).
+
+name: openhands
+image: ghcr.io/openhands/openhands:1.16.0
+# Record after: podman pull ghcr.io/openhands/openhands:1.16.0 && podman image inspect --format '{{.Digest}}'
+digest: ""  # e.g. sha256:… after lab pull
+official: true
+notes: |
+  Headless one-shot via CLI entrypoint (see docs/ops/openhands-m4.md).
+  LLM only via LiteLLM/Core (LLM_BASE_URL + job-scoped LLM_API_KEY).
