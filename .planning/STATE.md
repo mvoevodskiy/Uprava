@@ -2,12 +2,12 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 6 UI-SPEC approved — Channels + CEO Chat; next plan-phase
-last_updated: "2026-09-24T14:21:17.603Z"
+status: Phase 6 planned — Ready to execute
+last_updated: "2026-09-24T14:25:00.000Z"
 progress:
   total_phases: 12
   completed_phases: 5
-  total_plans: 54
+  total_plans: 65
   completed_plans: 43
   percent: 42
 ---
@@ -32,10 +32,13 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 5 execute complete** (2026-09-24) — plans 05-01..05-15; Nyquist green (`nyquist_compliant: true`; 141 passed / 3 deselected lan|oh_smoke); GitLab CE + ephemeral tokens/MR; Podman/nginx/observe; WC+stub+OH+browser; D-14 artifacts; Gateway CODING_EXECUTORS + preview.* + merge.* + OPA stage gates; orch pathGuard/ports/TTL; worker COST-01; LangGraph coding OWNER_DIRECTED+CLIENT_DELIVERY; Owner `/ui/coding.html` UAT approved; Alembic `0005_coding_jobs` at head.
 
+**Phase 6 planned** (2026-09-24) — 11 plans (06-01..06-11) in 11 waves; RESEARCH + PATTERNS + VALIDATION; plan-check passed; D-01..D-20 + CHAT-01/02/03 covered.
+
 ## Now
 
-- **Phase 6 UI-SPEC approved** — `06-UI-SPEC.md` (channels.html + ceo-chat.html); next **/gsd-plan-phase 6**
-- Artifacts: SPEC 14 + CONTEXT D-01..D-20 + UI-SPEC
+- **Phase 6 planned — Ready to execute** — `/gsd-execute-phase 6`
+- Plans: `.planning/phases/06-channels-shop-intake-m5/06-*-PLAN.md` (11)
+- Artifacts: SPEC 14 + CONTEXT D-01..D-20 + UI-SPEC + RESEARCH + PATTERNS + VALIDATION
 - Optional still: **/gsd-verify-work** Phase 5 (human LAN remnants)
 - **05-15 done**: Nyquist unskip + VALIDATION sign-off; suite green; restored §22 task_id parse
 - **05-14 done**: Owner Coding Jobs UI UAT approved (list/preview/destroy/Approvals deep-link; nav Задания)
@@ -63,6 +66,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | Phase 6 planned: 11 plans / 11 waves; Open Questions RESOLVED (Settings URI; lifespan brief; fail-closed CEO); CHAT-01/02/03 + D-01..D-20 |
 | 2026-09-24 | Phase 6 UI-SPEC approved: channels.html + ceo-chat.html; visual parity Phase 3–5; CTA verb+noun after checker FLAG |
 | 2026-09-24 | Phase 6 discuss: D-01..D-20 — channels Protocol+Core webhooks; HMAC callbacks; telegram.send+vk.send; Postgres wizard sessions; brief 2×/day configurable; CEO Chat via Gateway/Runtime; channels.html+ceo-chat.html+UI-SPEC; per-channel kill; CI mocks+opt-in smoke |
 | 2026-09-24 | 05-15: Nyquist signed — 141 passed / 3 deselected; lan/oh_smoke excluded from CI claim |
