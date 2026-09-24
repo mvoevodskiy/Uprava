@@ -1,0 +1,5 @@
+---
+# Observe — Prom/Grafana/exporters in 05-05.
+uprava_hostname: uprava-observe
+uprava_role_observe: true
+uprava_enable_observe_stack: false

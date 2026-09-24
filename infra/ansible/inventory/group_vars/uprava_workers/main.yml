@@ -1,0 +1,7 @@
+---
+# Workers host — Podman + WC land in 05-05 / 05-07; base + firewall only here.
+uprava_hostname: uprava-workers
+uprava_role_workers: true
+uprava_enable_worker_controller: false
+# Core ↔ WC API (HTTPS JSON); documented for firewall allow (05-03).
+uprava_wc_listen_port: 8443

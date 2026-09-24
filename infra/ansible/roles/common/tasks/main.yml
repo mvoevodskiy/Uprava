@@ -21,6 +21,10 @@
     block: |
       {{ uprava_core_ip }} uprava-core
       {{ uprava_data_ip }} uprava-data
+      {{ uprava_workers_ip }} uprava-workers
+      {{ uprava_staging_ip }} uprava-staging
+      {{ uprava_observe_ip }} uprava-observe
+      {{ uprava_git_ip }} uprava-git
 
 - name: Ensure deploy root exists
   ansible.builtin.file:
