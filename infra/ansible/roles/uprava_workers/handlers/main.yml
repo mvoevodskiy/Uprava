@@ -5,3 +5,10 @@
     state: restarted
     enabled: true
     daemon_reload: true
+
+- name: Restart uprava-worker-controller
+  ansible.builtin.systemd:
+    name: uprava-worker-controller
+    state: restarted
+    enabled: true
+    daemon_reload: true

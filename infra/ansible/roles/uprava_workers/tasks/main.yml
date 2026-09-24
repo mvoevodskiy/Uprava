@@ -151,15 +151,52 @@
         socket into job containers. Only Worker Controller may use the Podman API.
       - Do **not** put Data `DATABASE_URL` / Redis credentials on this host.
       - OpenHands image preload is optional (05-11); not required for this role.
-      - WC systemd unit lands in 05-07 at `{{ uprava_wc_unit_path }}`.
+      - WC systemd unit: `{{ uprava_wc_unit_path }}` (05-07).
 
-- name: Install WC systemd unit placeholder (disabled; 05-07 fills ExecStart)
+- name: Ensure WC env directory exists
+  ansible.builtin.file:
+    path: "{{ uprava_wc_env_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Install WC EnvironmentFile with service token (no_log)
+  ansible.builtin.copy:
+    dest: "{{ uprava_wc_env_file }}"
+    owner: root
+    group: "{{ uprava_workers_runtime_user }}"
+    mode: "0640"
+    content: |
+      WC_SERVICE_TOKEN={{ wc_service_token }}
+  no_log: true
+  notify: Restart uprava-worker-controller
+
+- name: Install sandbox profiles for WC (coding_default D-06)
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../../workers/sandbox/profiles/"
+    dest: "{{ uprava_wc_profiles_dir }}/"
+    owner: "{{ uprava_workers_runtime_user }}"
+    group: "{{ uprava_workers_runtime_user }}"
+    mode: "0644"
+    directory_mode: "0750"
+
+- name: Install WC systemd unit (05-07)
   ansible.builtin.template:
-    src: uprava-worker-controller.service.placeholder.j2
-    dest: "{{ uprava_wc_unit_path }}.placeholder"
+    src: uprava-worker-controller.service.j2
+    dest: "{{ uprava_wc_unit_path }}"
     owner: root
     group: root
     mode: "0644"
+  notify: Restart uprava-worker-controller
+
+- name: Enable and start Worker Controller
+  ansible.builtin.systemd:
+    name: uprava-worker-controller
+    state: started
+    enabled: true
+    daemon_reload: true
+  when: uprava_wc_enable | default(true) | bool
 
 - name: Install prometheus-node-exporter for observe scrape
   ansible.builtin.apt:

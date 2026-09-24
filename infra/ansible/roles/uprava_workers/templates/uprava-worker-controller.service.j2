@@ -1,0 +1,32 @@
+# Managed by uprava_workers — Worker Controller (05-07 / D-01 / D-05).
+# Podman socket stays with this service only; jobs never get docker.sock.
+
+[Unit]
+Description=Uprava Worker Controller
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ uprava_workers_runtime_user }}
+Group={{ uprava_workers_runtime_user }}
+WorkingDirectory={{ uprava_workers_app_dir | default('/opt/uprava') }}
+Environment=WC_HOST=0.0.0.0
+Environment=WC_PORT={{ uprava_wc_listen_port }}
+Environment=WC_RUNTIME={{ uprava_wc_runtime | default('podman') }}
+Environment=WC_PROFILES_DIR={{ uprava_wc_profiles_dir | default(uprava_workers_workspaces_dir + '/profiles') }}
+Environment=WC_MAX_CONCURRENT={{ uprava_wc_max_concurrent | default(3) }}
+Environment=WC_HEARTBEAT_SEC=30
+Environment=WC_ORPHAN_MISSED=3
+Environment=XDG_RUNTIME_DIR=/run/user/{{ uprava_workers_runtime_uid | default('%U') }}
+Environment=CONTAINERS_STORAGE_CONF=/home/{{ uprava_workers_runtime_user }}/.config/containers/storage.conf
+EnvironmentFile=-{{ uprava_wc_env_file | default('/etc/uprava/wc.env') }}
+ExecStart={{ uprava_wc_python | default('/opt/uprava/.venv/bin/python') }} -m workers.runner
+Restart=on-failure
+RestartSec=5
+
+# Never expose host docker.sock to this unit's AmbientCapabilities escalation path.
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

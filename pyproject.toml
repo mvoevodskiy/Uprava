@@ -33,6 +33,7 @@ dev = [
 
 [project.scripts]
 uprava-api = "apps.api.main:run"
+uprava-wc = "workers.controller.api:run"
 
 [tool.hatch.build.targets.wheel]
 packages = [

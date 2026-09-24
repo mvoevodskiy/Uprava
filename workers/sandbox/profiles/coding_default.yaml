@@ -1,0 +1,17 @@
+# coding_default — sandbox profile (Tech Spec §31 / D-05 / D-06)
+#
+# Default coding job limits. WC enforces docker_socket=false and
+# network_profile package_registry + GitLab CE LAN allowlist.
+
+cpu_limit: 2
+memory_mb: 2048
+wall_time_sec: 1800
+network_profile: package_registry
+docker_socket: false
+privileged: false
+
+# D-06: package_registry + explicit GitLab CE host allowlist
+network_allowlist:
+  - host: uprava-git
+    ip: 192.168.33.215
+    ports: [80, 443, 22]
