@@ -378,7 +378,7 @@ class AgentRuntimeService:
 
                 # CEO Chat: owner turn text from TaskRun metadata into model node
                 factory_meta = get_session_factory()
-                async with factory_meta as session:
+                async with factory_meta() as session:
                     run_row = await session.get(TaskRun, task_run_id)
                     rm = dict(run_row.metadata_json or {}) if run_row is not None else {}
                 if rm.get("ceo_chat") and rm.get("message"):
