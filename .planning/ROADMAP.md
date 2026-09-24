@@ -222,7 +222,7 @@ Plans:
 
 **Wave 10** *(blocked on Wave 9 completion)*
 
-- [ ] 05-14-PLAN.md — Owner UI coding.html (UI-SPEC)
+- [x] 05-14-PLAN.md — Owner UI coding.html (UI-SPEC)
 
 **Wave 11** *(blocked on Wave 10 completion)*
 
