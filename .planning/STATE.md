@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 5 in progress — 05-05 workers/staging/observe complete (Wave 2/3)
-last_updated: "2026-09-24T08:18:36.935Z"
+status: Phase 5 in progress — 05-07 WC+stub+artifacts complete (Wave 4)
+last_updated: "2026-09-24T08:18:01Z"
 progress:
   total_phases: 12
   completed_phases: 4
   total_plans: 43
-  completed_plans: 35
-  percent: 33
+  completed_plans: 36
+  percent: 84
 ---
 
 # STATE — Управа
@@ -52,6 +52,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 05-07: WC_RUNTIME=mock for CI; D-38 cap=3 → HTTP 429 |
+| 2026-09-24 | 05-07: D-06 enforced in profile loader (package_registry + uprava-git) |
+| 2026-09-24 | 05-07: ARTIFACTS_ROOT local volume + stub uploads via /v1/artifacts/presign |
 | 2026-09-24 | 05-05: Podman rootless on workers; Docker daemon disabled for jobs (D-05) |
 | 2026-09-24 | 05-05: Grafana via Docker (apt.grafana.com 403 from LAN VMs) |
 | 2026-09-24 | 05-05: git node_exporter on :9101 (Omnibus owns 127.0.0.1:9100) |
@@ -185,3 +188,4 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | Phase 05 P06 | 4min | 2 tasks | 7 files |
 | Phase 05 P04 | 45min | 3 tasks | 11 files |
 | Phase 05 P05 | 35min | 2 tasks | 26 files |
+| Phase 05 P07 | 98min | 3 tasks | 25 files |

@@ -96,7 +96,7 @@ Each task was committed atomically (TDD RED→GREEN):
 5. **Task 3 RED: artifact tests** - `1e96c7d` (test)
 6. **Task 3 GREEN: artifact store + routes** - `8b8d74a` (feat)
 
-**Plan metadata:** (docs commit follows)
+**Plan metadata:** `a2d28bf` (docs: complete plan)
 
 ## Files Created/Modified
 
