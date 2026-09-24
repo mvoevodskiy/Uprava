@@ -44,7 +44,7 @@ cd infra/ansible
 - **Never** paste password into chat, commits, or Ansible logs (`no_log: true` on secret tasks)
 - Confirm ignore: `git check-ignore -v secrets/variant-a/secrets.yml`
 
-## Service user `uprava-bot` (create after Owner UI confirm)
+## Service user `uprava-bot` + fixtures (create after Owner UI confirm)
 
 Identity model (D-42):
 
@@ -52,14 +52,17 @@ Identity model (D-42):
 2. Coding jobs — ephemeral Project Access Tokens (plan **05-10**)  
 3. Service `uprava-bot` — create projects/MR under group; **never** job identity; PAT only in secrets, not job env  
 
-Checklist for executor / 05-10 (after root login works):
+Checklist for executor / 05-10 (after root login works) — OWNER-PREP §8 lock 12:
 
 - [ ] Create group `uprava-fixtures`
-- [ ] Create fixture project(s) under that group
-- [ ] Create personal user(s) for Owner/humans
+- [ ] Create fixture project(s) under that group (clone/playground for coding jobs)
+- [ ] Create personal user(s) for Owner/humans (D-42)
 - [ ] Create service user `uprava-bot` with PAT → `secrets/variant-a/secrets.yml` only (e.g. `gitlab_bot_token`)
 - [ ] Do **not** put bot PAT into workers env templates or shared agent env
 - [ ] Full Project Access Token mint + MR API — plan **05-10** (not this plan)
+
+Core health client (no token): `integrations.adapters.gitlab_ce.GitLabCeClient`
+(`Settings.gitlab_base_url`, default `http://192.168.33.215`).
 
 ## Out of scope here
 

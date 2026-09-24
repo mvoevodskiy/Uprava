@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     # Comma-separated hostnames allowed for http.get_allowlisted (SSRF guard T-04-04)
     external_read_allowlist: str = "example.com,httpbin.org"
 
+    # Phase 5 — GitLab CE LAN forge (05-04 health client; token/MR in 05-10)
+    gitlab_base_url: str = "http://192.168.33.215"
+
 
 @lru_cache
 def get_settings() -> Settings:
