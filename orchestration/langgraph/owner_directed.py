@@ -1,9 +1,10 @@
-"""OWNER_DIRECTED LangGraph program (D-07/D-16/D-19/D-20 / COST-01 / D-37).
+"""OWNER_DIRECTED LangGraph program (D-07/D-16/D-19/D-20 / COST-01 / D-24 / D-37).
 
 Model node via LiteLLM wrapper → optional §22 Gateway tool with interrupt/resume
 (Pitfall 6: mutate only after interrupt) → optional ``http.get_allowlisted`` →
-Task.status transitions only via Gateway ``task.transition`` with Task's Agent
-credential (D-14). Runtime never UPDATEs tasks.status directly.
+optional IMPLEMENTATION ``coding.execute`` (D-24) → Task.status transitions only
+via Gateway ``task.transition`` with Task's Agent credential (D-14). Runtime never
+writes Task SoT status directly.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ class OwnerDirectedState(TypedDict, total=False):
     task_run_id: str
     agent_id: str
     enable_external_read: bool
+    enable_coding: bool
     section22_tool_id: str
     section22_payload: dict[str, Any]
     section22_approval_id: str
@@ -41,6 +43,8 @@ class OwnerDirectedState(TypedDict, total=False):
     section22_effect: dict[str, Any]
     model_output: str
     external_read: dict[str, Any]
+    coding_job_id: str
+    coding_result: dict[str, Any]
     last_gateway_status: str
     error: str
     cancelled: bool
@@ -256,6 +260,74 @@ def _build_graph(settings: Settings):
             "last_gateway_status": getattr(result, "status", None) or "",
         }
 
+    async def coding_implementation(state: OwnerDirectedState) -> dict[str, Any]:
+        """IMPLEMENTATION coding.execute via Gateway (D-24 / CODE-01); no Task SoT writes."""
+        if state.get("status") == TaskStatus.FAILED.value:
+            return {}
+        if not state.get("enable_coding"):
+            return {"coding_result": {"skipped": True}}
+        task_id = uuid.UUID(state["task_id"])
+        agent_id = uuid.UUID(state["agent_id"])
+        task_run_id = state["task_run_id"]
+        result = await _gw(
+            agent_id=agent_id,
+            tool_id="coding.execute",
+            payload={
+                "task_id": str(task_id),
+                "task_run_id": task_run_id,
+                "adapter": "stub",
+                "profile": "coding_default",
+            },
+            settings=settings,
+            idempotency_key=f"od-coding-{task_run_id}",
+        )
+        status = getattr(result, "status", None)
+        if status == "approval_required":
+            approved = interrupt(
+                {
+                    "approval_id": str(getattr(result, "approval_id", "")),
+                    "tool_id": "coding.execute",
+                }
+            )
+            if not approved:
+                return {
+                    "status": TaskStatus.FAILED.value,
+                    "error": "coding approval rejected",
+                    "last_gateway_status": status,
+                }
+            result = await _gw(
+                agent_id=agent_id,
+                tool_id="coding.execute",
+                payload={
+                    "task_id": str(task_id),
+                    "task_run_id": task_run_id,
+                    "adapter": "stub",
+                    "profile": "coding_default",
+                    "approved_approval_id": getattr(result, "approval_id", None),
+                },
+                settings=settings,
+                idempotency_key=f"od-coding-{task_run_id}-post",
+            )
+            status = getattr(result, "status", None)
+        if status != "ok":
+            return {
+                "status": TaskStatus.FAILED.value,
+                "error": getattr(result, "message", None)
+                or f"coding.execute failed ({status})",
+                "last_gateway_status": status or "",
+            }
+        body = getattr(result, "result", None) or {}
+        if not isinstance(body, dict):
+            body = {"raw": body}
+        job_id = body.get("job_id")
+        out: dict[str, Any] = {
+            "coding_result": body,
+            "last_gateway_status": status,
+        }
+        if job_id:
+            out["coding_job_id"] = str(job_id)
+        return out
+
     async def advance_status(state: OwnerDirectedState) -> dict[str, Any]:
         if state.get("status") == TaskStatus.FAILED.value:
             return {
@@ -333,13 +405,15 @@ def _build_graph(settings: Settings):
     graph.add_node("section22_gate", section22_gate)
     graph.add_node("section22_apply", section22_apply)
     graph.add_node("external_read", maybe_external_read)
+    graph.add_node("coding_implementation", coding_implementation)
     graph.add_node("advance_status", advance_status)
     graph.add_edge(START, "model")
     graph.add_conditional_edges("model", after_model)
     graph.add_edge("section22_request", "section22_gate")
     graph.add_edge("section22_gate", "section22_apply")
     graph.add_edge("section22_apply", "external_read")
-    graph.add_edge("external_read", "advance_status")
+    graph.add_edge("external_read", "coding_implementation")
+    graph.add_edge("coding_implementation", "advance_status")
     graph.add_edge("advance_status", END)
 
     checkpointer = get_checkpointer()
@@ -360,6 +434,7 @@ async def run_owner_directed(
     resume_value: Any | None = None,
     section22_tool_id: str | None = None,
     section22_payload: dict[str, Any] | None = None,
+    enable_coding: bool = False,
 ) -> dict[str, Any]:
     """Execute OWNER_DIRECTED graph; thread_id = str(task_run_id) (D-18)."""
     if cancel_flag.is_set():
@@ -373,6 +448,7 @@ async def run_owner_directed(
         "task_run_id": str(task_run_id),
         "agent_id": str(agent_id),
         "enable_external_read": bool(enable_external_read),
+        "enable_coding": bool(enable_coding),
     }
     if section22_tool_id:
         initial["section22_tool_id"] = section22_tool_id
@@ -399,6 +475,8 @@ async def run_owner_directed(
             "section22_approval_id": (value or {}).get("approval_id")
             if isinstance(value, dict)
             else None,
+            "coding_job_id": out.get("coding_job_id"),
+            "coding_result": out.get("coding_result"),
         }
 
     return {
@@ -407,5 +485,7 @@ async def run_owner_directed(
         "model_output": out.get("model_output"),
         "external_read": out.get("external_read"),
         "section22_effect": out.get("section22_effect"),
+        "coding_job_id": out.get("coding_job_id"),
+        "coding_result": out.get("coding_result"),
         "error": out.get("error"),
     }

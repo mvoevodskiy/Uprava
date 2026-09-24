@@ -112,6 +112,12 @@ class AgentRuntimeService:
             meta["enable_external_read"] = bool(request.enable_external_read)
             meta["initiative_type"] = initiative_type
             meta["agent_id"] = str(task.assigned_agent_id)
+            # Coding path: explicit metadata.enable_coding or settings.enable_coding_workers.
+            enable_coding = bool(
+                (request.metadata or {}).get("enable_coding")
+                or settings.enable_coding_workers
+            )
+            meta["enable_coding"] = enable_coding
             s22_tool = (request.metadata or {}).get("section22_tool_id")
             s22_payload = (request.metadata or {}).get("section22_payload") or {}
             if s22_tool:
@@ -143,6 +149,7 @@ class AgentRuntimeService:
                 task_id=task_id,
                 agent_id=agent_id,
                 enable_external_read=enable_er,
+                enable_coding=enable_coding,
                 cancel_flag=cancel_flag,
                 settings=settings,
                 section22_tool_id=str(s22_tool) if s22_tool else None,
@@ -173,6 +180,7 @@ class AgentRuntimeService:
             agent_id = task.assigned_agent_id
             task_id = run.task_id
             enable_er = bool((run.metadata_json or {}).get("enable_external_read"))
+            enable_coding = bool((run.metadata_json or {}).get("enable_coding"))
             s22_tool = (run.metadata_json or {}).get("section22_tool_id")
             s22_payload = (run.metadata_json or {}).get("section22_payload") or {}
             if run.status == TaskStatus.WAITING_APPROVAL.value:
@@ -197,6 +205,7 @@ class AgentRuntimeService:
                 task_id=task_id,
                 agent_id=agent_id,
                 enable_external_read=enable_er,
+                enable_coding=enable_coding,
                 cancel_flag=cancel_flag,
                 settings=settings,
                 resume_value=input.value,
@@ -291,6 +300,7 @@ class AgentRuntimeService:
         resume_value: Any | None = None,
         section22_tool_id: str | None = None,
         section22_payload: dict[str, Any] | None = None,
+        enable_coding: bool = False,
     ) -> None:
         """Background OWNER_DIRECTED graph (lazy import — implemented in owner_directed)."""
         self._inspect[task_run_id] = {
@@ -339,6 +349,7 @@ class AgentRuntimeService:
                 task_run_id=task_run_id,
                 agent_id=agent_id,
                 enable_external_read=enable_external_read,
+                enable_coding=enable_coding,
                 settings=settings,
                 cancel_flag=cancel_flag,
                 resume_value=resume_value,
@@ -350,10 +361,12 @@ class AgentRuntimeService:
                 return
 
             status = str((result or {}).get("status") or TaskStatus.SUCCEEDED.value)
+            coding_job_id = (result or {}).get("coding_job_id")
             self._inspect[task_run_id] = {
                 **self._inspect.get(task_run_id, {}),
                 "status": status,
                 "graph_result": result,
+                "coding_job_id": coding_job_id,
                 "cancelled": False,
                 "interrupt_payload": (result or {}).get("interrupt_payload"),
             }

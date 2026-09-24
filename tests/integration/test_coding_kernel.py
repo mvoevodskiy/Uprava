@@ -36,7 +36,7 @@ async def test_coding_kernel_owner_directed_via_runtime(opa_mock_transport):
 
     from apps.api.deps import get_opa_client, get_policy_service
     from apps.api.main import create_app
-    from apps.api.settings import Settings, get_settings
+    from apps.api.settings import get_settings
     from domain.tools.executors import coding as coding_mod
     from domain.tools.registry import reset_registry_for_tests
     from governance.policy_client import OpaClient
@@ -57,25 +57,23 @@ async def test_coding_kernel_owner_directed_via_runtime(opa_mock_transport):
 
     os.environ.setdefault("OWNER_API_TOKEN", "dev-owner-token")
     os.environ["DISABLE_WORKERS"] = "false"
+    os.environ["DISABLE_ALL_EXTERNAL_WRITES"] = "false"
+    os.environ["DISABLE_FINANCIAL_ACTIONS"] = "false"
+    os.environ["DISABLE_SELF_MODIFICATION"] = "false"
+    os.environ["DISABLE_PRODUCTION_DEPLOY"] = "false"
+    os.environ["DISABLE_OUTBOUND_NETWORK"] = "false"
+    os.environ["ENABLE_CODING_WORKERS"] = "true"
+    os.environ["WC_BASE_URL"] = "http://wc.test"
+    os.environ["WC_SERVICE_TOKEN"] = "test-wc-token"
+    os.environ["OPA_URL"] = "http://opa.test"
+    os.environ["EXTERNAL_READ_MODE"] = "fixture"
     reset_registry_for_tests()
     reset_runtime_service_for_tests()
     reset_checkpointer_for_tests()
     get_settings.cache_clear()
-    settings = Settings(
-        disable_all_external_writes=False,
-        disable_financial_actions=False,
-        disable_workers=False,
-        disable_self_modification=False,
-        disable_production_deploy=False,
-        disable_outbound_network=False,
-        enable_coding_workers=True,
-        owner_api_token="dev-owner-token",
-        opa_url="http://opa.test",
-        wc_base_url="http://wc.test",
-        wc_service_token="test-wc-token",
-        external_read_mode="fixture",
-        external_read_allowlist="example.com,httpbin.org",
-    )
+    settings = get_settings()
+    assert settings.enable_coding_workers is True
+    assert settings.disable_workers is False
     opa_http = httpx.AsyncClient(
         transport=opa_mock_transport("allow"), base_url="http://opa.test"
     )
@@ -203,6 +201,15 @@ async def test_coding_kernel_owner_directed_via_runtime(opa_mock_transport):
         reset_registry_for_tests()
         reset_checkpointer_for_tests()
         get_settings.cache_clear()
+        for key in (
+            "ENABLE_CODING_WORKERS",
+            "DISABLE_WORKERS",
+            "DISABLE_ALL_EXTERNAL_WRITES",
+            "WC_BASE_URL",
+            "WC_SERVICE_TOKEN",
+            "OPA_URL",
+        ):
+            os.environ.pop(key, None)
 
 
 @pytest.mark.asyncio
