@@ -32,5 +32,15 @@
     CODING_JOB_GET: "coding.job.get",
     PREVIEW_GET: "preview.get",
     PREVIEW_DESTROY: "preview.destroy",
+    CHANNEL_STATUS_GET: "channel.status.get",
+    CHANNEL_ALLOWLIST_LIST: "channel.allowlist.list",
+    CHANNEL_ALLOWLIST_BIND_LINK: "channel.allowlist.bind_link",
+    CHANNEL_ALLOWLIST_REVOKE: "channel.allowlist.revoke",
+    SETTINGS_BRIEF_GET: "settings.brief.get",
+    SETTINGS_BRIEF_UPDATE: "settings.brief.update",
+    CEO_CHAT_ENSURE_SESSION: "ceo_chat.ensure_session",
+    CEO_CHAT_MESSAGE_LIST: "ceo_chat.message.list",
+    RUNTIME_START: "runtime.start",
+    RUNTIME_RESUME: "runtime.resume",
   };
 })(window);

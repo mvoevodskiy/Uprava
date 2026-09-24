@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="channels.title"></title>
+    <link rel="stylesheet" href="css/approvals.css" />
+  </head>
+  <body data-page="channels">
+    <main class="page">
+      <nav class="nav" data-i18n-aria-label="nav.ariaLabel">
+        <a href="approvals.html" data-i18n="nav.approvals"></a>
+        <a href="policies.html" data-i18n="nav.policies"></a>
+        <a href="initiatives.html" data-i18n="nav.initiatives"></a>
+        <a href="agents.html" data-i18n="nav.agents"></a>
+        <a href="coding.html" data-i18n="nav.coding"></a>
+        <a href="channels.html" aria-current="page" data-i18n="nav.channels"></a>
+        <a href="ceo-chat.html" data-i18n="nav.ceoChat"></a>
+      </nav>
+
+      <h1 class="page-title" data-i18n="channels.title"></h1>
+
+      <section id="token-gate" class="token-gate surface" hidden>
+        <h2 class="section-title" data-i18n="common.tokenHeading"></h2>
+        <p class="helper" data-i18n="common.tokenBodyChannels"></p>
+        <div id="token-error" class="error-banner" hidden></div>
+        <form id="token-form">
+          <div class="field">
+            <label class="label" for="token-input" data-i18n="common.tokenLabel"></label>
+            <input
+              id="token-input"
+              name="token"
+              type="password"
+              autocomplete="off"
+              required
+            />
+          </div>
+          <button type="submit" class="btn btn-primary" data-i18n="common.saveToken"></button>
+        </form>
+      </section>
+
+      <div id="app-main" hidden>
+        <div id="error-banner" class="error-banner" hidden></div>
+        <div id="status-toast" class="status-toast" aria-live="polite"></div>
+
+        <p class="helper" data-i18n="channels.botParallelHint"></p>
+
+        <section aria-labelledby="status-heading">
+          <div class="section-head">
+            <h2
+              id="status-heading"
+              class="section-title"
+              data-i18n="channels.status.heading"
+            ></h2>
+            <button
+              id="btn-reload"
+              type="button"
+              class="btn btn-secondary"
+              data-i18n="common.reload"
+            ></button>
+          </div>
+          <div id="channel-status-cards" class="channel-status-cards"></div>
+        </section>
+
+        <section aria-labelledby="allowlist-heading" class="card-section">
+          <h2
+            id="allowlist-heading"
+            class="section-title"
+            data-i18n="channels.allowlist.heading"
+          ></h2>
+          <div id="allowlist-empty" class="empty-state" hidden>
+            <h2 data-i18n="channels.allowlist.empty.heading"></h2>
+            <p class="muted" data-i18n="channels.allowlist.empty.body"></p>
+          </div>
+          <ul id="allowlist" class="pending-list" hidden></ul>
+        </section>
+
+        <section
+          aria-labelledby="brief-heading"
+          class="detail-card surface card-section"
+        >
+          <h2
+            id="brief-heading"
+            class="section-title"
+            data-i18n="channels.brief.heading"
+          ></h2>
+          <p class="helper" data-i18n="channels.brief.helper"></p>
+          <form id="brief-form">
+            <div class="field">
+              <label
+                class="label"
+                for="brief-timezone"
+                data-i18n="channels.brief.timezone"
+              ></label>
+              <input
+                id="brief-timezone"
+                name="timezone"
+                type="text"
+                autocomplete="off"
+                required
+              />
+            </div>
+            <div id="brief-slots" class="brief-slots"></div>
+            <div class="btn-row">
+              <button
+                id="btn-add-slot"
+                type="button"
+                class="btn btn-secondary"
+                data-i18n="channels.brief.addSlot"
+              ></button>
+              <button
+                id="btn-save-brief"
+                type="submit"
+                class="btn btn-primary"
+                data-i18n="channels.brief.save"
+              ></button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </main>
+    <script src="js/auth.js"></script>
+    <script src="js/tool-map.js"></script>
+    <script src="js/gateway.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/channels.js"></script>
+  </body>
+</html>
