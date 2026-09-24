@@ -78,7 +78,7 @@ Each task was committed atomically (TDD RED→GREEN):
 3. **Task 2 RED:** `a0a8f2b` — failing Approve/Reject SoT + race tests
 4. **Task 2 GREEN:** `cfcf1d4` — callback → Gateway SoT + D-05 conflict UX
 
-**Plan metadata:** see final `docs(06-06)` commit
+**Plan metadata:** `3fc9e09` (docs: complete plan)
 
 ## Files Created/Modified
 
