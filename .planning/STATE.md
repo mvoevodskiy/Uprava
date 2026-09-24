@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: Phase 5 in progress — 05-05 workers/staging/observe complete (Wave 2/3)
-last_updated: "2026-09-24T06:40:00Z"
+last_updated: "2026-09-24T08:18:36.935Z"
 progress:
   total_phases: 12
   completed_phases: 4
   total_plans: 43
   completed_plans: 35
-  percent: 81
+  percent: 33
 ---
 
 # STATE — Управа
@@ -30,11 +30,12 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 5 planned** (2026-09-24) — 15 plans (05-01..05-15) in 11 waves; research + plan-check passed; D-01..D-42 covered.
 
-**Phase 5 execute** — 05-01..05-06 complete (2026-09-24); **6/15** plans; GitLab CE on `uprava-git`; Podman/nginx/observe roles live; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
+**Phase 5 execute** — 05-01..05-07 complete (2026-09-24); **7/15** plans; GitLab CE on `uprava-git`; Podman/nginx/observe roles live; WC+stub+D-14 artifacts; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
 
 ## Now
 
-- Next: **05-07** Worker Controller binary/systemd on workers (token ready) — then orch/OpenHands waves
+- Next: **05-08** Gateway coding.execute → WcClient + job FSM (stub path)
+- **05-07 done**: WC FastAPI + leases/orphan/cancel; stub CodingRuntime; Core WcClient; job callbacks; ARTIFACTS_ROOT presign/put/get
 - **05-05 done**: Podman rootless on `uprava-workers`; nginx preview on `uprava-staging`; Prom+Grafana scrape on `uprava-observe`
 - **05-04 done**: GitLab CE Omnibus LAN HTTP; `GitLabCeClient` health stub; fixtures/`uprava-bot` → 05-10
 - Wave 1 peer **05-06 done**: `core.jobs` / leases / previews / secret_references + provisional `worker_prices.yaml`
