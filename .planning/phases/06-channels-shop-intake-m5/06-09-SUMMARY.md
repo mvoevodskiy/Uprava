@@ -73,7 +73,7 @@ Each task was committed atomically:
 1. **Task 1: CEO session + message persistence** — RED `9ee750c` / GREEN `e226b62`
 2. **Task 2: Gateway ceo_chat.list + runtime send wiring** — RED `61af448` / GREEN `c7321f5`
 
-**Plan metadata:** (pending final docs commit)
+**Plan metadata:** `a261642` (docs: complete plan)
 
 _Note: TDD tasks may have multiple commits (test → feat → refactor)_
 
