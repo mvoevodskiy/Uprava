@@ -81,7 +81,7 @@ Each task was committed atomically (TDD RED→GREEN):
 3. **Task 2 RED:** `994f50b` — failing webhook + allowlist integration tests
 4. **Task 2 GREEN:** `55c4edd` — webhooks routes, ChannelUpdateService, bind_link persistence, EDGE docs
 
-**Plan metadata:** (see final docs commit below)
+**Plan metadata:** `2731c51` (docs: complete plan)
 
 ## Files Created/Modified
 
