@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     disable_self_modification: bool = True
     disable_production_deploy: bool = True
     disable_outbound_network: bool = True
+    # Phase 6 — messenger kills (D-18); PolicyService wiring in 06-04
+    disable_telegram: bool = True
+    disable_vk: bool = True
 
     enable_self_modification: bool = False
     enable_external_writes: bool = False
@@ -52,6 +55,16 @@ class Settings(BaseSettings):
     gitlab_base_url: str = "http://192.168.33.215"
     # uprava-bot PAT — Core only (secrets.yml / GITLAB_BOT_TOKEN); never job env (D-20/D-42)
     gitlab_bot_token: str = ""
+
+    # Phase 6 — messenger bot tokens / webhook secrets (SOPS → env only; never Git)
+    telegram_bot_token: str = ""
+    vk_bot_token: str = ""
+    telegram_webhook_secret: str = ""
+    vk_callback_secret: str = ""
+    vk_confirmation_code: str = ""
+    channel_callback_hmac_key: str = ""
+    telegram_bot_username: str = ""
+    vk_group_id: str = ""
 
     # Phase 5 — Worker Controller thin client (D-01/D-03); Core has no container socket
     wc_base_url: str = "https://192.168.33.212:8443"
