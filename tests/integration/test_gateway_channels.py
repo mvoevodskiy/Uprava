@@ -51,7 +51,6 @@ from tests.conftest import agent_auth_headers, gateway_execute, issue_agent_toke
 
 _TG_TOKEN = "test-tg-bot-token-secret"
 _VK_TOKEN = "test-vk-bot-token-secret"
-_SKIP_KILL = pytest.mark.skip(reason="M5 Wave 0 stub — unskip in later plan")
 _SKIP_LAN = pytest.mark.skip(reason="M5 Wave 0 stub — unskip in later plan")
 
 
@@ -271,11 +270,151 @@ async def test_gateway_channels_allowlist_enforced(
         reset_registry_for_tests()
 
 
-@_SKIP_KILL
 @pytest.mark.asyncio
-async def test_gateway_channels_kill_disable_telegram():
-    """disable_telegram kill flag denies send and skips HTTP (CHAT-03)."""
-    assert False, "unskip in plan 06-04 task 2"
+async def test_gateway_channels_kill_disable_telegram(
+    opa_mock_transport, auth_headers
+):
+    """disable_telegram kill flag denies send and skips HTTP (CHAT-03 / D-18)."""
+    reset_registry_for_tests()
+    settings = _settings(disable_telegram=True, disable_vk=False)
+    get_settings.cache_clear()
+    app, opa_http = await _gateway_app(settings, opa_mock_transport)
+
+    from domain.tools.executors import channels as channels_mod
+    from governance.permissions import capabilities as caps_mod
+
+    # Pitfall 5: Agent default caps must not include messenger send
+    assert "telegram.send" not in caps_mod._AGENT_GATEWAY_CAPABILITIES
+    assert "vk.send" not in caps_mod._AGENT_GATEWAY_CAPABILITIES
+
+    tg_mock = MockTelegramTransport(bot_token=_TG_TOKEN)
+    tg_client, _ = make_telegram_client(tg_mock)
+    channels_mod.set_telegram_client_override(tg_client)
+
+    peer = f"kill-tg-{uuid.uuid4().hex[:8]}"
+    await _seed_peer("telegram", peer)
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            resp = await gateway_execute(
+                client,
+                "telegram.send",
+                {"peer_id": peer, "text": "should be killed"},
+                headers=auth_headers,
+            )
+            assert resp.status_code == 200, resp.text
+            body = resp.json()
+            assert body["status"] == "deny"
+            assert body.get("code") == "hard_kill"
+            assert len(tg_mock.send_calls) == 0
+    finally:
+        channels_mod.set_telegram_client_override(None)
+        await tg_client.aclose()
+        await opa_http.aclose()
+        app.dependency_overrides.clear()
+        reset_registry_for_tests()
+
+
+@pytest.mark.asyncio
+async def test_gateway_channels_kill_disable_vk(
+    opa_mock_transport, auth_headers
+):
+    """disable_vk kill flag denies vk.send and skips HTTP (CHAT-03 / D-18)."""
+    reset_registry_for_tests()
+    settings = _settings(disable_telegram=False, disable_vk=True)
+    get_settings.cache_clear()
+    app, opa_http = await _gateway_app(settings, opa_mock_transport)
+
+    from domain.tools.executors import channels as channels_mod
+
+    vk_mock = MockVkTransport(bot_token=_VK_TOKEN)
+    vk_client, _ = make_vk_client(vk_mock)
+    channels_mod.set_vk_client_override(vk_client)
+
+    peer = str(20_000_000 + (uuid.uuid4().int % 1_000_000))
+    await _seed_peer("vk", peer)
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            resp = await gateway_execute(
+                client,
+                "vk.send",
+                {"peer_id": peer, "text": "should be killed"},
+                headers=auth_headers,
+            )
+            assert resp.status_code == 200, resp.text
+            body = resp.json()
+            assert body["status"] == "deny"
+            assert body.get("code") == "hard_kill"
+            assert len(vk_mock.send_calls) == 0
+    finally:
+        channels_mod.set_vk_client_override(None)
+        await vk_client.aclose()
+        await opa_http.aclose()
+        app.dependency_overrides.clear()
+        reset_registry_for_tests()
+
+
+@pytest.mark.asyncio
+async def test_gateway_channels_kill_disable_all_external_writes(
+    opa_mock_transport, auth_headers
+):
+    """disable_all_external_writes denies both messenger sends (D-18)."""
+    reset_registry_for_tests()
+    settings = _settings(
+        disable_telegram=False,
+        disable_vk=False,
+        disable_all_external_writes=True,
+    )
+    get_settings.cache_clear()
+    app, opa_http = await _gateway_app(settings, opa_mock_transport)
+
+    from domain.tools.executors import channels as channels_mod
+
+    tg_mock = MockTelegramTransport(bot_token=_TG_TOKEN)
+    vk_mock = MockVkTransport(bot_token=_VK_TOKEN)
+    tg_client, _ = make_telegram_client(tg_mock)
+    vk_client, _ = make_vk_client(vk_mock)
+    channels_mod.set_telegram_client_override(tg_client)
+    channels_mod.set_vk_client_override(vk_client)
+
+    peer_tg = f"ext-{uuid.uuid4().hex[:8]}"
+    peer_vk = str(30_000_000 + (uuid.uuid4().int % 1_000_000))
+    await _seed_peer("telegram", peer_tg)
+    await _seed_peer("vk", peer_vk)
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            for tool_id, peer in (
+                ("telegram.send", peer_tg),
+                ("vk.send", peer_vk),
+            ):
+                resp = await gateway_execute(
+                    client,
+                    tool_id,
+                    {"peer_id": peer, "text": "blocked"},
+                    headers=auth_headers,
+                )
+                assert resp.status_code == 200, resp.text
+                body = resp.json()
+                assert body["status"] == "deny"
+                assert body.get("code") == "hard_kill"
+            assert len(tg_mock.send_calls) == 0
+            assert len(vk_mock.send_calls) == 0
+    finally:
+        channels_mod.set_telegram_client_override(None)
+        channels_mod.set_vk_client_override(None)
+        await tg_client.aclose()
+        await vk_client.aclose()
+        await opa_http.aclose()
+        app.dependency_overrides.clear()
+        reset_registry_for_tests()
 
 
 @_SKIP_LAN
