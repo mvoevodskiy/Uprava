@@ -434,27 +434,27 @@ subject = GatewaySubject(type="owner", id="owner")
 | # | Claim | Section | Risk if Wrong |
 |---|-------|---------|---------------|
 | A1 | stdlib HMAC sufficient; no cryptography package needed | Standard Stack | Low — add `cryptography` only if planner disagrees |
-| A2 | Job-scoped `SecretReference` should not hold long-lived bot tokens; Settings+URI is enough for SPEC acceptance | Discretion | Medium — verifier may demand literal SecretReference rows |
-| A3 | In-process lifespan asyncio tick is acceptable “Core scheduled tick” under D-12 | Architecture | Medium — Owner may prefer only `/ops` driven tick |
+| A2 | Job-scoped `SecretReference` should not hold long-lived bot tokens; Settings+URI is enough for SPEC acceptance | Discretion — **RESOLVED in 06-02** | Low — verifier accepts Settings URI path |
+| A3 | In-process lifespan asyncio tick is acceptable “Core scheduled tick” under D-12 | Architecture — **RESOLVED in 06-08** | Low — idempotent slot keys handle multi-replica |
 | A4 | VK API host `api.vk.ru` + version `5.199` acceptable defaults | Code Examples | Low — pin from live VK docs at execute |
 | A5 | Default Agent must **not** get `telegram.send`/`vk.send` in base caps | Pitfalls | High if wrong — exfil risk |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **SecretReference literal rows for bot tokens?**
+1. **SecretReference literal rows for bot tokens?** — **RESOLVED** (plan **06-02**)
    - What we know: SPEC req 10 names `secret_store://…`; Phase 5 table is job mint-receipt with `provider IN ('gitlab_ce')`.
-   - What's unclear: whether verifier requires DB rows vs Settings URI documentation.
-   - Recommendation: document URI + Settings resolve; optional Alembic widen provider + nullable `job_id` if Owner insists — planner checkpoint.
+   - **Decision:** Settings + URI resolve only — `secret_store://telegram/prod/bot_token` / `secret_store://vk/prod/bot_token` map to Settings fields via `resolve_channel_secret_uri`; `channel_settings` stores URI strings for status/audit. **No** Alembic widen of job-scoped `SecretReference.provider` / nullable `job_id` for long-lived bot tokens (A2 locked).
+   - Plan: **06-02** Task 2 (Settings kills + SOPS URI secrets contract).
 
-2. **Brief tick trigger mechanism**
+2. **Brief tick trigger mechanism** — **RESOLVED** (plan **06-08**)
    - What we know: D-12 forbids systemd as SoT; outbox exists; `/ops/outbox/dispatch` Owner-auth exists.
-   - What's unclear: multi-replica Core.
-   - Recommendation: lifespan tick + idempotent slot keys; optional Ansible curl to `/ops/...` as **backup only**, not SoT.
+   - **Decision:** Core lifespan asyncio tick is SoT; idempotency key `brief.daily:{YYYY-MM-DD}:{slot_index}` prevents multi-replica double-send. Optional Ansible curl to `/ops/outbox/dispatch` is **backup only**, not SoT (A3 locked).
+   - Plan: **06-08** Task 2 (Idempotent Core brief tick).
 
-3. **CEO agent / Task bootstrap identity**
+3. **CEO agent / Task bootstrap identity** — **RESOLVED** (plan **06-09**)
    - What we know: `runtime.start` requires `task_id`; coding graphs exist for OWNER_DIRECTED.
-   - What's unclear: which Agent credential runs CEO replies.
-   - Recommendation: reuse existing Owner-directed CEO/default agent if present; else seed a system Agent in Wave 0 docs — fail closed with clear Gateway deny if missing.
+   - **Decision:** Reuse existing Owner-directed CEO/default agent if present; else seed a documented system Agent. **Fail closed** with clear Gateway deny if agent missing (no silent 500 / no LiteLLM bypass).
+   - Plan: **06-09** Tasks 1–2 (CEO session persistence + Gateway/Runtime send).
 
 ## Environment Availability
 
