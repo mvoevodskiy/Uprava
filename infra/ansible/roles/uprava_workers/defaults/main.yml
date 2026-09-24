@@ -1,0 +1,13 @@
+---
+# Workers — Podman rootless for WC (D-05). No DinD; no docker.sock for jobs.
+# WC binary/systemd lands in 05-07 — placeholder unit path only here.
+uprava_workers_runtime_user: "{{ ansible_user | default('aigent') }}"
+uprava_workers_containers_root: /var/lib/containers
+uprava_workers_workspaces_dir: "{{ uprava_workers_containers_root }}/workspaces"
+# Placeholder for Worker Controller unit (deployed in 05-07).
+uprava_wc_unit_path: /etc/systemd/system/uprava-worker-controller.service
+uprava_wc_listen_port: 8443
+# Clone remnant may still have Docker; WC must not use it as job runtime.
+uprava_workers_disable_docker_daemon: true
+# Node exporter for observe scrape (D-30).
+uprava_workers_install_node_exporter: true

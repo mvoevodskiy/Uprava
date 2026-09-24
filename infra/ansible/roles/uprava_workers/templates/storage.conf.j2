@@ -1,0 +1,12 @@
+# Managed by Ansible role uprava_workers — rootless storage on data disk.
+[storage]
+driver = "overlay"
+runroot = "/run/user/{{ uprava_workers_runtime_uid }}/containers"
+graphroot = "{{ uprava_workers_containers_root }}/storage"
+
+[storage.options]
+mount_program = "/usr/bin/fuse-overlayfs"
+
+[storage.options.overlay]
+mount_program = "/usr/bin/fuse-overlayfs"
+mountopt = "nodev,metacopy=on"

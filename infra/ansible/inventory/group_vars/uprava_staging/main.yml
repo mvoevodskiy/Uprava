@@ -1,6 +1,6 @@
 ---
-# Staging — preview nginx in 05-05; preview port pool from inventory vars.
+# Staging — nginx LAN preview scaffolding (05-05); orch upstreams in 05-09.
 uprava_hostname: uprava-staging
 uprava_role_staging: true
-uprava_enable_preview: false
+uprava_enable_preview: true
 uprava_firewall_profile: staging

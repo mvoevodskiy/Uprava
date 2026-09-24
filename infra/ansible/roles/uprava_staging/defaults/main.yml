@@ -1,0 +1,9 @@
+---
+# Staging — nginx LAN preview scaffolding (D-16 / D-18). Upstream snippets → 05-09.
+uprava_staging_listen_ip: "{{ uprava_staging_ip | default('192.168.33.213') }}"
+uprava_staging_data_root: /var/lib/uprava-staging
+uprava_staging_nginx_conf_d: /etc/nginx/uprava-preview.d
+uprava_staging_preview_root: "{{ uprava_staging_data_root }}/previews"
+uprava_preview_port_start: 30000
+uprava_preview_port_end: 30199
+uprava_staging_install_node_exporter: true

@@ -1,0 +1,13 @@
+# Managed by Ansible role uprava_workers (D-05 Podman rootless).
+# Job sandboxes MUST NOT receive docker.sock or host Podman socket.
+# WC (05-07) is the only process allowed to talk to the Podman API.
+
+[engine]
+# Keep graph under data-disk mount (/var/lib/containers).
+cgroup_manager = "systemd"
+events_logger = "journald"
+
+[containers]
+default_sysctls = [
+  "net.ipv4.ping_group_range=0 0",
+]

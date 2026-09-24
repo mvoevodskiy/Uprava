@@ -1,0 +1,42 @@
+# Managed by Ansible role uprava_staging (D-16 LAN preview).
+# Orch (05-09) drops upstream snippets into {{ uprava_staging_nginx_conf_d }}.
+
+user www-data;
+worker_processes auto;
+pid /run/nginx.pid;
+include /etc/nginx/modules-enabled/*.conf;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    sendfile on;
+    tcp_nopush on;
+    types_hash_max_size 2048;
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    access_log /var/log/nginx/access.log;
+    error_log /var/log/nginx/error.log;
+
+    # Preview reverse-proxy snippets (one file per live preview — written by orch).
+    include {{ uprava_staging_nginx_conf_d }}/*.conf;
+
+    server {
+        listen {{ uprava_staging_listen_ip }}:80 default_server;
+        server_name _;
+
+        root {{ uprava_staging_preview_root }};
+        index index.html;
+
+        location / {
+            default_type text/plain;
+            return 200 "uprava-staging preview plane — LAN only (D-16)\n";
+        }
+
+        location /healthz {
+            default_type text/plain;
+            return 200 "ok\n";
+        }
+    }
+}

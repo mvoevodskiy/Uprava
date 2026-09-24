@@ -1,0 +1,7 @@
+# Placeholder include — orch (05-09) replaces with real upstreams.
+# Example for a preview on port 30001:
+#   upstream preview_30001 { server 127.0.0.1:30001; }
+#   server {
+#     listen {{ uprava_staging_listen_ip }}:30001;
+#     location / { proxy_pass http://preview_30001; }
+#   }

@@ -1,0 +1,93 @@
+---
+# nginx LAN preview plane on uprava-staging (D-16 / D-18). Firewall ports via uprava_firewall.
+
+- name: Assert this host is the staging role
+  ansible.builtin.assert:
+    that:
+      - uprava_role_staging | default(false) | bool
+    fail_msg: "uprava_staging role must only run on uprava_staging inventory group"
+
+- name: Ensure staging data mount exists
+  ansible.builtin.command:
+    cmd: findmnt -n -o TARGET {{ uprava_staging_data_root }}
+  register: staging_data_mount
+  changed_when: false
+  failed_when: staging_data_mount.rc != 0
+
+- name: Install nginx
+  ansible.builtin.apt:
+    name:
+      - nginx
+      - nftables
+    state: present
+    update_cache: true
+
+- name: Ensure preview dirs on data disk
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: www-data
+    group: www-data
+    mode: "0755"
+  loop:
+    - "{{ uprava_staging_preview_root }}"
+    - "{{ uprava_staging_data_root }}/nginx"
+    - "{{ uprava_staging_nginx_conf_d }}"
+
+- name: Install main nginx.conf (bind LAN IP; include preview.d)
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/nginx.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart nginx
+
+- name: Install example preview include (not active — .example suffix)
+  ansible.builtin.template:
+    src: preview-include.example.conf.j2
+    dest: "{{ uprava_staging_nginx_conf_d }}/00-example.conf.example"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Remove default site if present
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/nginx/sites-enabled/default
+  notify: Restart nginx
+
+- name: Test nginx configuration
+  ansible.builtin.command:
+    cmd: nginx -t
+  register: staging_nginx_test
+  changed_when: false
+
+- name: Ensure nginx started and enabled
+  ansible.builtin.systemd:
+    name: nginx
+    state: started
+    enabled: true
+
+- name: Ensure preview firewall table applied (idempotent)
+  ansible.builtin.command:
+    cmd: /usr/local/sbin/uprava-nftables-apply /etc/nftables.d/uprava-filter.nft
+  register: staging_nft_apply
+  changed_when: false
+  failed_when: false
+
+- name: Install prometheus-node-exporter for observe scrape
+  ansible.builtin.apt:
+    name: prometheus-node-exporter
+    state: present
+  when: uprava_staging_install_node_exporter | bool
+  notify: Restart prometheus-node-exporter
+
+- name: Ensure node-exporter enabled
+  ansible.builtin.systemd:
+    name: prometheus-node-exporter
+    state: started
+    enabled: true
+  when: uprava_staging_install_node_exporter | bool

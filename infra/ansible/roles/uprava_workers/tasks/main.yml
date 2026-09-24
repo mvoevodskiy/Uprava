@@ -1,0 +1,197 @@
+---
+# Podman rootless on uprava-workers (D-05 / PLT-04). No DinD; no job docker.sock.
+
+- name: Assert this host is the workers role
+  ansible.builtin.assert:
+    that:
+      - uprava_role_workers | default(false) | bool
+    fail_msg: "uprava_workers role must only run on uprava_workers inventory group"
+
+- name: Load Variant A secrets (wc_service_token presence check)
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/../../../secrets/variant-a/secrets.yml"
+  no_log: true
+
+- name: Require wc_service_token in secrets.yml (OWNER-PREP §8 lock 5)
+  ansible.builtin.assert:
+    that:
+      - wc_service_token is defined
+      - (wc_service_token | length) >= 16
+    fail_msg: >-
+      Generate wc_service_token into secrets/variant-a/secrets.yml
+      (openssl rand -base64 32). Never commit or paste into chat.
+  no_log: true
+
+- name: Ensure containers mount exists
+  ansible.builtin.command:
+    cmd: findmnt -n -o TARGET {{ uprava_workers_containers_root }}
+  register: workers_containers_mount
+  changed_when: false
+  failed_when: workers_containers_mount.rc != 0
+
+- name: Install Podman rootless stack (no Docker as job runtime)
+  ansible.builtin.apt:
+    name:
+      - podman
+      - uidmap
+      - slirp4netns
+      - fuse-overlayfs
+      - containernetworking-plugins
+      - crun
+    state: present
+    update_cache: true
+
+- name: Install pasta if available (optional rootless net)
+  ansible.builtin.apt:
+    name: passt
+    state: present
+  failed_when: false
+  register: workers_pasta_install
+
+- name: Resolve runtime user uid/gid
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ uprava_workers_runtime_user }}"
+
+- name: Set runtime uid facts
+  ansible.builtin.set_fact:
+    uprava_workers_runtime_uid: "{{ getent_passwd[uprava_workers_runtime_user][1] }}"
+    uprava_workers_runtime_gid: "{{ getent_passwd[uprava_workers_runtime_user][2] }}"
+
+- name: Ensure subuid/subgid ranges for runtime user
+  ansible.builtin.lineinfile:
+    path: "{{ item.path }}"
+    regexp: "^{{ uprava_workers_runtime_user }}:"
+    line: "{{ uprava_workers_runtime_user }}:{{ item.start }}:65536"
+    create: true
+    mode: "0644"
+  loop:
+    - { path: /etc/subuid, start: "165536" }
+    - { path: /etc/subgid, start: "165536" }
+
+- name: Ensure workspace and storage dirs on data disk
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ uprava_workers_runtime_user }}"
+    group: "{{ uprava_workers_runtime_user }}"
+    mode: "0750"
+  loop:
+    - "{{ uprava_workers_workspaces_dir }}"
+    - "{{ uprava_workers_containers_root }}/storage"
+    - "/home/{{ uprava_workers_runtime_user }}/.config/containers"
+
+- name: Fix ownership on Podman graphroot (reject root-initialized storage)
+  ansible.builtin.file:
+    path: "{{ uprava_workers_containers_root }}/storage"
+    state: directory
+    owner: "{{ uprava_workers_runtime_user }}"
+    group: "{{ uprava_workers_runtime_user }}"
+    recurse: true
+    mode: "0750"
+
+- name: Install rootless containers.conf for runtime user
+  ansible.builtin.template:
+    src: containers.conf.j2
+    dest: "/home/{{ uprava_workers_runtime_user }}/.config/containers/containers.conf"
+    owner: "{{ uprava_workers_runtime_user }}"
+    group: "{{ uprava_workers_runtime_user }}"
+    mode: "0644"
+
+- name: Install rootless storage.conf for runtime user
+  ansible.builtin.template:
+    src: storage.conf.j2
+    dest: "/home/{{ uprava_workers_runtime_user }}/.config/containers/storage.conf"
+    owner: "{{ uprava_workers_runtime_user }}"
+    group: "{{ uprava_workers_runtime_user }}"
+    mode: "0644"
+
+- name: Export CONTAINERS_STORAGE_CONF for login shells / WC later
+  ansible.builtin.copy:
+    dest: /etc/profile.d/uprava-podman-rootless.sh
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by uprava_workers — rootless Podman on data disk (D-05).
+      if [ "$(id -un 2>/dev/null)" = "{{ uprava_workers_runtime_user }}" ]; then
+        export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+        export CONTAINERS_STORAGE_CONF="${CONTAINERS_STORAGE_CONF:-$HOME/.config/containers/storage.conf}"
+      fi
+
+- name: Enable lingering so rootless Podman works without login session
+  ansible.builtin.command:
+    cmd: loginctl enable-linger {{ uprava_workers_runtime_user }}
+  register: workers_linger
+  changed_when: workers_linger.rc == 0
+  failed_when: false
+
+- name: Stop and disable Docker daemon on workers (D-05 — not job runtime)
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop:
+    - docker.service
+    - docker.socket
+  when: uprava_workers_disable_docker_daemon | bool
+  failed_when: false
+
+- name: Document no docker.sock for job profiles (README drop-in)
+  ansible.builtin.copy:
+    dest: "{{ uprava_workers_workspaces_dir }}/README.sandbox.md"
+    owner: "{{ uprava_workers_runtime_user }}"
+    group: "{{ uprava_workers_runtime_user }}"
+    mode: "0644"
+    content: |
+      # Worker workspaces (D-05)
+
+      - Runtime: **Podman rootless** as `{{ uprava_workers_runtime_user }}`.
+      - **Forbidden:** DinD, bind-mount of `/var/run/docker.sock`, or host Podman
+        socket into job containers. Only Worker Controller may use the Podman API.
+      - Do **not** put Data `DATABASE_URL` / Redis credentials on this host.
+      - OpenHands image preload is optional (05-11); not required for this role.
+      - WC systemd unit lands in 05-07 at `{{ uprava_wc_unit_path }}`.
+
+- name: Install WC systemd unit placeholder (disabled; 05-07 fills ExecStart)
+  ansible.builtin.template:
+    src: uprava-worker-controller.service.placeholder.j2
+    dest: "{{ uprava_wc_unit_path }}.placeholder"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install prometheus-node-exporter for observe scrape
+  ansible.builtin.apt:
+    name: prometheus-node-exporter
+    state: present
+  when: uprava_workers_install_node_exporter | bool
+  notify: Restart prometheus-node-exporter
+
+- name: Ensure node-exporter enabled
+  ansible.builtin.systemd:
+    name: prometheus-node-exporter
+    state: started
+    enabled: true
+  when: uprava_workers_install_node_exporter | bool
+
+- name: Ensure XDG_RUNTIME_DIR exists for rootless Podman
+  ansible.builtin.file:
+    path: "/run/user/{{ uprava_workers_runtime_uid }}"
+    state: directory
+    owner: "{{ uprava_workers_runtime_user }}"
+    group: "{{ uprava_workers_runtime_user }}"
+    mode: "0700"
+
+- name: Verify rootless podman info as runtime user
+  ansible.builtin.command:
+    cmd: podman info
+  become: true
+  become_user: "{{ uprava_workers_runtime_user }}"
+  register: workers_podman_info
+  changed_when: false
+  environment:
+    HOME: "/home/{{ uprava_workers_runtime_user }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ uprava_workers_runtime_uid }}"
+    CONTAINERS_STORAGE_CONF: "/home/{{ uprava_workers_runtime_user }}/.config/containers/storage.conf"
+  failed_when: workers_podman_info.rc != 0

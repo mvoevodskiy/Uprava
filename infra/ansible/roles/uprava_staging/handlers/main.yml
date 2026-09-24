@@ -1,0 +1,14 @@
+---
+# Full restart so listen address changes in nginx.conf take effect (reload can leave old sockets).
+- name: Restart nginx
+  ansible.builtin.systemd:
+    name: nginx
+    state: restarted
+    enabled: true
+
+- name: Restart prometheus-node-exporter
+  ansible.builtin.systemd:
+    name: prometheus-node-exporter
+    state: restarted
+    enabled: true
+    daemon_reload: true

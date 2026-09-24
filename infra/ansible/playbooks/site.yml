@@ -1,6 +1,6 @@
 ---
-# Variant A + Phase 5 Wave 0 base. Docker only on core/data (workers use Podman later).
-# GitLab CE: uprava_git role (05-04). WC / preview / observe full roles: 05-05+.
+# Variant A + Phase 5 Wave 0 base. Docker only on core/data (workers = Podman rootless).
+# GitLab CE: uprava_git (05-04). Workers Podman + staging nginx + observe: 05-05. WC binary: 05-07.
 
 - name: Variant A — host prep core/data (hostname, hosts, docker)
   hosts: uprava_core:uprava_data
@@ -33,25 +33,27 @@
   roles:
     - role: uprava_firewall
 
-- name: Phase 5 — workers base (firewall PLT-04; WC in 05-05/05-07)
+- name: Phase 5 — workers base + Podman rootless (WC binary in 05-07)
   hosts: uprava_workers
   gather_facts: true
-  tags: [workers, prep, firewall]
+  tags: [workers, prep, firewall, podman]
   roles:
     - role: hostname
     - role: common
     - role: uprava_firewall
+    - role: uprava_workers
 
-- name: Phase 5 — staging base (preview nginx in 05-05; deny data + allow preview LAN)
+- name: Phase 5 — staging base + nginx LAN preview (orch snippets in 05-09)
   hosts: uprava_staging
   gather_facts: true
-  tags: [staging, prep, firewall]
+  tags: [staging, prep, firewall, nginx]
   roles:
     - role: hostname
     - role: common
     - role: uprava_firewall
+    - role: uprava_staging
 
-- name: Phase 5 — observe base (Prom/Grafana in 05-05)
+- name: Phase 5 — observe base (Prom/Grafana scrape in 05-05)
   hosts: uprava_observe
   gather_facts: true
   tags: [observe, prep]

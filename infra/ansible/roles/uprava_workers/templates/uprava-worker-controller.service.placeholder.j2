@@ -1,0 +1,21 @@
+# Placeholder — Worker Controller unit (plan 05-07).
+# Do not enable until the WC binary is deployed.
+# Socket/API for Podman stays with this service only; jobs never get docker.sock.
+#
+# [Unit]
+# Description=Uprava Worker Controller
+# After=network-online.target
+# Wants=network-online.target
+#
+# [Service]
+# Type=simple
+# User={{ uprava_workers_runtime_user }}
+# Group={{ uprava_workers_runtime_user }}
+# WorkingDirectory={{ uprava_workers_workspaces_dir }}
+# Environment=UPRAVA_WC_LISTEN=0.0.0.0:{{ uprava_wc_listen_port }}
+# # WC_SERVICE_TOKEN injected via EnvironmentFile from secrets — never in job env
+# ExecStart=/opt/uprava/bin/uprava-worker-controller
+# Restart=on-failure
+#
+# [Install]
+# WantedBy=multi-user.target
