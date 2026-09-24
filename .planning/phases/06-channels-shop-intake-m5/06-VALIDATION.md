@@ -3,7 +3,7 @@ phase: 6
 slug: channels-shop-intake-m5
 status: draft
 nyquist_compliant: false
-wave_0_complete: false
+wave_0_complete: true
 created: 2026-09-24
 ---
 
@@ -38,37 +38,41 @@ created: 2026-09-24
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 06-W0-* | 01 | 0 | CHAT-01..03 | — | stubs exist | unit stubs | Wave 0 file create | ❌ W0 | ⬜ pending |
-| 06-*-callback | TBD | TBD | SPEC-3 | T-6-01 | forged/replay denied | unit | `pytest tests/unit/test_channel_callbacks.py -q` | ❌ W0 | ⬜ pending |
-| 06-*-approvals | TBD | TBD | CHAT-01 | T-6-01 | Approve/Reject → SoT | integration | `pytest tests/integration/test_channels_approvals.py -q` | ❌ W0 | ⬜ pending |
-| 06-*-race | TBD | TBD | SPEC-4 | T-6-07 | one winner on race | integration | `pytest tests/integration/test_channels_race.py -q` | ❌ W0 | ⬜ pending |
-| 06-*-gateway | TBD | TBD | CHAT-03 | T-6-03 | send via Gateway only | integration | `pytest tests/integration/test_gateway_channels.py -q` | ❌ W0 | ⬜ pending |
-| 06-*-wizard | TBD | TBD | CHAT-02 | T-6-05 | wizard + autonomous reject | integration | `pytest tests/integration/test_channel_wizard.py -q` | ❌ W0 | ⬜ pending |
-| 06-*-webhook | TBD | TBD | SPEC-8 | T-6-04 | invalid sig → 4xx | integration | `pytest tests/integration/test_webhooks_channels.py -q` | ❌ W0 | ⬜ pending |
-| 06-*-allowlist | TBD | TBD | SPEC-9 | T-6-03 | non-allowlisted no side effect | integration | `pytest tests/integration/test_channel_allowlist.py -q` | ❌ W0 | ⬜ pending |
-| 06-*-secrets | TBD | TBD | SPEC-10 | T-6-08 | no plaintext tokens | unit | `pytest tests/unit/test_channel_secrets.py -q` | ❌ W0 | ⬜ pending |
-| 06-*-brief | TBD | TBD | SPEC-11 | — | alert + brief idempotent | integration | `pytest tests/integration/test_channel_brief.py -q` | ❌ W0 | ⬜ pending |
-| 06-*-ui | TBD | TBD | SPEC-12/13 | T-6-06 | i18n + textContent | unit | `pytest tests/unit/test_i18n_dictionary.py -q` | ⚠️ extend | ⬜ pending |
+| 06-W0-* | 06-01 | 0 | CHAT-01..03 | — | stubs exist | unit stubs | Wave 0 file create | ✅ W0 | ⬜ pending |
+| 06-*-callback | 06-05 | 4 | SPEC-3 | T-6-01 | forged/replay denied | unit | `pytest tests/unit/test_channel_callbacks.py -q` | ✅ W0 | ⬜ pending |
+| 06-*-approvals | 06-06 | 5 | CHAT-01 | T-6-01 | Approve/Reject → SoT | integration | `pytest tests/integration/test_channels_approvals.py -q` | ✅ W0 | ⬜ pending |
+| 06-*-race | 06-06 | 5 | SPEC-4 | T-6-07 | one winner on race | integration | `pytest tests/integration/test_channels_race.py -q` | ✅ W0 | ⬜ pending |
+| 06-*-gateway | 06-04 | 3 | CHAT-03 | T-6-03 | send via Gateway only | integration | `pytest tests/integration/test_gateway_channels.py -q` | ✅ W0 | ⬜ pending |
+| 06-*-wizard | 06-07 | 6 | CHAT-02 | T-6-05 | wizard + autonomous reject | integration | `pytest tests/integration/test_channel_wizard.py -q` | ✅ W0 | ⬜ pending |
+| 06-*-webhook | 06-05 | 4 | SPEC-8 | T-6-04 | invalid sig → 4xx | integration | `pytest tests/integration/test_webhooks_channels.py -q` | ✅ W0 | ⬜ pending |
+| 06-*-allowlist | 06-05 | 4 | SPEC-9 | T-6-03 | non-allowlisted no side effect | integration | `pytest tests/integration/test_channel_allowlist.py -q` | ✅ W0 | ⬜ pending |
+| 06-*-secrets | 06-02 | 1 | SPEC-10 | T-6-08 | no plaintext tokens | unit | `pytest tests/unit/test_channel_secrets.py -q` | ✅ W0 | ⬜ pending |
+| 06-*-brief | 06-08 | 7 | SPEC-11 | — | alert + brief idempotent | integration | `pytest tests/integration/test_channel_brief.py -q` | ✅ W0 | ⬜ pending |
+| 06-*-ceo | 06-09 | 8 | SPEC-14 / D-14 | — | list/send via Gateway Runtime | integration | `pytest tests/integration/test_ceo_chat.py -q` | ✅ W0 | ⬜ pending |
+| 06-*-ui | 06-10 | 9 | SPEC-12/13 | T-6-06 | i18n + textContent | unit | `pytest tests/unit/test_i18n_dictionary.py -q` | ⚠️ extend | ⬜ pending |
+| 06-*-nyquist | 06-11 | 10 | Nyquist sign-off | — | unskip green + VALIDATION complete | full suite | `pytest tests/unit tests/integration -q -m "not lan"` | ✅ W0 | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+
+*Wave 0 stubs created in plan 06-01; later plans unskip. Plan order: 01 stubs → 02 schema/SOPS → 03 adapters → 04 gateway send → 05 webhooks/callbacks/allowlist → 06 approvals+race → 07 wizard → 08 brief → 09 CEO chat → 10 Owner UI → 11 Nyquist/VALIDATION sign-off.*
 
 ---
 
 ## Wave 0 Requirements
 
-- [ ] `tests/unit/test_channel_callbacks.py` — opaque token mint/verify/forge/replay
-- [ ] `tests/unit/test_channel_wizard.py` — step transitions + autonomous reject
-- [ ] `tests/unit/test_channel_secrets.py` — redaction + Settings resolve
-- [ ] `tests/integration/test_webhooks_channels.py` — TG header + VK confirmation/secret
-- [ ] `tests/integration/test_channels_approvals.py` — notify + approve/reject both adapters
-- [ ] `tests/integration/test_channels_race.py` — §46 conflict path
-- [ ] `tests/integration/test_gateway_channels.py` — send tools + allowlist + kills
-- [ ] `tests/integration/test_channel_wizard.py` — Gateway initiative.create path
-- [ ] `tests/integration/test_channel_allowlist.py` — ACL
-- [ ] `tests/integration/test_channel_brief.py` — alerts + brief idempotency
-- [ ] `tests/integration/test_ceo_chat.py` — list/send via Gateway Runtime path
-- [ ] httpx.MockTransport fixtures for `api.telegram.org` and `api.vk.ru`
-- [ ] pytest marker reuse `lan` + env `UPRAVA_MESSENGER_SMOKE=1` for optional live smoke
+- [x] `tests/unit/test_channel_callbacks.py` — opaque token mint/verify/forge/replay
+- [x] `tests/unit/test_channel_wizard.py` — step transitions + autonomous reject
+- [x] `tests/unit/test_channel_secrets.py` — redaction + Settings resolve
+- [x] `tests/integration/test_webhooks_channels.py` — TG header + VK confirmation/secret
+- [x] `tests/integration/test_channels_approvals.py` — notify + approve/reject both adapters
+- [x] `tests/integration/test_channels_race.py` — §46 conflict path
+- [x] `tests/integration/test_gateway_channels.py` — send tools + allowlist + kills
+- [x] `tests/integration/test_channel_wizard.py` — Gateway initiative.create path
+- [x] `tests/integration/test_channel_allowlist.py` — ACL
+- [x] `tests/integration/test_channel_brief.py` — alerts + brief idempotency
+- [x] `tests/integration/test_ceo_chat.py` — list/send via Gateway Runtime path
+- [x] httpx.MockTransport fixtures for `api.telegram.org` and `api.vk.ru`
+- [x] pytest marker reuse `lan` + env `UPRAVA_MESSENGER_SMOKE=1` for optional live smoke
 
 ---
 
