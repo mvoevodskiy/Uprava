@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 5 in progress — 05-14 Owner Coding UI UAT approved; next 05-15 Nyquist
-last_updated: "2026-09-24T12:20:00Z"
+status: Phase 5 execute complete — 05-15 Nyquist signed; ready for verify-work
+last_updated: "2026-09-24T12:21:00Z"
 progress:
   total_phases: 12
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 43
   completed_plans: 43
-  percent: 100
+  percent: 42
 ---
 
 # STATE — Управа
@@ -30,11 +30,12 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 5 planned** (2026-09-24) — 15 plans (05-01..05-15) in 11 waves; research + plan-check passed; D-01..D-42 covered.
 
-**Phase 5 execute** — 05-01..05-14 complete (2026-09-24); **14/15** plans; next **05-15** Nyquist; GitLab CE + ephemeral tokens/MR; Podman/nginx/observe; WC+stub+OH+browser; D-14 artifacts; Gateway CODING_EXECUTORS + preview.* + merge.* + OPA stage gates; orch pathGuard/ports/TTL; worker COST-01; LangGraph coding OWNER_DIRECTED+CLIENT_DELIVERY; Owner `/ui/coding.html` UAT approved; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
+**Phase 5 execute complete** (2026-09-24) — plans 05-01..05-15; Nyquist green (`nyquist_compliant: true`; 141 passed / 3 deselected lan|oh_smoke); GitLab CE + ephemeral tokens/MR; Podman/nginx/observe; WC+stub+OH+browser; D-14 artifacts; Gateway CODING_EXECUTORS + preview.* + merge.* + OPA stage gates; orch pathGuard/ports/TTL; worker COST-01; LangGraph coding OWNER_DIRECTED+CLIENT_DELIVERY; Owner `/ui/coding.html` UAT approved; Alembic `0005_coding_jobs` at head.
 
 ## Now
 
-- Next: **05-15** Nyquist unskip + VALIDATION sign-off
+- Next: **/gsd-verify-work** Phase 5 (human LAN remnants optional: Omnibus MR UI, OH smoke, firewall negative)
+- **05-15 done**: Nyquist unskip + VALIDATION sign-off; suite green; restored §22 task_id parse
 - **05-14 done**: Owner Coding Jobs UI UAT approved (list/preview/destroy/Approvals deep-link; nav Задания)
 - **05-13 done**: LangGraph coding.execute on OWNER_DIRECTED + CLIENT_DELIVERY (CODE-01/02 / D-24); two_types green
 - **05-12 done**: coding.merge.request/execute + OPA stage Approvals (CODE-04); record_worker_cost/infra (COST-01 / D-27/D-28)
@@ -60,6 +61,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 05-15: Nyquist signed — 141 passed / 3 deselected; lan/oh_smoke excluded from CI claim |
+| 2026-09-24 | 05-15: Restored payload task_id parse for non-merge Approvals; merge.* still None (T-05-SOT) |
+| 2026-09-24 | 05-15: Wave 0 stubs already gone; Task 1 verify-only |
 | 2026-09-24 | 05-13: Coding node gated by enable_coding (metadata/settings); skip when off |
 | 2026-09-24 | 05-13: CLIENT_DELIVERY thin wrapper over shared OWNER_DIRECTED coding graph (CODE-01) |
 | 2026-09-24 | 05-13: Unsupported runtime.start → AUTONOMOUS_COMMERCIAL (CLIENT_DELIVERY supported) |
@@ -218,3 +222,5 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | Phase 05 P10 | 9min | 2 tasks | 12 files |
 | Phase 05 P12 | 11min | 2 tasks | 14 files |
 | Phase 05 P13 | 13min | 2 tasks | 5 files |
+| Phase 05 P14 | ~120min | 2 tasks | 12+ files |
+| Phase 05 P15 | 4min | 2 tasks | 2 files |

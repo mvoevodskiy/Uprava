@@ -2,7 +2,7 @@
 
 ## Current position
 
-**Phase 4 complete** (2026-09-22) — Runtime & Gateway; UAT 6/6. EDGE still on legacy `uklad-dev.mp.aaa0.ru` until Owner applies `infra/edge/CUTOVER.md` → `uprava-dev`. Next: **secure-phase 4**, then **Phase 5** (Shared coding kernel).
+**Phase 5 execute complete** (2026-09-24) — Shared coding kernel; 15/15 plans; Nyquist green (`nyquist_compliant: true`). EDGE still on legacy `uklad-dev.mp.aaa0.ru` until Owner applies `infra/edge/CUTOVER.md` → `uprava-dev`. Next: **/gsd-verify-work** Phase 5, then Phase 6 (Channels & shop intake).
 
 ## Phases
 
@@ -11,7 +11,7 @@
 - [x] **Phase 2: Governance kernel (M1)** - OPA default-deny + Approval entity path for human gates (completed 2026-09-18)
 - [x] **Phase 3: Initiative domain** - Initiatives, pipeline profiles, cost attributions (INIT/COST) (completed 2026-09-21)
 - [x] **Phase 4: Runtime & Gateway (M2–M3)** - LangGraph runtime, LiteLLM accounting, Tool Gateway + OPA (completed 2026-09-22, UAT 6/6)
-- [ ] **Phase 5: Shared coding kernel (M4+)** - Workers, coding adapter, preview, pathGuard, MR gates
+- [x] **Phase 5: Shared coding kernel (M4+)** - Workers, coding adapter, preview, pathGuard, MR gates (completed 2026-09-24)
 - [ ] **Phase 6: Channels & shop intake (M5)** - Telegram approvals + intake UX via Gateway
 - [ ] **Phase 7: Autonomous commercial loop** - Opportunity→sales→DELIVERY + commercial AI Cost Ratio
 
@@ -172,12 +172,13 @@ Plans:
 - [x] 04-11-PLAN.md — Auth UX: «Сменить токен» on Gateway deny
 - [x] 04-12-PLAN.md — OPA force-recreate + real-Rego owner_gateway test
 
-### Phase 5: Shared coding kernel (M4+)
+### Phase 5: Shared coding kernel (M4+) ✅
 
 **Goal:** Workers + sandbox; coding runtime adapter; preview ports/TTL/quotas; pathGuard; MR/review/merge → Approvals + Core transitions.
 **Depends on:** Phase 4
 **Requirements:** CODE-01, CODE-02, CODE-03, CODE-04, CODE-05, PLT-04
-**Plans:** 13/15 plans executed
+**Plans:** 15/15 plans complete
+**Nyquist:** signed 2026-09-24 (`05-VALIDATION.md` nyquist_compliant true; 141 passed / 3 deselected)
 
 Plans:
 **Wave 1**
@@ -226,7 +227,7 @@ Plans:
 
 **Wave 11** *(blocked on Wave 10 completion)*
 
-- [ ] 05-15-PLAN.md — Nyquist unskip + VALIDATION sign-off
+- [x] 05-15-PLAN.md — Nyquist unskip + VALIDATION sign-off
 
 ### Phase 6: Channels & shop intake (M5)
 
