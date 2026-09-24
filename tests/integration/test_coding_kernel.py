@@ -1,29 +1,208 @@
 """Shared coding kernel (CODE-01/02 / D-04/D-08/D-24/D-40).
 
-Gateway coding.execute wiring lands in 05-08 — that FSM test stays skipped.
-Stub adapter + no_direct_task_status unskipped here (05-07).
+LangGraph OWNER_DIRECTED / CLIENT_DELIVERY coding nodes land in 05-13.
 """
 
 from __future__ import annotations
 
 import ast
+import asyncio
+import os
 import re
 import uuid
 from pathlib import Path
 
+import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-_SKIP_GATEWAY = pytest.mark.skip(reason="M4 Wave 0 stub — unskip in later plan")
+_SKIP_TWO_TYPES = pytest.mark.skip(reason="M4 05-13 Task 2 — CLIENT_DELIVERY graph")
 _REPO = Path(__file__).resolve().parents[2]
 _WORKERS = _REPO / "workers"
+_ORCHESTRATION = _REPO / "orchestration"
 
 
-@_SKIP_GATEWAY
+@_SKIP_TWO_TYPES
 @pytest.mark.asyncio
 async def test_coding_kernel_two_types_same_path():
     """OWNER_DIRECTED + CLIENT_DELIVERY share the same coding path (CODE-01 / D-24)."""
-    assert False, "unskip in plan 05-08"
+    assert False, "unskip in plan 05-13 Task 2"
+
+
+@pytest.mark.asyncio
+async def test_coding_kernel_owner_directed_via_runtime(opa_mock_transport):
+    """OWNER_DIRECTED TaskRun → Gateway coding.execute → stub job_id (CODE-01 / D-24)."""
+    from sqlalchemy import select
+
+    from apps.api.deps import get_opa_client, get_policy_service
+    from apps.api.main import create_app
+    from apps.api.settings import Settings, get_settings
+    from domain.tools.executors import coding as coding_mod
+    from domain.tools.registry import reset_registry_for_tests
+    from governance.policy_client import OpaClient
+    from governance.policy_service import PolicyService
+    from orchestration.langgraph.checkpointer import (
+        reset_checkpointer_for_tests,
+        setup_checkpointer,
+    )
+    from orchestration.runtime.service import (
+        reset_runtime_service_for_tests,
+        set_runtime_policy_override,
+    )
+    from storage.db.models import Initiative, Job, Project, Task
+    from storage.db.session import get_session_factory
+    from storage.repositories import commands
+    from tests.conftest import gateway_execute, issue_agent_token
+    from workers.client import WcClient
+
+    os.environ.setdefault("OWNER_API_TOKEN", "dev-owner-token")
+    os.environ["DISABLE_WORKERS"] = "false"
+    reset_registry_for_tests()
+    reset_runtime_service_for_tests()
+    reset_checkpointer_for_tests()
+    get_settings.cache_clear()
+    settings = Settings(
+        disable_all_external_writes=False,
+        disable_financial_actions=False,
+        disable_workers=False,
+        disable_self_modification=False,
+        disable_production_deploy=False,
+        disable_outbound_network=False,
+        enable_coding_workers=True,
+        owner_api_token="dev-owner-token",
+        opa_url="http://opa.test",
+        wc_base_url="http://wc.test",
+        wc_service_token="test-wc-token",
+        external_read_mode="fixture",
+        external_read_allowlist="example.com,httpbin.org",
+    )
+    opa_http = httpx.AsyncClient(
+        transport=opa_mock_transport("allow"), base_url="http://opa.test"
+    )
+    svc = PolicyService(settings=settings, http_client=opa_http)
+    opa = OpaClient(settings=settings, http_client=opa_http)
+    set_runtime_policy_override(svc)
+    await setup_checkpointer(settings)
+
+    def wc_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/jobs" and request.method == "POST":
+            return httpx.Response(
+                201,
+                json={
+                    "id": str(uuid.uuid4()),
+                    "status": "RUNNING",
+                    "profile": "coding_default",
+                    "adapter": "stub",
+                },
+            )
+        return httpx.Response(404)
+
+    wc_http = httpx.AsyncClient(
+        transport=httpx.MockTransport(wc_handler), base_url="http://wc.test"
+    )
+    coding_mod.set_wc_client_override(
+        WcClient(base_url="http://wc.test", service_token="test-wc-token", http=wc_http)
+    )
+
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_policy_service] = lambda: svc
+    app.dependency_overrides[get_opa_client] = lambda: opa
+
+    suffix = uuid.uuid4().hex[:8]
+    agent_id, _token = await issue_agent_token(agent_name=f"od-coding-{suffix}")
+    factory = get_session_factory()
+    async with factory() as session:
+        init = Initiative(
+            name=f"od-coding-init-{suffix}",
+            initiative_type="OWNER_DIRECTED",
+            status="active",
+        )
+        session.add(init)
+        await session.flush()
+        project = await commands.create_project(
+            session, name=f"od-coding-proj-{suffix}", actor_id="owner"
+        )
+        proj = await session.get(Project, project.id)
+        assert proj is not None
+        proj.initiative_id = init.id
+        await session.commit()
+        task = await commands.create_task(
+            session,
+            project_id=proj.id,
+            title=f"od-coding-task-{suffix}",
+            assigned_agent_id=agent_id,
+            actor_id="owner",
+        )
+        task_id = task.id
+        status_before = task.status
+
+    headers = {"Authorization": "Bearer dev-owner-token"}
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            start = await gateway_execute(
+                client,
+                "runtime.start",
+                {"task_id": str(task_id), "enable_coding": True},
+                headers=headers,
+            )
+            assert start.status_code == 200, start.text
+            body = start.json()
+            assert body["status"] == "ok", body
+            task_run_id = body["result"]["task_run_id"]
+
+            # Task SoT unchanged until graph completes via task.transition (CODE-02).
+            async with factory() as session:
+                mid = await session.get(Task, task_id)
+                assert mid is not None
+                assert mid.status == status_before
+
+            deadline = asyncio.get_event_loop().time() + 30.0
+            inspected: dict = {}
+            while asyncio.get_event_loop().time() < deadline:
+                resp = await gateway_execute(
+                    client,
+                    "runtime.inspect",
+                    {"task_run_id": task_run_id},
+                    headers=headers,
+                )
+                assert resp.status_code == 200, resp.text
+                inspected = resp.json()["result"]
+                if inspected.get("status") in {"SUCCEEDED", "FAILED", "CANCELLED"}:
+                    break
+                await asyncio.sleep(0.15)
+
+            assert inspected.get("status") == "SUCCEEDED", inspected
+            detail = inspected.get("detail") or {}
+            graph = detail.get("graph_result") or {}
+            job_id = (
+                detail.get("coding_job_id")
+                or graph.get("coding_job_id")
+                or (graph.get("coding_result") or {}).get("job_id")
+            )
+            assert job_id, f"expected coding job_id via Gateway path, got {inspected}"
+
+        async with factory() as session:
+            task = await session.get(Task, task_id)
+            assert task is not None
+            assert task.status == "SUCCEEDED"
+            row = (
+                await session.execute(select(Job).where(Job.id == uuid.UUID(str(job_id))))
+            ).scalar_one()
+            assert row.status == "SUCCEEDED"
+            assert row.adapter == "stub"
+    finally:
+        coding_mod.set_wc_client_override(None)
+        await wc_http.aclose()
+        await opa_http.aclose()
+        app.dependency_overrides.clear()
+        set_runtime_policy_override(None)
+        reset_runtime_service_for_tests()
+        reset_registry_for_tests()
+        reset_checkpointer_for_tests()
+        get_settings.cache_clear()
 
 
 @pytest.mark.asyncio
@@ -174,33 +353,50 @@ async def test_coding_kernel_stub_adapter():
 
 
 def test_coding_kernel_no_direct_task_status():
-    """Worker/adapter never UPDATEs Task SoT status (CODE-02 / T-05-SOT)."""
+    """Workers + Runtime/LangGraph never UPDATE Task SoT status (CODE-02 / T-05-SOT)."""
     offenders: list[str] = []
     pattern = re.compile(r"tasks\.status")
-    for path in _WORKERS.rglob("*.py"):
-        if "test_" in path.name:
+    roots = (_WORKERS, _ORCHESTRATION / "runtime", _ORCHESTRATION / "langgraph")
+
+    def _executable_text(src: str) -> str:
+        """Drop string/docstring literals so prose mentions of tasks.status are ignored."""
+        stripped = re.sub(r'("""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\')', '""', src)
+        stripped = re.sub(r'("([^"\\]|\\.)*"|\'([^\'\\]|\\.)*\')', '""', stripped)
+        return stripped
+
+    for root in roots:
+        if not root.is_dir():
             continue
-        text = path.read_text(encoding="utf-8")
-        for i, line in enumerate(text.splitlines(), start=1):
-            code = line.split("#", 1)[0]
-            if pattern.search(code):
-                offenders.append(f"{path}:{i}: {line.strip()}")
-        try:
-            tree = ast.parse(text)
-        except SyntaxError:
-            continue
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Assign):
-                for target in node.targets:
-                    if isinstance(target, ast.Attribute) and target.attr == "status":
-                        val = target.value
-                        if isinstance(val, ast.Name) and val.id.lower() in {"task", "tasks"}:
-                            offenders.append(f"{path}:{node.lineno} assign {val.id}.status")
-        if re.search(r"update\s*\(\s*Task\b", text) and re.search(
-            r"\.status\s*=", text
-        ):
-            offenders.append(f"{path}: suspicious Task status update")
-    assert not offenders, "workers must not write Task SoT status:\n" + "\n".join(offenders)
+        for path in root.rglob("*.py"):
+            if "test_" in path.name:
+                continue
+            text = path.read_text(encoding="utf-8")
+            code_text = _executable_text(text)
+            for i, line in enumerate(code_text.splitlines(), start=1):
+                code = line.split("#", 1)[0]
+                if pattern.search(code):
+                    offenders.append(f"{path}:{i}: {line.strip()}")
+            try:
+                tree = ast.parse(text)
+            except SyntaxError:
+                continue
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Assign):
+                    for target in node.targets:
+                        if isinstance(target, ast.Attribute) and target.attr == "status":
+                            val = target.value
+                            if isinstance(val, ast.Name) and val.id.lower() in {
+                                "task",
+                                "tasks",
+                            }:
+                                offenders.append(
+                                    f"{path}:{node.lineno} assign {val.id}.status"
+                                )
+            if re.search(r"update\s*\(\s*Task\b", code_text) and re.search(
+                r"\.status\s*=", code_text
+            ):
+                offenders.append(f"{path}: suspicious Task status update")
+    assert not offenders, "must not write Task SoT status:\n" + "\n".join(offenders)
 
 
 @pytest.mark.asyncio
