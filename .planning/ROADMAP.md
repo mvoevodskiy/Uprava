@@ -177,7 +177,7 @@ Plans:
 **Goal:** Workers + sandbox; coding runtime adapter; preview ports/TTL/quotas; pathGuard; MR/review/merge → Approvals + Core transitions.
 **Depends on:** Phase 4
 **Requirements:** CODE-01, CODE-02, CODE-03, CODE-04, CODE-05, PLT-04
-**Plans:** 10/15 plans executed
+**Plans:** 11/15 plans executed
 
 Plans:
 **Wave 1**
@@ -209,7 +209,7 @@ Plans:
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
-- [ ] 05-10-PLAN.md — GitLab ephemeral tokens + MR trusted adapter
+- [x] 05-10-PLAN.md — GitLab ephemeral tokens + MR trusted adapter
 - [x] 05-11-PLAN.md — OpenHands + browser sandbox profiles
 
 **Wave 8** *(blocked on Wave 7 completion)*

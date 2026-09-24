@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 5 in progress — 05-11 OpenHands+browser sandbox complete (Wave 7)
-last_updated: "2026-09-24T08:56:30Z"
+status: Phase 5 in progress — 05-10 GitLab tokens+MR + 05-11 OH/browser complete (Wave 7)
+last_updated: "2026-09-24T09:09:00Z"
 progress:
   total_phases: 12
   completed_phases: 4
   total_plans: 43
-  completed_plans: 39
-  percent: 91
+  completed_plans: 40
+  percent: 93
 ---
 
 # STATE — Управа
@@ -30,23 +30,24 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 5 planned** (2026-09-24) — 15 plans (05-01..05-15) in 11 waves; research + plan-check passed; D-01..D-42 covered.
 
-**Phase 5 execute** — 05-01..05-09 + **05-11** complete (2026-09-24); **10/15** plans (05-10 still open); GitLab CE on `uprava-git`; Podman/nginx/observe roles live; WC+stub+OH+browser adapters; D-14 artifacts; Gateway CODING_EXECUTORS + preview.* + OPA; orch sidecar pathGuard/ports/TTL on staging; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
+**Phase 5 execute** — 05-01..05-11 complete (2026-09-24); **11/15** plans; next **05-12** merge Approvals; GitLab CE + ephemeral tokens/MR; Podman/nginx/observe; WC+stub+OH+browser; D-14 artifacts; Gateway CODING_EXECUTORS + preview.* + OPA; orch pathGuard/ports/TTL; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
 
 ## Now
 
-- Next: **05-10** GitLab ephemeral tokens + MR trusted adapter (CODE-05)
+- Next: **05-12** coding.merge.execute + Approvals (CODE-04)
+- **05-10 done**: ephemeral Project Access Tokens + SecretReference + trusted `ensure_merge_request` (CODE-05 / D-20/D-21/D-42); mock CI green
 - **05-11 done**: OpenHands 1.16.0 + Playwright browser_default; CI stub-default; OH smoke opt-in (`UPRAVA_OH_SMOKE=1`)
 - **05-09 done**: orch pathGuard/ports/preview on staging; worker path_guard; Gateway preview.*; CODE-03
 - **05-08 done**: CODING_EXECUTORS live; kill switches; stub Gateway→job FSM; OPA gateway_domain_tools + seed
 - **05-07 done**: WC FastAPI + leases/orphan/cancel; stub CodingRuntime; Core WcClient; job callbacks; ARTIFACTS_ROOT presign/put/get
 - **05-05 done**: Podman rootless on `uprava-workers`; nginx preview on `uprava-staging`; Prom+Grafana scrape on `uprava-observe`
-- **05-04 done**: GitLab CE Omnibus LAN HTTP; `GitLabCeClient` health stub; fixtures/`uprava-bot` → 05-10
+- **05-04 done**: GitLab CE Omnibus LAN HTTP; fixtures/`uprava-bot` Owner provision still open (ops checklist)
 - Wave 1 peer **05-06 done**: `core.jobs` / leases / previews / secret_references + provisional `worker_prices.yaml`
 - Plans: `.planning/phases/05-shared-coding-kernel-m4/05-*-PLAN.md`
 - Hosts greenfield; firewall DROP workers|staging↛data:5432/6379; WC port **8443**; forge live on vm215
 - Optional: off-box encrypted backup destination (still TODO)
 - Backlog 999.4 / 999.5 / 999.6 — не сейчас
-- **Deploy note:** next core deploy must `--force-recreate opa` after coding Rego/seed; staging role deploys `uprava-orch`
+- **Deploy note:** next core deploy must `--force-recreate opa` after coding Rego/seed; staging role deploys `uprava-orch`; set `gitlab_bot_token` when bot user ready
 
 ## Blocked
 
@@ -56,6 +57,9 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 05-10: Prefer httpx.MockTransport over respx for GitLab CI mocks |
+| 2026-09-24 | 05-10: Bot PAT Core-only (`gitlab_bot_token`); job env `GITLAB_TOKEN` only (D-20/D-42) |
+| 2026-09-24 | 05-10: MR ensure on `coding.execute` mr=true; merge gate deferred to 05-12 |
 | 2026-09-24 | 05-11: OH as per-job container (no docker.sock); headless `--override-with-envs` + LiteLLM-only env (D-07/D-40) |
 | 2026-09-24 | 05-11: Browser CI MockRuntime + about:blank report; Playwright pin `v1.48.0-jammy` (D-15) |
 | 2026-09-24 | 05-09: Orch sidecar on uprava-staging only; Core orch_base_url → 192.168.33.213:9090 (D-09) |
@@ -202,3 +206,4 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | Phase 05 P08 | 6min | 2 tasks | 8 files |
 | Phase 05 P09 | 10min | 3 tasks | 28 files |
 | Phase 05 P11 | 7min | 2 tasks | 14 files |
+| Phase 05 P10 | 9min | 2 tasks | 12 files |
