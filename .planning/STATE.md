@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 5 in progress — 05-02 complete
-last_updated: "2026-09-24T04:52:00Z"
+status: Phase 5 in progress — 05-03 complete
+last_updated: "2026-09-24T05:12:00Z"
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 43
-  completed_plans: 31
-  percent: 72
+  completed_plans: 32
+  percent: 74
 ---
 
 # STATE — Управа
@@ -30,13 +30,13 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 5 planned** (2026-09-24) — 15 plans (05-01..05-15) in 11 waves; research + plan-check passed; D-01..D-42 covered.
 
-**Phase 5 execute** — 05-01 stubs + **05-02 disks/wipe complete** (2026-09-24); 2/15 plans; `nyquist_compliant` false until 05-15; Owner approved wipe/rename.
+**Phase 5 execute** — 05-01 stubs + 05-02 disks/wipe + **05-03 inventory/firewall complete** (2026-09-24); 3/15 plans; PLT-04 network deny green; `nyquist_compliant` false until 05-15.
 
 ## Now
 
-- Next: **05-03** inventory + firewall workers↛data (PLT-04) — then GitLab/WC…
+- Next: **05-04** GitLab CE Omnibus on `uprava-git` — then workers/staging/observe roles…
 - Plans: `.planning/phases/05-shared-coding-kernel-m4/05-*-PLAN.md`
-- Hosts vm212–215 renamed greenfield; data disks mounted; forge = GitLab CE on vm215; UI-SPEC approved
+- Hosts greenfield; firewall DROP workers|staging↛data:5432/6379; WC port **8443** reserved; forge = GitLab CE on vm215
 - Optional: off-box encrypted backup destination (still TODO)
 - Backlog 999.4 / 999.5 / 999.6 — не сейчас
 
@@ -48,9 +48,12 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 05-03: WC listen port = 8443 (nft Core↔workers allow) |
+| 2026-09-24 | 05-03: Firewall = inet `uprava` table + systemd (coexist Docker NAT) |
+| 2026-09-24 | 05-03: PLT-04 DROP workers\|staging→data:5432/6379 enforced + CI/lan tests |
 | 2026-09-24 | 05-02: Core mount `/var/lib/uprava`; data `/var/lib/uprava-data` (preserve live `/opt/uprava` + Docker volumes) |
 | 2026-09-24 | 05-02: Force mkfs when clone data UUID collides with root; wipe only vm212–215 |
-| 2026-09-24 | 05-02: PLT-04 stays open — hosts prep only; network deny in 05-03 |
+| 2026-09-24 | 05-02: PLT-04 stayed open after hosts prep — closed in 05-03 |
 | 2026-09-24 | 05-01: Wave 0 stubs only — no production coding modules; nyquist_compliant false until 05-15 |
 | 2026-09-24 | 05-01: CODE-01..05 / PLT-04 stay open until impl plans unskip green |
 | 2026-09-24 | Phase 5 planned: 15 plans / 11 waves; RESEARCH Open Questions RESOLVED; D-14 artifact API in 05-07; UI/Nyquist split 05-14/05-15 |
@@ -165,3 +168,4 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | Phase 04 P07 | 10min | 2 tasks | 11 files |
 | Phase 05 P01 | 4min | 2 tasks | 9 files |
 | Phase 05 P02 | 40min | 3 tasks | 7 files |
+| Phase 05 P03 | 18min | 2 tasks | 17 files |
