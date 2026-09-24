@@ -42,7 +42,24 @@ def _message_dict(row: CeoChatMessage) -> dict[str, Any]:
 
 
 async def find_ceo_agent(session: AsyncSession) -> Agent | None:
-    """Prefer active role=ceo, else documented system agent name."""
+    """Prefer active role=ceo with credential, else any ceo / system name."""
+    result = await session.execute(
+        select(Agent)
+        .join(
+            AgentCredential,
+            AgentCredential.agent_id == Agent.id,
+        )
+        .where(
+            Agent.role == SYSTEM_CEO_AGENT_ROLE,
+            Agent.status == "active",
+            AgentCredential.status == "active",
+        )
+        .order_by(Agent.created_at)
+        .limit(1)
+    )
+    agent = result.scalar_one_or_none()
+    if agent is not None:
+        return agent
     result = await session.execute(
         select(Agent)
         .where(Agent.role == SYSTEM_CEO_AGENT_ROLE, Agent.status == "active")
@@ -108,15 +125,19 @@ async def ensure_session(session: AsyncSession, *, actor_id: str = "owner") -> T
     Raises CeoChatError if no CEO agent can be resolved (fail closed).
     """
     del actor_id  # reserved for audit callers
+    agent = await resolve_ceo_agent(session)
     existing = await find_ceo_task(session)
     if existing is not None:
-        if existing.assigned_agent_id is None:
-            agent = await resolve_ceo_agent(session)
+        needs_reassign = existing.assigned_agent_id is None
+        if not needs_reassign and existing.assigned_agent_id is not None:
+            if not await agent_has_active_credential(session, existing.assigned_agent_id):
+                # Prefer a credentialed CEO agent when the session agent is bare.
+                needs_reassign = await agent_has_active_credential(session, agent.id)
+        if needs_reassign:
             existing.assigned_agent_id = agent.id
             await session.flush()
         return existing
 
-    agent = await resolve_ceo_agent(session)
     init = Initiative(
         name=CEO_INITIATIVE_NAME,
         initiative_type="OWNER_DIRECTED",

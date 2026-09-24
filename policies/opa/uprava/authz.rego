@@ -85,6 +85,8 @@ gateway_domain_tools := {
 	"channel.allowlist.revoke",
 	"settings.brief.get",
 	"settings.brief.update",
+	"ceo_chat.message.list",
+	"ceo_chat.ensure_session",
 }
 
 # Mutating / external-write class (§22 tools blocked by disable_all_external_writes).

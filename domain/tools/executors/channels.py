@@ -393,6 +393,70 @@ async def execute_settings_brief_update(
     return ok(tool_id, schedule)
 
 
+def _require_owner(ctx: Any, tool_id: str) -> GatewayResult | None:
+    subject = getattr(ctx, "subject", None)
+    if subject is None or getattr(subject, "type", None) != "owner":
+        return deny(
+            tool_id,
+            code="ceo_chat.owner_required",
+            message="CEO Chat tools require Owner authentication",
+        )
+    return None
+
+
+async def execute_ceo_chat_ensure_session(
+    ctx: Any, payload: dict[str, Any]
+) -> GatewayResult:
+    """ceo_chat.ensure_session — singleton Task with metadata.ceo_chat=true (D-14)."""
+    tool_id = "ceo_chat.ensure_session"
+    del payload
+    denied = _require_owner(ctx, tool_id)
+    if denied:
+        return denied
+    from domain.channels.ceo_chat import CeoChatError, ensure_session
+
+    try:
+        task = await ensure_session(ctx.session, actor_id=str(ctx.subject.id))
+    except CeoChatError as exc:
+        return deny(tool_id, code=exc.code, message=exc.message)
+    return ok(
+        tool_id,
+        {
+            "task_id": str(task.id),
+            "assigned_agent_id": (
+                str(task.assigned_agent_id) if task.assigned_agent_id else None
+            ),
+            "ceo_chat": True,
+        },
+    )
+
+
+async def execute_ceo_chat_message_list(
+    ctx: Any, payload: dict[str, Any]
+) -> GatewayResult:
+    """ceo_chat.message.list — Owner history via Gateway (D-15 / T-06-14)."""
+    tool_id = "ceo_chat.message.list"
+    denied = _require_owner(ctx, tool_id)
+    if denied:
+        return denied
+    from domain.channels.ceo_chat import find_ceo_task, list_messages
+
+    limit_raw = payload.get("limit", 100)
+    try:
+        limit = int(limit_raw)
+    except (TypeError, ValueError):
+        return validation_error(tool_id, "limit must be an integer")
+    messages = await list_messages(ctx.session, limit=limit)
+    task = await find_ceo_task(ctx.session)
+    return ok(
+        tool_id,
+        {
+            "messages": messages,
+            "task_id": str(task.id) if task is not None else None,
+        },
+    )
+
+
 CHANNELS_EXECUTORS: dict[str, Any] = {
     "telegram.send": execute_telegram_send,
     "vk.send": execute_vk_send,
@@ -402,4 +466,6 @@ CHANNELS_EXECUTORS: dict[str, Any] = {
     "channel.allowlist.revoke": execute_channel_allowlist_revoke,
     "settings.brief.get": execute_settings_brief_get,
     "settings.brief.update": execute_settings_brief_update,
+    "ceo_chat.ensure_session": execute_ceo_chat_ensure_session,
+    "ceo_chat.message.list": execute_ceo_chat_message_list,
 }

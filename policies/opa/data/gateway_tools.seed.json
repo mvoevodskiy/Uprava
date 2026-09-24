@@ -63,6 +63,8 @@
     "channel.allowlist.bind_link": {"risk_class": "R2", "owner_allow": true},
     "channel.allowlist.revoke": {"risk_class": "R2", "owner_allow": true},
     "settings.brief.get": {"risk_class": "R0", "owner_allow": true},
-    "settings.brief.update": {"risk_class": "R2", "owner_allow": true}
+    "settings.brief.update": {"risk_class": "R2", "owner_allow": true},
+    "ceo_chat.message.list": {"risk_class": "R0", "owner_allow": true},
+    "ceo_chat.ensure_session": {"risk_class": "R0", "owner_allow": true}
   }
 }

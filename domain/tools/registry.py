@@ -61,6 +61,8 @@ _DOMAIN_READS: tuple[tuple[str, str], ...] = (
     ("channel.status.get", "R0"),
     ("channel.allowlist.list", "R0"),
     ("settings.brief.get", "R0"),
+    ("ceo_chat.message.list", "R0"),
+    ("ceo_chat.ensure_session", "R0"),
 )
 
 _DOMAIN_WRITES: tuple[tuple[str, str], ...] = (
