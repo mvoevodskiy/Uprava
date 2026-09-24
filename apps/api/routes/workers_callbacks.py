@@ -28,6 +28,7 @@ _bearer = HTTPBearer(auto_error=False)
 _ALLOWED_STATUSES = frozenset(
     {"QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED", "ORPHANED"}
 )
+_TERMINAL = frozenset({"SUCCEEDED", "FAILED", "CANCELLED", "ORPHANED"})
 
 
 def hash_job_token(token: str) -> str:
@@ -94,12 +95,44 @@ async def workers_job_status(
     if status_value not in _ALLOWED_STATUSES:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid status")
     job.status = status_value
-    if status_value in {"SUCCEEDED", "FAILED", "CANCELLED", "ORPHANED"}:
+    if status_value in _TERMINAL:
         job.terminal_at = datetime.now(UTC)
     meta = dict(job.meta or {})
     if body.meta:
         meta.update(body.meta)
     job.meta = meta
+    await session.flush()
+
+    if status_value in _TERMINAL:
+        # Best-effort COST-01 — never fail the callback (D-27/D-28 / T-05-COST).
+        try:
+            from domain.tools.executors.coding import (
+                _initiative_id_for_task,
+                _job_elapsed_seconds,
+            )
+            from llm.accounting.writer import record_worker_cost
+            from storage.db.models import Task
+
+            task = await session.get(Task, job.task_id)
+            if task is not None:
+                initiative_id = await _initiative_id_for_task(session, task)
+                if initiative_id is not None:
+                    await record_worker_cost(
+                        session,
+                        initiative_id=initiative_id,
+                        task_id=job.task_id,
+                        class_name=str(job.profile or "coding_default"),
+                        elapsed_seconds=_job_elapsed_seconds(job),
+                        actor_id="worker-callback",
+                        kind="worker",
+                        terminal_status=status_value,
+                        actor_type="agent",
+                        commit=False,
+                    )
+        except Exception:
+            # Defensive: never forge SUCCEEDED / fail status callback on cost errors.
+            pass
+
     await session.commit()
     return {"id": str(job.id), "status": job.status}
 

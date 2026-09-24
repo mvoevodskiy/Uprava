@@ -251,3 +251,136 @@ async def test_wc_client_create_job_uses_bearer():
         assert job["status"] == "RUNNING"
         assert captured["authorization"] == "Bearer secret-wc-token"
         assert "/jobs" in captured["url"]
+
+
+@pytest.mark.asyncio
+async def test_coding_kernel_worker_cost_on_terminal_stub_jobs(opa_mock_transport):
+    """N terminal stub jobs → N kind=worker attributions when rates present (COST-01)."""
+    import os
+
+    import httpx
+    from sqlalchemy import func, select
+
+    from apps.api.deps import get_opa_client, get_policy_service
+    from apps.api.main import create_app
+    from apps.api.settings import Settings, get_settings
+    from domain.tools.executors import coding as coding_mod
+    from domain.tools.registry import reset_registry_for_tests
+    from governance.policy_client import OpaClient
+    from governance.policy_service import PolicyService
+    from storage.db.models import CostAttribution, Initiative, Project
+    from storage.db.session import get_session_factory
+    from storage.repositories import commands
+    from tests.conftest import gateway_execute
+    from workers.client import WcClient
+
+    os.environ.setdefault("OWNER_API_TOKEN", "dev-owner-token")
+    os.environ["DISABLE_WORKERS"] = "false"
+    reset_registry_for_tests()
+    get_settings.cache_clear()
+    settings = Settings(
+        disable_workers=False,
+        enable_coding_workers=True,
+        owner_api_token="dev-owner-token",
+        opa_url="http://opa.test",
+        wc_base_url="http://wc.test",
+        wc_service_token="test-wc-token",
+    )
+    opa_http = httpx.AsyncClient(
+        transport=opa_mock_transport("allow"), base_url="http://opa.test"
+    )
+    svc = PolicyService(settings=settings, http_client=opa_http)
+    opa = OpaClient(settings=settings, http_client=opa_http)
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_policy_service] = lambda: svc
+    app.dependency_overrides[get_opa_client] = lambda: opa
+
+    def wc_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/jobs" and request.method == "POST":
+            return httpx.Response(
+                201,
+                json={
+                    "id": str(uuid.uuid4()),
+                    "status": "RUNNING",
+                    "profile": "coding_default",
+                    "adapter": "stub",
+                },
+            )
+        return httpx.Response(404)
+
+    wc_http = httpx.AsyncClient(
+        transport=httpx.MockTransport(wc_handler), base_url="http://wc.test"
+    )
+    coding_mod.set_wc_client_override(
+        WcClient(base_url="http://wc.test", service_token="test-wc-token", http=wc_http)
+    )
+
+    n_jobs = 3
+    suffix = uuid.uuid4().hex[:8]
+    factory = get_session_factory()
+    headers = {"Authorization": "Bearer dev-owner-token"}
+    try:
+        async with factory() as session:
+            init = Initiative(
+                name=f"worker-cost-{suffix}",
+                initiative_type="OWNER_DIRECTED",
+                status="active",
+            )
+            session.add(init)
+            await session.flush()
+            project = await commands.create_project(
+                session, name=f"wc-proj-{suffix}", actor_id="owner"
+            )
+            proj = await session.get(Project, project.id)
+            assert proj is not None
+            proj.initiative_id = init.id
+            await session.commit()
+            task = await commands.create_task(
+                session,
+                project_id=proj.id,
+                title=f"wc-task-{suffix}",
+                assigned_agent_id=None,
+                actor_id="owner",
+            )
+            task_id = task.id
+            initiative_id = init.id
+
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            for _ in range(n_jobs):
+                resp = await gateway_execute(
+                    client,
+                    "coding.execute",
+                    {
+                        "task_id": str(task_id),
+                        "adapter": "stub",
+                        "profile": "coding_default",
+                    },
+                    headers=headers,
+                )
+                assert resp.status_code == 200, resp.text
+                assert resp.json()["result"]["status"] == "SUCCEEDED"
+
+        async with factory() as session:
+            count = int(
+                (
+                    await session.execute(
+                        select(func.count())
+                        .select_from(CostAttribution)
+                        .where(
+                            CostAttribution.initiative_id == initiative_id,
+                            CostAttribution.kind == "worker",
+                        )
+                    )
+                ).scalar_one()
+            )
+            assert count == n_jobs, f"expected {n_jobs} worker attributions, got {count}"
+    finally:
+        coding_mod.set_wc_client_override(None)
+        await wc_http.aclose()
+        await opa_http.aclose()
+        app.dependency_overrides.clear()
+        get_settings.cache_clear()
+        reset_registry_for_tests()

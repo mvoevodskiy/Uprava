@@ -31,12 +31,14 @@ from domain.tools.executors._errors import map_exc, not_found, require_uuid, val
 from domain.tools.responses import GatewayResult, deny, ok
 from integrations.adapters.gitlab_ce import GitLabCeClient, GitLabCeError
 from integrations.orch.client import OrchClient, OrchClientError, orch_client_from_settings
+from llm.accounting.writer import record_infra_cost, record_worker_cost
 from storage.db.models import Job, Preview, Project, Task
 from workers.adapters.browser import BrowserRuntime
 from workers.adapters.stub import StubCodingRuntime
 from workers.client import WcClient, WcClientError
 
 _ALLOWED_ADAPTERS = frozenset({"stub", "openhands", "browser"})
+_TERMINAL_STATUSES = frozenset({"SUCCEEDED", "FAILED", "CANCELLED", "ORPHANED"})
 
 _wc_override: WcClient | None = None
 _orch_override: OrchClient | None = None
@@ -264,6 +266,55 @@ async def _ensure_mr_after_success(
     await ctx.session.flush()
 
 
+def _job_elapsed_seconds(job: Job) -> float:
+    start = job.created_at
+    end = job.terminal_at or datetime.now(UTC)
+    if start is None:
+        return 0.0
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=UTC)
+    if end.tzinfo is None:
+        end = end.replace(tzinfo=UTC)
+    return max((end - start).total_seconds(), 0.0)
+
+
+async def _initiative_id_for_task(session: Any, task: Task) -> UUID | None:
+    project = await session.get(Project, task.project_id)
+    if project is None or project.initiative_id is None:
+        return None
+    return project.initiative_id
+
+
+async def _record_job_worker_cost(
+    ctx: Any,
+    *,
+    job: Job,
+    actor_id: str,
+) -> None:
+    """Best-effort COST-01 worker attribution on terminal jobs (D-27/D-28)."""
+    if job.status not in _TERMINAL_STATUSES:
+        return
+    task = await ctx.session.get(Task, job.task_id)
+    if task is None:
+        return
+    initiative_id = await _initiative_id_for_task(ctx.session, task)
+    if initiative_id is None:
+        return
+    class_name = str(job.profile or "coding_default")
+    await record_worker_cost(
+        ctx.session,
+        initiative_id=initiative_id,
+        task_id=job.task_id,
+        class_name=class_name,
+        elapsed_seconds=_job_elapsed_seconds(job),
+        actor_id=actor_id,
+        kind="worker",
+        terminal_status=job.status,
+        actor_type="agent",
+        commit=False,
+    )
+
+
 async def _create_and_dispatch(
     ctx: Any,
     *,
@@ -310,6 +361,9 @@ async def _create_and_dispatch(
             fail_meta["error_code"] = mint_err.code
             job.meta = fail_meta
             await ctx.session.flush()
+            await _record_job_worker_cost(
+                ctx, job=job, actor_id=getattr(ctx.subject, "id", "agent")
+            )
             return mint_err
 
     try:
@@ -327,6 +381,9 @@ async def _create_and_dispatch(
         fail_meta["error_code"] = exc.code
         job.meta = fail_meta
         await ctx.session.flush()
+        await _record_job_worker_cost(
+            ctx, job=job, actor_id=getattr(ctx.subject, "id", "agent")
+        )
         return deny(tool_id, code="wc_create_failed", message=exc.message)
 
     run_meta = dict(job.meta or {})
@@ -401,6 +458,11 @@ async def _create_and_dispatch(
             job.meta = fail_meta
             await ctx.session.flush()
             return deny(tool_id, code="forge.mr_ensure_failed", message=str(exc))
+
+    if job.status in _TERMINAL_STATUSES:
+        await _record_job_worker_cost(
+            ctx, job=job, actor_id=getattr(ctx.subject, "id", "agent")
+        )
 
     return ok(
         tool_id,
@@ -575,6 +637,9 @@ async def execute_coding_job_cancel(ctx: Any, payload: dict[str, Any]) -> Gatewa
     job.status = "CANCELLED"
     job.terminal_at = datetime.now(UTC)
     await ctx.session.flush()
+    await _record_job_worker_cost(
+        ctx, job=job, actor_id=getattr(ctx.subject, "id", "agent")
+    )
     return ok(tool_id, {**_job_dict(job), "cancelled": True})
 
 
@@ -682,6 +747,31 @@ async def execute_preview_destroy(ctx: Any, payload: dict[str, Any]) -> GatewayR
     row.status = "released"
     await ctx.session.flush()
     free_after = orch.free_count()
+
+    # Preview slot → kind=infra (D-27); best-effort — destroy still succeeds on skip.
+    task_id_for_cost: UUID | None = None
+    if row.job_id is not None:
+        linked = await ctx.session.get(Job, row.job_id)
+        if linked is not None:
+            task_id_for_cost = linked.task_id
+    if task_id_for_cost is not None:
+        expires = row.expires_at
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=UTC)
+        remaining = max((expires - datetime.now(UTC)).total_seconds(), 0.0)
+        elapsed = max(float(DEFAULT_TTL_SEC) - remaining, 0.0)
+        await record_infra_cost(
+            ctx.session,
+            initiative_id=row.initiative_id,
+            task_id=task_id_for_cost,
+            class_name="preview_default",
+            elapsed_seconds=elapsed,
+            actor_id=getattr(ctx.subject, "id", "agent"),
+            terminal_status="released",
+            actor_type="agent",
+            commit=False,
+        )
+
     return ok(
         tool_id,
         {

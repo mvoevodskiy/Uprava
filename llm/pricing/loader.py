@@ -117,3 +117,27 @@ def rate_for_class(table: WorkerPriceTable, class_name: str) -> dict[str, int] |
     if entry is None:
         return None
     return dict(entry)
+
+
+def worker_amount_minor(
+    table: WorkerPriceTable,
+    class_name: str,
+    *,
+    elapsed_seconds: float,
+) -> int | None:
+    """Compute RUB minor for worker/infra class × elapsed, or None if missing rate.
+
+    Prefers ``minor_per_minute``, then ``minor_per_hour``, then flat ``minor_per_job``.
+    Floor division — never round up fractional slices (parity with model amount_minor).
+    """
+    rates = rate_for_class(table, class_name)
+    if rates is None:
+        return None
+    elapsed = max(float(elapsed_seconds), 0.0)
+    if "minor_per_minute" in rates:
+        return int(elapsed / 60.0 * int(rates["minor_per_minute"]))
+    if "minor_per_hour" in rates:
+        return int(elapsed / 3600.0 * int(rates["minor_per_hour"]))
+    if "minor_per_job" in rates:
+        return int(rates["minor_per_job"])
+    return None
