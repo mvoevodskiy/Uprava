@@ -72,3 +72,48 @@ def amount_minor(table: PriceTable, model: str, usage: Any) -> int | None:
     out_rate = int(entry["output_minor_per_1k"])
     # Floor: never round up fractional per-1k slices.
     return (input_tokens * in_rate + output_tokens * out_rate) // 1000
+
+
+@dataclass(frozen=True)
+class WorkerPriceTable:
+    """Provisional worker/infra class rates (OWNER-PREP §8.1 / D-27)."""
+
+    currency: str
+    provisional: bool
+    classes: Mapping[str, Mapping[str, int]]
+
+
+def load_worker_prices(path: str | Path | None = None) -> WorkerPriceTable:
+    """Load worker price table from YAML (default: Settings.worker_prices_path)."""
+    if path is None:
+        settings: Settings = get_settings()
+        path = settings.worker_prices_path
+    p = Path(path)
+    raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    classes_raw = raw.get("classes") or {}
+    classes: dict[str, dict[str, int]] = {}
+    for name, entry in classes_raw.items():
+        if not isinstance(entry, Mapping):
+            continue
+        rates: dict[str, int] = {}
+        if "minor_per_minute" in entry:
+            rates["minor_per_minute"] = int(entry["minor_per_minute"])
+        if "minor_per_hour" in entry:
+            rates["minor_per_hour"] = int(entry["minor_per_hour"])
+        if "minor_per_job" in entry:
+            rates["minor_per_job"] = int(entry["minor_per_job"])
+        if rates:
+            classes[str(name)] = rates
+    return WorkerPriceTable(
+        currency=str(raw.get("currency") or "RUB"),
+        provisional=bool(raw.get("provisional", False)),
+        classes=classes,
+    )
+
+
+def rate_for_class(table: WorkerPriceTable, class_name: str) -> dict[str, int] | None:
+    """Return rate dict for class, or None if missing (skip+metric path; no exception)."""
+    entry = table.classes.get(class_name)
+    if entry is None:
+        return None
+    return dict(entry)

@@ -39,6 +39,8 @@ class Settings(BaseSettings):
 
     # Phase 4 — Gateway / LiteLLM / pricing (D-06/D-24/D-28)
     model_prices_path: str = "llm/pricing/model_prices.yaml"
+    # Phase 5 — provisional worker/infra rates (OWNER-PREP §8.1 / D-27)
+    worker_prices_path: str = "llm/pricing/worker_prices.yaml"
     litellm_api_base: str | None = None
     gateway_idempotency_retention_days: int = 7
     # fixture = CI/tests; http = allowlisted outbound reads

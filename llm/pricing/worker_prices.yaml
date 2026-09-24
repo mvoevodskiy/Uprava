@@ -1,0 +1,12 @@
+# worker_prices.yaml (provisional: true) — RUB minor
+# OWNER-PREP §8.1 locked defaults (D-27). Accounting signal only — not billing.
+currency: RUB
+provisional: true
+# wall-clock billing per minute of job class
+classes:
+  coding_default:
+    minor_per_minute: 50      # 0.50 RUB/min ≈ 30 RUB/hour wall — signal only
+  browser_default:
+    minor_per_minute: 80
+  preview_default:
+    minor_per_hour: 20        # 0.20 RUB/hour preview slot
