@@ -209,6 +209,96 @@ def test_worker_controller_isolation_firewall_rules_drop_data_ports():
     assert deny_hit, "expected DROP/deny for 5432/6379 in uprava_firewall templates"
 
 
+@pytest.mark.asyncio
+async def test_browser_job_profile_start_cleanup_and_upload(wc_client, monkeypatch):
+    """browser.execute path: browser_default job → report artifact → cleanup (D-15).
+
+    CI uses MockRuntime + BrowserRuntime; still asserts no docker.sock and Core upload.
+    """
+    from workers.adapters.browser import BrowserRuntime
+    from workers.controller.podman_runtime import MockRuntime
+
+    client, app = wc_client
+    create = await client.post(
+        "/jobs",
+        headers=_auth(),
+        json={"profile": "browser_default", "adapter": "browser"},
+    )
+    assert create.status_code == 201, create.text
+    job_id = create.json()["id"]
+    assert create.json()["adapter"] == "browser"
+    assert create.json()["profile"] == "browser_default"
+
+    runtime = app.state.wc_state.runtime
+    assert runtime.has_docker_sock_mount(job_id) is False
+    mounts = (runtime.inspect(job_id) or {}).get("mounts") or []
+    assert not any("docker.sock" in str(m) for m in mounts)
+
+    uploaded: list[dict] = []
+
+    class _FakeHttp:
+        async def post(self, url, headers=None, json=None):
+            class _Resp:
+                status_code = 200
+                text = "{}"
+
+                def json(self_inner):
+                    if url.endswith("/presign") or "/presign" in url:
+                        return {
+                            "upload_url": "/v1/artifacts/upload/fake",
+                            "artifact_id": "art-browser-1",
+                        }
+                    return {}
+
+            if "/artifacts" in url and not url.endswith("/presign"):
+                uploaded.append({"url": url, "json": json})
+            return _Resp()
+
+        async def put(self, url, headers=None, content=None):
+            class _Resp:
+                status_code = 200
+                text = ""
+
+            uploaded.append({"url": url, "content": content})
+            return _Resp()
+
+        async def aclose(self):
+            return None
+
+    browser = BrowserRuntime(
+        core_base_url="http://core.test",
+        job_token="job-token",
+        http=_FakeHttp(),  # type: ignore[arg-type]
+        container_runtime=MockRuntime(),
+    )
+    handle = await browser.start(
+        {"id": job_id, "profile": "browser_default", "adapter": "browser"}
+    )
+    assert handle.status == "SUCCEEDED"
+    assert handle.detail.get("adapter") == "browser"
+    refs = await browser.collect_artifacts(job_id)
+    assert len(refs) == 1
+    assert refs[0].key == "browser-report.json"
+    assert any(u.get("content") for u in uploaded if "content" in u)
+
+    cancel = await client.post(f"/jobs/{job_id}/cancel", headers=_auth())
+    assert cancel.status_code == 200
+    assert cancel.json()["status"] == "CANCELLED"
+    info = runtime.inspect(job_id)
+    assert info is None or info.get("removed") is True
+
+
+def test_browser_job_default_profile_playwright_pin_no_sock():
+    """browser_default YAML: Playwright image pin + docker_socket false (D-15)."""
+    path = _PROFILES / "browser_default.yaml"
+    assert path.is_file(), f"missing profile: {path}"
+    text = path.read_text(encoding="utf-8")
+    assert re.search(r"docker_socket\s*:\s*false", text)
+    assert "package_registry" in text
+    assert "playwright" in text.lower()
+    assert "192.168.33.215" in text or "uprava-git" in text
+
+
 @pytest.mark.lan
 @pytest.mark.parametrize("port", [5432, 6379])
 def test_worker_controller_isolation_workers_cannot_reach_data(port: int):
