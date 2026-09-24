@@ -42,6 +42,9 @@ EXTERNAL_WRITE_TOOLS: frozenset[str] = frozenset(
         "constitution_change",
         "protected_deploy",
         "standard_contract",
+        # Phase 6 messenger Gateway writes (CHAT-03 / D-18)
+        "telegram.send",
+        "vk.send",
     }
 )
 

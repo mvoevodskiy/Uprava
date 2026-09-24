@@ -55,6 +55,12 @@
         "PRODUCTION": true
       },
       "_comment": "Enforced in authz.rego via resource.stage (D-22/CODE-04); seed is reference."
-    }
+    },
+    "telegram.send": {"risk_class": "R2", "owner_allow": true},
+    "vk.send": {"risk_class": "R2", "owner_allow": true},
+    "channel.status.get": {"risk_class": "R0", "owner_allow": true},
+    "channel.allowlist.list": {"risk_class": "R0", "owner_allow": true},
+    "channel.allowlist.bind_link": {"risk_class": "R2", "owner_allow": true},
+    "channel.allowlist.revoke": {"risk_class": "R2", "owner_allow": true}
   }
 }

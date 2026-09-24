@@ -14,6 +14,8 @@
 #   disable_production_deploy   → protected_deploy
 #   disable_self_modification   → constitution_change, material_org_restructuring
 #   disable_workers             → create_temporary_subagent, replace_weak_subordinate
+#   disable_telegram            → telegram.send (Phase 6 / D-18)
+#   disable_vk                  → vk.send (Phase 6 / D-18)
 #
 # Data path: data.uprava.approval_matrix[action_type] (PUT /v1/data/uprava/approval_matrix).
 # Repo seed JSON is reference only — DB is SoT (D-14).
@@ -75,6 +77,12 @@ gateway_domain_tools := {
 	"preview.destroy",
 	"coding.merge.request",
 	"coding.merge.execute",
+	"telegram.send",
+	"vk.send",
+	"channel.status.get",
+	"channel.allowlist.list",
+	"channel.allowlist.bind_link",
+	"channel.allowlist.revoke",
 }
 
 # Mutating / external-write class (§22 tools blocked by disable_all_external_writes).
@@ -94,6 +102,8 @@ external_write_tools := {
 	"constitution_change",
 	"protected_deploy",
 	"standard_contract",
+	"telegram.send",
+	"vk.send",
 }
 
 financial_tools := {
@@ -145,6 +155,17 @@ killed if {
 killed if {
 	input.kill_flags.disable_workers == true
 	worker_tools[input.action.tool]
+}
+
+# Phase 6 messenger dedicated kills (D-18) — defense-in-depth with Core hard_kill
+killed if {
+	input.kill_flags.disable_telegram == true
+	input.action.tool == "telegram.send"
+}
+
+killed if {
+	input.kill_flags.disable_vk == true
+	input.action.tool == "vk.send"
 }
 
 # D-08: empty capabilities deny for any matrix allow path; optional required_capability must match.

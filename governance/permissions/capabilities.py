@@ -67,10 +67,18 @@ _OWNER_GATEWAY_CAPABILITIES: tuple[str, ...] = (
     "preview.destroy",
     "coding.merge.request",
     "coding.merge.execute",
+    # Phase 6 channels (CHAT-03) — Owner Gateway; Agent must NOT get send by default
+    "telegram.send",
+    "vk.send",
+    "channel.status.get",
+    "channel.allowlist.list",
+    "channel.allowlist.bind_link",
+    "channel.allowlist.revoke",
 )
 
 # D-22 Agent allowlist: runtime.* + external read + selected reads.
 # Explicitly EXCLUDES agent.credential.* and policy.* (Owner-only).
+# Pitfall 5 / A5: do NOT add telegram.send or vk.send here (exfil risk).
 _AGENT_GATEWAY_CAPABILITIES: tuple[str, ...] = (
     "runtime.inspect",
     "runtime.start",

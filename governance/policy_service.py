@@ -35,6 +35,8 @@ def kill_flags_from_settings(settings: Settings) -> dict[str, bool]:
         "disable_self_modification": settings.disable_self_modification,
         "disable_production_deploy": settings.disable_production_deploy,
         "disable_outbound_network": settings.disable_outbound_network,
+        "disable_telegram": settings.disable_telegram,
+        "disable_vk": settings.disable_vk,
     }
 
 
@@ -51,6 +53,11 @@ def hard_kill_applies(settings: Settings, action_type: str) -> bool:
     if settings.disable_self_modification and action_type in SELF_MOD_TOOLS:
         return True
     if settings.disable_workers and action_type in WORKER_TOOLS:
+        return True
+    # Phase 6 messenger kills (D-18 / CHAT-03) — dedicated before OPA
+    if settings.disable_telegram and action_type == "telegram.send":
+        return True
+    if settings.disable_vk and action_type == "vk.send":
         return True
     return False
 

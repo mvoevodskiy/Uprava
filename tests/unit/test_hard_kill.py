@@ -120,6 +120,8 @@ async def test_kill_flags_included_in_opa_input_when_opa_reached():
     assert "disable_self_modification" in kill_flags
     assert "disable_production_deploy" in kill_flags
     assert "disable_outbound_network" in kill_flags
+    assert "disable_telegram" in kill_flags
+    assert "disable_vk" in kill_flags
     assert captured["input"]["actor"]["capabilities"]
     assert captured["input"]["action"]["tool"] == "research_inside_task_budget"
 
