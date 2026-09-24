@@ -231,10 +231,23 @@ Plans:
 
 ### Phase 6: Channels & shop intake (M5)
 
-**Goal:** Telegram approvals; OWNER_DIRECTED / CLIENT_DELIVERY intake UX via Tool Gateway; external client handoff modes.
+**Goal:** Owner получает Telegram и VK как полноценные каналы (паритет): approval cards → Core Approval SoT, shop wizard OWNER_DIRECTED/CLIENT_DELIVERY через Gateway, alerts + configurable daily brief, Owner UI «Каналы» + «CEO Chat»; messenger side effects только через Gateway; webhook на EDGE `https://uprava-dev.mp.aaa0.ru`.
 **Depends on:** Phase 5
 **Requirements:** CHAT-01, CHAT-02, CHAT-03
-**Plans:** TBD
+**Plans:** 11 plans
+
+Plans:
+- [ ] 06-01-PLAN.md — Wave 0 Nyquist stubs + VALIDATION map
+- [ ] 06-02-PLAN.md — Alembic 0006 schema + Settings/SOPS + blocking migrate
+- [ ] 06-03-PLAN.md — Channel Protocol + Telegram/VK httpx adapters
+- [ ] 06-04-PLAN.md — Gateway telegram.send/vk.send + OPA + allowlist + kills (CHAT-03)
+- [ ] 06-05-PLAN.md — Public webhooks + opaque callbacks + allowlist gate
+- [ ] 06-06-PLAN.md — Approval cards + Approve/Reject SoT + §46 race (CHAT-01, VK)
+- [ ] 06-07-PLAN.md — Shop wizard OWNER_DIRECTED/CLIENT_DELIVERY (CHAT-02)
+- [ ] 06-08-PLAN.md — Configurable brief tick + approval alerts
+- [ ] 06-09-PLAN.md — CEO Chat Gateway/Runtime + history
+- [ ] 06-10-PLAN.md — Owner UI channels.html + ceo-chat.html
+- [ ] 06-11-PLAN.md — Nyquist sign-off + ops + close backlog 999.1
 
 ### Phase 7: Autonomous commercial loop
 
