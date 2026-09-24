@@ -20,7 +20,6 @@ from domain.channels.callbacks import (
 )
 from domain.channels.notify import (
     conflict_reply_text,
-    enqueue_approval_alert,
 )
 from domain.channels import wizard as channel_wizard
 from domain.tools.executors.channels import execute_telegram_send, execute_vk_send
@@ -374,15 +373,7 @@ async def _handle_approval_callback(
         )
 
     decision = "approved" if action == "approve" else "rejected"
-    try:
-        await enqueue_approval_alert(
-            session,
-            approval_id=payload_obj.approval_id,
-            decision=decision,
-            actor_id=peer_id or "owner",
-        )
-    except Exception:
-        logger.exception("channel.approval.alert enqueue soft-fail")
+    # Resolve alert send lives in resolve_approve/reject (SPEC-11); avoid double enqueue.
 
     ack = "Одобрено" if action == "approve" else "Отклонено"
     await _answer_callback_soft(

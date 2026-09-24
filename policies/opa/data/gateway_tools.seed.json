@@ -61,6 +61,8 @@
     "channel.status.get": {"risk_class": "R0", "owner_allow": true},
     "channel.allowlist.list": {"risk_class": "R0", "owner_allow": true},
     "channel.allowlist.bind_link": {"risk_class": "R2", "owner_allow": true},
-    "channel.allowlist.revoke": {"risk_class": "R2", "owner_allow": true}
+    "channel.allowlist.revoke": {"risk_class": "R2", "owner_allow": true},
+    "settings.brief.get": {"risk_class": "R0", "owner_allow": true},
+    "settings.brief.update": {"risk_class": "R2", "owner_allow": true}
   }
 }

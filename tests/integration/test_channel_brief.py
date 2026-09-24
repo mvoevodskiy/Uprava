@@ -119,7 +119,14 @@ async def test_channel_brief_idempotent_slot():
 async def test_channel_brief_get_defaults(opa_mock_transport):
     """settings.brief.get returns default two slots Europe/Moscow (D-11)."""
     reset_registry_for_tests()
+    from domain.channels.brief import default_brief_schedule, save_brief_schedule
+
     settings = _settings()
+    factory = get_session_factory()
+    async with factory() as session:
+        await save_brief_schedule(session, default_brief_schedule())
+        await session.commit()
+
     app, opa_http = await _gateway_app(settings, opa_mock_transport)
     try:
         transport = ASGITransport(app=app)
@@ -198,7 +205,7 @@ async def test_channel_brief_alert_on_approve_deny():
     reset_registry_for_tests()
     settings = _settings()
     tg_peer = f"tg-brief-{uuid.uuid4().hex[:8]}"
-    vk_peer = f"vk-brief-{uuid.uuid4().hex[:8]}"
+    vk_peer = str(10_000_000 + (uuid.uuid4().int % 1_000_000))
     await _seed_peer("telegram", tg_peer)
     await _seed_peer("vk", vk_peer)
 
@@ -233,6 +240,7 @@ async def test_channel_brief_alert_on_approve_deny():
                 approval_id=approval_id,
                 version=version,
                 actor_id="owner",
+                settings=settings,
             )
 
         deep = f"/ui/approvals.html?id={approval_id}"
@@ -265,6 +273,7 @@ async def test_channel_brief_alert_on_approve_deny():
                 version=ver2,
                 actor_id="owner",
                 reason="brief alert deny test",
+                settings=settings,
             )
 
         deep2 = f"/ui/approvals.html?id={aid2}"

@@ -183,6 +183,12 @@ async def notify_approval_created(
                 )
 
 
+def build_approval_alert_text(*, decision: str, approval_id: UUID | str) -> str:
+    """D-13 one-line alert + deep-link (no field dump)."""
+    label = str(decision).strip().lower() or "resolved"
+    return f"Approval {label}. {approval_deep_link(approval_id)}"
+
+
 async def enqueue_approval_alert(
     session: AsyncSession,
     *,
@@ -190,7 +196,7 @@ async def enqueue_approval_alert(
     decision: str,
     actor_id: str | None = None,
 ) -> None:
-    """Enqueue channel.approval.alert for 06-08 brief/alert consumption."""
+    """Enqueue channel.approval.alert outbox event."""
     from storage.outbox.service import enqueue_outbox
 
     await enqueue_outbox(
@@ -204,3 +210,68 @@ async def enqueue_approval_alert(
         actor_type="owner",
         actor_id=actor_id,
     )
+
+
+async def notify_approval_resolved(
+    session: AsyncSession,
+    *,
+    approval_id: UUID | str,
+    decision: str,
+    settings: Any | None = None,
+    actor_id: str | None = None,
+) -> None:
+    """Send one-line resolve alert to allowlisted peers (SPEC-11 / D-13).
+
+    Soft-fail caller responsibility — never raise into Approval commit path.
+    """
+    if settings is None:
+        from apps.api.settings import get_settings
+
+        settings = get_settings()
+
+    await enqueue_approval_alert(
+        session,
+        approval_id=approval_id,
+        decision=decision,
+        actor_id=actor_id,
+    )
+
+    text = build_approval_alert_text(decision=decision, approval_id=approval_id)
+    ctx = _SendCtx(session, settings)
+    idem_base = f"channel.approval.alert:{approval_id}:{decision}"
+
+    if not getattr(settings, "disable_telegram", True):
+        for peer_id in await list_active_peers(session, channel="telegram"):
+            result = await execute_telegram_send(
+                ctx,
+                {
+                    "peer_id": peer_id,
+                    "text": text,
+                    "idempotency_key": f"{idem_base}:telegram:{peer_id}",
+                },
+            )
+            if result.status != "ok":
+                logger.warning(
+                    "telegram.send alert deny peer=%s code=%s msg=%s",
+                    peer_id,
+                    result.code,
+                    result.message,
+                )
+
+    if not getattr(settings, "disable_vk", True):
+        for peer_id in await list_active_peers(session, channel="vk"):
+            result = await execute_vk_send(
+                ctx,
+                {
+                    "peer_id": peer_id,
+                    "text": text,
+                    "idempotency_key": f"{idem_base}:vk:{peer_id}",
+                },
+            )
+            if result.status != "ok":
+                logger.warning(
+                    "vk.send alert deny peer=%s code=%s msg=%s",
+                    peer_id,
+                    result.code,
+                    result.message,
+                )

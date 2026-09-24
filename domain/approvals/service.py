@@ -183,6 +183,7 @@ async def resolve_approve(
     approval_id: uuid.UUID | str,
     version: int,
     actor_id: str,
+    settings: Any | None = None,
 ) -> Approval:
     """APPROVED + Task RUNNING; stale version → ConflictError."""
     approval = await approvals_repo.get_approval(session, approval_id)
@@ -235,6 +236,22 @@ async def resolve_approve(
         resource_id=str(updated.id),
         payload=resolution,
     )
+    # SPEC-11 / D-13: resolve alert (soft-fail; never rolls back Approval)
+    try:
+        from domain.channels import notify as channels_notify
+
+        await channels_notify.notify_approval_resolved(
+            session,
+            approval_id=updated.id,
+            decision="approved",
+            actor_id=actor_id,
+            settings=settings,
+        )
+    except Exception:
+        logger.exception(
+            "channel.approval.alert soft-fail approval_id=%s",
+            updated.id,
+        )
     await session.commit()
     await session.refresh(updated)
     return updated
@@ -247,6 +264,7 @@ async def resolve_reject(
     version: int,
     actor_id: str,
     reason: str,
+    settings: Any | None = None,
 ) -> Approval:
     """REJECTED + Task FAILED; reason required (D-13)."""
     if not reason or not str(reason).strip():
@@ -298,6 +316,21 @@ async def resolve_reject(
         resource_id=str(updated.id),
         payload=resolution,
     )
+    try:
+        from domain.channels import notify as channels_notify
+
+        await channels_notify.notify_approval_resolved(
+            session,
+            approval_id=updated.id,
+            decision="rejected",
+            actor_id=actor_id,
+            settings=settings,
+        )
+    except Exception:
+        logger.exception(
+            "channel.approval.alert soft-fail approval_id=%s",
+            updated.id,
+        )
     await session.commit()
     await session.refresh(updated)
     return updated

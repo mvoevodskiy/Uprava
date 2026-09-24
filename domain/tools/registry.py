@@ -60,6 +60,7 @@ _DOMAIN_READS: tuple[tuple[str, str], ...] = (
     ("preview.get", "R0"),
     ("channel.status.get", "R0"),
     ("channel.allowlist.list", "R0"),
+    ("settings.brief.get", "R0"),
 )
 
 _DOMAIN_WRITES: tuple[tuple[str, str], ...] = (
@@ -92,6 +93,7 @@ _DOMAIN_WRITES: tuple[tuple[str, str], ...] = (
     ("vk.send", "R2"),
     ("channel.allowlist.bind_link", "R2"),
     ("channel.allowlist.revoke", "R2"),
+    ("settings.brief.update", "R2"),
 )
 
 _EXTERNAL: tuple[tuple[str, str, bool], ...] = (

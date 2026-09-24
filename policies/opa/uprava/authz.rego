@@ -83,6 +83,8 @@ gateway_domain_tools := {
 	"channel.allowlist.list",
 	"channel.allowlist.bind_link",
 	"channel.allowlist.revoke",
+	"settings.brief.get",
+	"settings.brief.update",
 }
 
 # Mutating / external-write class (§22 tools blocked by disable_all_external_writes).

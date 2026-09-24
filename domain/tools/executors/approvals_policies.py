@@ -103,6 +103,7 @@ async def execute_approval_approve(ctx: Any, payload: dict[str, Any]) -> Gateway
             approval_id=approval_id,
             version=body.version,
             actor_id=ctx.subject.id,
+            settings=ctx.settings,
         )
         return ok(tool_id, await _approval_dict(ctx.session, updated))
     except (ApprovalNotFoundError, ApprovalExpiredError, ConflictError, Exception) as exc:
@@ -127,6 +128,7 @@ async def execute_approval_reject(ctx: Any, payload: dict[str, Any]) -> GatewayR
             version=body.version,
             actor_id=ctx.subject.id,
             reason=body.reason,
+            settings=ctx.settings,
         )
         return ok(tool_id, await _approval_dict(ctx.session, updated))
     except (ApprovalNotFoundError, ApprovalExpiredError, ConflictError, Exception) as exc:

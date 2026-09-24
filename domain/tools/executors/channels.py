@@ -371,6 +371,28 @@ async def execute_channel_allowlist_revoke(
     )
 
 
+async def execute_settings_brief_get(ctx: Any, payload: dict[str, Any]) -> GatewayResult:
+    tool_id = "settings.brief.get"
+    del payload  # no input
+    from domain.channels.brief import load_brief_schedule
+
+    schedule = await load_brief_schedule(ctx.session)
+    return ok(tool_id, schedule)
+
+
+async def execute_settings_brief_update(
+    ctx: Any, payload: dict[str, Any]
+) -> GatewayResult:
+    tool_id = "settings.brief.update"
+    from domain.channels.brief import BriefScheduleError, save_brief_schedule
+
+    try:
+        schedule = await save_brief_schedule(ctx.session, payload)
+    except BriefScheduleError as exc:
+        return validation_error(tool_id, str(exc))
+    return ok(tool_id, schedule)
+
+
 CHANNELS_EXECUTORS: dict[str, Any] = {
     "telegram.send": execute_telegram_send,
     "vk.send": execute_vk_send,
@@ -378,4 +400,6 @@ CHANNELS_EXECUTORS: dict[str, Any] = {
     "channel.allowlist.list": execute_channel_allowlist_list,
     "channel.allowlist.bind_link": execute_channel_allowlist_bind_link,
     "channel.allowlist.revoke": execute_channel_allowlist_revoke,
+    "settings.brief.get": execute_settings_brief_get,
+    "settings.brief.update": execute_settings_brief_update,
 }
