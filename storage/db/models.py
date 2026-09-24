@@ -639,3 +639,141 @@ class SecretReference(Base):
     )
 
     job: Mapped[Job | None] = relationship(back_populates="secret_references")
+
+
+class ChannelPeer(Base):
+    """Allowlisted messenger peer (CHAT-01 / D-17)."""
+
+    __tablename__ = "channel_peers"
+    __table_args__ = (
+        CheckConstraint(
+            "channel IN ('telegram', 'vk')",
+            name="ck_channel_peers_channel",
+        ),
+        UniqueConstraint(
+            "channel",
+            "peer_id",
+            name="uq_channel_peers_channel_peer_id",
+        ),
+        Index("ix_core_channel_peers_channel", "channel"),
+        {"schema": "core"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    channel: Mapped[str] = mapped_column(Text, nullable=False)
+    peer_id: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ChannelDialogSession(Base):
+    """Shop wizard / dialog step state in Postgres (D-08)."""
+
+    __tablename__ = "channel_dialog_sessions"
+    __table_args__ = (
+        CheckConstraint(
+            "channel IN ('telegram', 'vk')",
+            name="ck_channel_dialog_sessions_channel",
+        ),
+        Index("ix_core_channel_dialog_sessions_peer", "channel", "peer_id"),
+        Index("ix_core_channel_dialog_sessions_expires_at", "expires_at"),
+        {"schema": "core"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    channel: Mapped[str] = mapped_column(Text, nullable=False)
+    peer_id: Mapped[str] = mapped_column(Text, nullable=False)
+    step: Mapped[str] = mapped_column(Text, nullable=False)
+    draft: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class ChannelCallbackToken(Base):
+    """Opaque approval callback mint — hash + HMAC, never raw approval UUID alone (D-09)."""
+
+    __tablename__ = "channel_callback_tokens"
+    __table_args__ = (
+        CheckConstraint(
+            "action IN ('approve', 'reject')",
+            name="ck_channel_callback_tokens_action",
+        ),
+        UniqueConstraint("token_hash", name="uq_channel_callback_tokens_token_hash"),
+        Index("ix_core_channel_callback_tokens_approval_id", "approval_id"),
+        Index("ix_core_channel_callback_tokens_exp", "exp"),
+        {"schema": "core"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    token_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    approval_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("core.approvals.id"), nullable=False
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    action: Mapped[str] = mapped_column(Text, nullable=False)
+    exp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    hmac_digest: Mapped[str] = mapped_column(Text, nullable=False)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ChannelSettings(Base):
+    """Singleton-ish channel config: brief schedule + secret URI refs (not plaintext)."""
+
+    __tablename__ = "channel_settings"
+    __table_args__ = (
+        UniqueConstraint("key", name="uq_channel_settings_key"),
+        {"schema": "core"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    key: Mapped[str] = mapped_column(Text, nullable=False, default="default")
+    brief_schedule: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        server_default=text(
+            "'{\"timezone\": \"Europe/Moscow\", \"slots\": [\"09:00\", \"18:00\"]}'::jsonb"
+        ),
+    )
+    secret_uri_telegram: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        server_default=text("'secret_store://telegram/prod/bot_token'"),
+        default="secret_store://telegram/prod/bot_token",
+    )
+    secret_uri_vk: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        server_default=text("'secret_store://vk/prod/bot_token'"),
+        default="secret_store://vk/prod/bot_token",
+    )
+
+
+class CeoChatMessage(Base):
+    """CEO chat history linked to optional task_run (D-15)."""
+
+    __tablename__ = "ceo_chat_messages"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('owner', 'agent')",
+            name="ck_ceo_chat_messages_role",
+        ),
+        Index("ix_core_ceo_chat_messages_task_run_id", "task_run_id"),
+        Index("ix_core_ceo_chat_messages_created_at", "created_at"),
+        {"schema": "core"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    role: Mapped[str] = mapped_column(Text, nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    task_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("core.task_runs.id"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
