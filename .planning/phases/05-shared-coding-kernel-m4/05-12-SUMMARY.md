@@ -87,7 +87,7 @@ Each task was committed atomically:
 3. **Task 2 RED: worker cost writer tests** - `04b6ff4` (test)
 4. **Task 2 GREEN: record worker/infra COST-01** - `894c976` (feat)
 
-**Plan metadata:** (pending docs commit)
+**Plan metadata:** `7155f39` (docs: complete plan)
 
 ## Files Created/Modified
 
