@@ -306,6 +306,8 @@ async def gateway_execute(
                 opa_decision=opa_doc,
                 task_id=task_id,
                 transition_task=False if tool_id in merge_tools else True,
+                settings=ctx.settings,
+                policy=ctx.policy,
             )
             result = approval_required(
                 tool_id,

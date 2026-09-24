@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -15,6 +16,8 @@ from observability.audit.writer import write_audit
 from storage.db.models import Approval, Task
 from storage.outbox.service import enqueue_outbox
 from storage.repositories import approvals as approvals_repo
+
+logger = logging.getLogger(__name__)
 
 
 class ConflictError(Exception):
@@ -52,11 +55,16 @@ async def create_action_request_with_approval(
     expires_at: datetime | None = None,
     ttl: timedelta = DEFAULT_APPROVAL_TTL,
     transition_task: bool = True,
+    settings: Any | None = None,
+    policy: Any | None = None,
 ) -> tuple[Any, Approval]:
     """Insert action_request + Approval(PENDING, expires_at, version=1).
 
     Optional task_id + transition_task=True → Task WAITING_APPROVAL (must already be RUNNING).
     coding.merge.* passes transition_task=False — Task FSM only via task.transition (T-05-SOT).
+
+    After PENDING create (D-03): enqueue channel.approval.notify + best-effort
+    in-process messenger card send (fail soft — never rolls back Approval).
     """
     if expires_at is None:
         expires_at = datetime.now(UTC) + ttl
@@ -101,7 +109,36 @@ async def create_action_request_with_approval(
             "expires_at": expires_at.isoformat(),
         },
     )
+    await enqueue_outbox(
+        session,
+        event_type="channel.approval.notify",
+        payload={
+            "approval_id": str(approval.id),
+            "action_type": action_type,
+            "version": approval.version,
+            "action_request_id": str(ar.id),
+        },
+        correlation_id=correlation_id,
+        actor_type=actor_type,
+        actor_id=actor_id,
+    )
     await session.flush()
+    # Best-effort messenger cards — soft-fail (D-03 / Pitfall 3)
+    try:
+        from domain.channels import notify as channels_notify
+
+        await channels_notify.notify_approval_created(
+            session,
+            approval=approval,
+            action_type=action_type,
+            settings=settings,
+            policy=policy,
+        )
+    except Exception:
+        logger.exception(
+            "channel.approval.notify soft-fail approval_id=%s",
+            approval.id,
+        )
     return ar, approval
 
 

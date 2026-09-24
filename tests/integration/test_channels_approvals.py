@@ -196,7 +196,8 @@ async def test_channels_approvals_notify_soft_fail_keeps_approval(opa_mock_trans
             await session.commit()
             aid = approval.id
 
-    async with get_session_factory() as session:
+    factory = get_session_factory()
+    async with factory() as session:
         row = await session.get(Approval, aid)
         assert row is not None
         assert row.status == "PENDING"
