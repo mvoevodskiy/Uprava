@@ -26,14 +26,136 @@ async def test_coding_kernel_two_types_same_path():
     assert False, "unskip in plan 05-08"
 
 
-@_SKIP_GATEWAY
 @pytest.mark.asyncio
-async def test_coding_kernel_stub_adapter_gateway_job_fsm():
-    """Stub adapter: Gateway→job FSM reaches SUCCEEDED without LLM (CODE-02 / D-08/D-40).
+async def test_coding_kernel_stub_adapter_gateway_job_fsm(opa_mock_transport):
+    """Stub adapter: Gateway→job FSM reaches SUCCEEDED without LLM (CODE-02 / D-08/D-40)."""
+    import os
 
-    Gateway coding.execute path is plan 05-08; adapter itself covered below.
-    """
-    assert False, "unskip in plan 05-08"
+    import httpx
+    from httpx import ASGITransport, AsyncClient
+    from sqlalchemy import select
+
+    os.environ.setdefault("OWNER_API_TOKEN", "dev-owner-token")
+    os.environ["DISABLE_WORKERS"] = "false"
+
+    from apps.api.deps import get_opa_client, get_policy_service
+    from apps.api.main import create_app
+    from apps.api.settings import Settings, get_settings
+    from domain.tools.registry import reset_registry_for_tests
+    from governance.policy_client import OpaClient
+    from governance.policy_service import PolicyService
+    from storage.db.models import Initiative, Job, Project
+    from storage.db.session import get_session_factory
+    from storage.repositories import commands
+    from tests.conftest import gateway_execute
+    from workers.client import WcClient
+
+    reset_registry_for_tests()
+    get_settings.cache_clear()
+    settings = Settings(
+        disable_all_external_writes=False,
+        disable_financial_actions=False,
+        disable_workers=False,
+        disable_self_modification=False,
+        disable_production_deploy=False,
+        disable_outbound_network=False,
+        enable_coding_workers=True,
+        owner_api_token="dev-owner-token",
+        opa_url="http://opa.test",
+        wc_base_url="http://wc.test",
+        wc_service_token="test-wc-token",
+    )
+    opa_http = httpx.AsyncClient(
+        transport=opa_mock_transport("allow"), base_url="http://opa.test"
+    )
+    svc = PolicyService(settings=settings, http_client=opa_http)
+    opa = OpaClient(settings=settings, http_client=opa_http)
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_policy_service] = lambda: svc
+    app.dependency_overrides[get_opa_client] = lambda: opa
+
+    def wc_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/jobs" and request.method == "POST":
+            return httpx.Response(
+                201,
+                json={
+                    "id": str(uuid.uuid4()),
+                    "status": "RUNNING",
+                    "profile": "coding_default",
+                    "adapter": "stub",
+                },
+            )
+        return httpx.Response(404)
+
+    wc_http = httpx.AsyncClient(
+        transport=httpx.MockTransport(wc_handler), base_url="http://wc.test"
+    )
+    from domain.tools.executors import coding as coding_mod
+
+    coding_mod.set_wc_client_override(
+        WcClient(base_url="http://wc.test", service_token="test-wc-token", http=wc_http)
+    )
+
+    suffix = uuid.uuid4().hex[:8]
+    factory = get_session_factory()
+    async with factory() as session:
+        init = Initiative(
+            name=f"stub-fsm-{suffix}",
+            initiative_type="OWNER_DIRECTED",
+            status="active",
+        )
+        session.add(init)
+        await session.flush()
+        project = await commands.create_project(
+            session, name=f"stub-fsm-proj-{suffix}", actor_id="owner"
+        )
+        proj = await session.get(Project, project.id)
+        assert proj is not None
+        proj.initiative_id = init.id
+        await session.commit()
+        task = await commands.create_task(
+            session,
+            project_id=proj.id,
+            title=f"stub-fsm-task-{suffix}",
+            actor_id="owner",
+        )
+        task_id = task.id
+
+    headers = {"Authorization": "Bearer dev-owner-token"}
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            resp = await gateway_execute(
+                client,
+                "coding.execute",
+                {
+                    "task_id": str(task_id),
+                    "adapter": "stub",
+                    "profile": "coding_default",
+                },
+                headers=headers,
+            )
+            assert resp.status_code == 200, resp.text
+            body = resp.json()
+            assert body["status"] == "ok", body
+            job_id = body["result"]["job_id"]
+            assert body["result"].get("status") == "SUCCEEDED"
+
+        async with factory() as session:
+            row = (
+                await session.execute(select(Job).where(Job.id == uuid.UUID(job_id)))
+            ).scalar_one()
+            assert row.status == "SUCCEEDED"
+            assert row.adapter == "stub"
+            assert (row.meta or {}).get("branch") == f"job/{job_id}"
+    finally:
+        await wc_http.aclose()
+        await opa_http.aclose()
+        coding_mod.set_wc_client_override(None)
+        app.dependency_overrides.clear()
+        reset_registry_for_tests()
 
 
 @pytest.mark.asyncio
