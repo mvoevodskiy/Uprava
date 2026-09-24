@@ -62,6 +62,9 @@ _ACTIVE_RUN_STATUSES = frozenset(
 )
 
 
+_SUPPORTED_INITIATIVE_TYPES = frozenset({"OWNER_DIRECTED", "CLIENT_DELIVERY"})
+
+
 class AgentRuntimeService:
     """LangGraph AgentRuntime with asyncio.create_task registry (D-17)."""
 
@@ -80,11 +83,11 @@ class AgentRuntimeService:
                 raise AgentRuntimeError("not_found", "Task not found")
 
             initiative_type = await self._initiative_type(session, task)
-            if initiative_type != "OWNER_DIRECTED":
+            if initiative_type not in _SUPPORTED_INITIATIVE_TYPES:
                 raise AgentRuntimeError(
                     "unsupported",
                     f"initiative type {initiative_type!r} is not supported by AgentRuntime "
-                    "(only OWNER_DIRECTED)",
+                    f"(supported: {', '.join(sorted(_SUPPORTED_INITIATIVE_TYPES))})",
                 )
 
             if task.assigned_agent_id is None:
@@ -133,6 +136,7 @@ class AgentRuntimeService:
             task_id = run.task_id
             agent_id = task.assigned_agent_id
             enable_er = bool(request.enable_external_read)
+            graph_type = str(initiative_type)
 
         cancel_flag = asyncio.Event()
         self._cancel_flags[task_run_id] = cancel_flag
@@ -141,6 +145,7 @@ class AgentRuntimeService:
             "task_id": str(task_id),
             "status": TaskStatus.CREATED.value,
             "cancelled": False,
+            "initiative_type": graph_type,
         }
 
         bg = asyncio.create_task(
@@ -150,12 +155,13 @@ class AgentRuntimeService:
                 agent_id=agent_id,
                 enable_external_read=enable_er,
                 enable_coding=enable_coding,
+                initiative_type=graph_type,
                 cancel_flag=cancel_flag,
                 settings=settings,
                 section22_tool_id=str(s22_tool) if s22_tool else None,
                 section22_payload=dict(s22_payload) if isinstance(s22_payload, dict) else {},
             ),
-            name=f"owner-directed-{task_run_id}",
+            name=f"{graph_type.lower()}-{task_run_id}",
         )
         self._bg_tasks[task_run_id] = bg
         bg.add_done_callback(lambda t, rid=task_run_id: self._on_bg_done(rid, t))
@@ -181,6 +187,9 @@ class AgentRuntimeService:
             task_id = run.task_id
             enable_er = bool((run.metadata_json or {}).get("enable_external_read"))
             enable_coding = bool((run.metadata_json or {}).get("enable_coding"))
+            graph_type = str(
+                (run.metadata_json or {}).get("initiative_type") or "OWNER_DIRECTED"
+            )
             s22_tool = (run.metadata_json or {}).get("section22_tool_id")
             s22_payload = (run.metadata_json or {}).get("section22_payload") or {}
             if run.status == TaskStatus.WAITING_APPROVAL.value:
@@ -206,13 +215,14 @@ class AgentRuntimeService:
                 agent_id=agent_id,
                 enable_external_read=enable_er,
                 enable_coding=enable_coding,
+                initiative_type=graph_type,
                 cancel_flag=cancel_flag,
                 settings=settings,
                 resume_value=input.value,
                 section22_tool_id=str(s22_tool) if s22_tool else None,
                 section22_payload=dict(s22_payload) if isinstance(s22_payload, dict) else {},
             ),
-            name=f"owner-directed-resume-{run_id}",
+            name=f"{graph_type.lower()}-resume-{run_id}",
         )
         self._bg_tasks[run_id] = bg
         bg.add_done_callback(lambda t, rid=run_id: self._on_bg_done(rid, t))
@@ -301,12 +311,14 @@ class AgentRuntimeService:
         section22_tool_id: str | None = None,
         section22_payload: dict[str, Any] | None = None,
         enable_coding: bool = False,
+        initiative_type: str = "OWNER_DIRECTED",
     ) -> None:
-        """Background OWNER_DIRECTED graph (lazy import — implemented in owner_directed)."""
+        """Background LangGraph for OWNER_DIRECTED / CLIENT_DELIVERY (D-24)."""
         self._inspect[task_run_id] = {
             **self._inspect.get(task_run_id, {}),
             "status": TaskStatus.RUNNING.value,
             "cancelled": False,
+            "initiative_type": initiative_type,
         }
         try:
             # Ensure checkpointer is available (lifespan soft-fail / tests).
@@ -342,9 +354,7 @@ class AgentRuntimeService:
                 await self._mark_cancelled(task_run_id)
                 return
 
-            from orchestration.langgraph.owner_directed import run_owner_directed
-
-            result = await run_owner_directed(
+            run_kwargs = dict(
                 task_id=task_id,
                 task_run_id=task_run_id,
                 agent_id=agent_id,
@@ -356,6 +366,14 @@ class AgentRuntimeService:
                 section22_tool_id=section22_tool_id,
                 section22_payload=section22_payload,
             )
+            if initiative_type == "CLIENT_DELIVERY":
+                from orchestration.langgraph.client_delivery import run_client_delivery
+
+                result = await run_client_delivery(**run_kwargs)
+            else:
+                from orchestration.langgraph.owner_directed import run_owner_directed
+
+                result = await run_owner_directed(**run_kwargs)
             if cancel_flag.is_set() or (result or {}).get("cancelled"):
                 await self._mark_cancelled(task_run_id)
                 return
@@ -369,6 +387,7 @@ class AgentRuntimeService:
                 "coding_job_id": coding_job_id,
                 "cancelled": False,
                 "interrupt_payload": (result or {}).get("interrupt_payload"),
+                "initiative_type": initiative_type,
             }
             if status == TaskStatus.WAITING_APPROVAL.value:
                 async with factory() as session:
@@ -406,7 +425,9 @@ class AgentRuntimeService:
             await self._mark_cancelled(task_run_id)
             raise
         except Exception as exc:
-            logger.exception("OWNER_DIRECTED graph failed task_run_id=%s", task_run_id)
+            logger.exception(
+                "%s graph failed task_run_id=%s", initiative_type, task_run_id
+            )
             self._inspect[task_run_id] = {
                 **self._inspect.get(task_run_id, {}),
                 "status": TaskStatus.FAILED.value,
