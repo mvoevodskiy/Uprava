@@ -27,8 +27,11 @@ From control node / Core / Workers LAN:
 ```bash
 curl -sf -o /dev/null -w "%{http_code}\n" http://192.168.33.215/
 # expect 200 or 302
-curl -sf http://192.168.33.215/-/health || true
+# /-/health is localhost-only by default (monitoring whitelist) — from vm215:
+ssh vm215 'curl -sf http://127.0.0.1/-/health'   # expect: GitLab OK
 ```
+
+`GitLabCeClient.health()` tries `/-/health` then falls back to `/` for LAN probes.
 
 Ansible apply (git play only):
 

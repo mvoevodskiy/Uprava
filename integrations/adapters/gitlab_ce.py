@@ -45,15 +45,31 @@ class GitLabCeClient:
             return await client.request(method, url)
 
     async def health(self) -> dict[str, Any]:
-        """Probe Omnibus readiness. No auth required for ``/-/health``."""
+        """Probe Omnibus readiness without a bot token.
+
+        ``/-/health`` is localhost-only by default (GitLab monitoring whitelist).
+        From LAN we accept ``/`` with HTTP 200/302 as healthy (OWNER-PREP LAN HTTP).
+        """
         response = await self._request("GET", "/-/health")
-        ok = response.status_code == 200
-        body = (response.text or "").strip()
+        if response.status_code == 200:
+            body = (response.text or "").strip()
+            return {
+                "ok": True,
+                "status_code": response.status_code,
+                "body": body,
+                "base_url": self.base_url,
+                "probe": "/-/health",
+            }
+        # Remote LAN: monitoring endpoints often 404 outside whitelist — fall back to UI root.
+        root = await self._request("GET", "/")
+        ok = root.status_code in {200, 302}
         return {
             "ok": ok,
-            "status_code": response.status_code,
-            "body": body,
+            "status_code": root.status_code,
+            "body": (root.text or "").strip()[:200],
             "base_url": self.base_url,
+            "probe": "/",
+            "health_endpoint_status": response.status_code,
         }
 
     async def version(self) -> dict[str, Any]:
