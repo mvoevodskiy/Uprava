@@ -115,11 +115,14 @@ class AgentRuntimeService:
             meta["enable_external_read"] = bool(request.enable_external_read)
             meta["initiative_type"] = initiative_type
             meta["agent_id"] = str(task.assigned_agent_id)
-            # Coding path: explicit metadata.enable_coding or settings.enable_coding_workers.
-            enable_coding = bool(
-                (request.metadata or {}).get("enable_coding")
-                or settings.enable_coding_workers
-            )
+            # Coding path: explicit metadata.enable_coding wins (incl. False);
+            # otherwise fall back to settings.enable_coding_workers.
+            # IMPORTANT: `bool(meta.get(...) or settings)` would ignore explicit False.
+            meta_coding = (request.metadata or {}).get("enable_coding")
+            if meta_coding is None:
+                enable_coding = bool(settings.enable_coding_workers)
+            else:
+                enable_coding = bool(meta_coding)
             meta["enable_coding"] = enable_coding
             s22_tool = (request.metadata or {}).get("section22_tool_id")
             s22_payload = (request.metadata or {}).get("section22_payload") or {}
@@ -373,6 +376,13 @@ class AgentRuntimeService:
             else:
                 from orchestration.langgraph.owner_directed import run_owner_directed
 
+                # CEO Chat: owner turn text from TaskRun metadata into model node
+                factory_meta = get_session_factory()
+                async with factory_meta as session:
+                    run_row = await session.get(TaskRun, task_run_id)
+                    rm = dict(run_row.metadata_json or {}) if run_row is not None else {}
+                if rm.get("ceo_chat") and rm.get("message"):
+                    run_kwargs["ceo_message"] = str(rm.get("message"))
                 result = await run_owner_directed(**run_kwargs)
             if cancel_flag.is_set() or (result or {}).get("cancelled"):
                 await self._mark_cancelled(task_run_id)
@@ -477,6 +487,22 @@ class AgentRuntimeService:
         exc = task.exception() if not task.cancelled() else None
         if exc is not None:
             logger.debug("background run %s finished with error: %s", run_id, exc)
+
+    async def await_run(
+        self, run_id: uuid.UUID, *, timeout: float = 60.0
+    ) -> RunStatus:
+        """Wait for background graph (CEO Chat sync turn). Returns inspect snapshot."""
+        bg = self._bg_tasks.get(run_id)
+        if bg is not None and not bg.done():
+            try:
+                await asyncio.wait_for(asyncio.shield(bg), timeout=timeout)
+            except TimeoutError:
+                logger.info("await_run timeout run_id=%s after %ss", run_id, timeout)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.debug("await_run bg error run_id=%s", run_id, exc_info=True)
+        return await self.get_status(run_id)
 
     @staticmethod
     async def _initiative_type(session: AsyncSession, task: Task) -> str | None:

@@ -35,6 +35,7 @@ class OwnerDirectedState(TypedDict, total=False):
     agent_id: str
     enable_external_read: bool
     enable_coding: bool
+    ceo_message: str
     section22_tool_id: str
     section22_payload: dict[str, Any]
     section22_approval_id: str
@@ -103,12 +104,18 @@ def _build_graph(settings: Settings):
                 if project is not None:
                     initiative_id = project.initiative_id
             # COST-01: LiteLLM + best-effort attribution (mocked in CI via mock_response).
+            ceo_msg = (state.get("ceo_message") or "").strip()
+            user_content = (
+                ceo_msg
+                if ceo_msg
+                else f"OWNER_DIRECTED summary for task {task_id}"
+            )
             resp = await llm_client.acompletion(
                 model="research-cheap",
                 messages=[
                     {
                         "role": "user",
-                        "content": f"OWNER_DIRECTED summary for task {task_id}",
+                        "content": user_content,
                     }
                 ],
                 session=session,
@@ -435,6 +442,7 @@ async def run_owner_directed(
     section22_tool_id: str | None = None,
     section22_payload: dict[str, Any] | None = None,
     enable_coding: bool = False,
+    ceo_message: str | None = None,
 ) -> dict[str, Any]:
     """Execute OWNER_DIRECTED graph; thread_id = str(task_run_id) (D-18)."""
     if cancel_flag.is_set():
@@ -450,6 +458,8 @@ async def run_owner_directed(
         "enable_external_read": bool(enable_external_read),
         "enable_coding": bool(enable_coding),
     }
+    if ceo_message:
+        initial["ceo_message"] = str(ceo_message)
     if section22_tool_id:
         initial["section22_tool_id"] = section22_tool_id
         initial["section22_payload"] = dict(section22_payload or {})

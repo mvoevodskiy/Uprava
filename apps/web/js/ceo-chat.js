@@ -244,6 +244,7 @@
         task_id: taskId,
         ceo_chat: true,
         message: text,
+        enable_coding: false,
       });
 
       /* If start conflicts (already running), try resume with latest task_run */
@@ -264,13 +265,14 @@
             task_run_id: lastRun,
             ceo_chat: true,
             message: text,
+            enable_coding: false,
           });
         }
       }
 
       if (!out.ok) {
         if (out.unauthorized) return;
-        UpravaGateway.showGatewayBanner($("error-banner"), out.parsed, {
+        var shown = UpravaGateway.showGatewayBanner($("error-banner"), out.parsed, {
           onReload: loadHistory,
           onChangeToken: function () {
             UpravaAuth.clearToken();
@@ -278,6 +280,12 @@
           },
           fallbackMessage: t("ceoChat.errorSend"),
         });
+        if (!shown) {
+          setBanner(
+            (out.parsed && out.parsed.message) || t("ceoChat.errorSend"),
+            false
+          );
+        }
         return;
       }
 

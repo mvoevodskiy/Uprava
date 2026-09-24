@@ -159,29 +159,62 @@ async def execute_runtime_start(ctx: Any, payload: dict[str, Any]) -> GatewayRes
         if prep is not None:
             return prep
     enable_er = bool(payload.get("enable_external_read", False))
+    # CEO Chat must never trigger coding workers (global ENABLE_CODING_WORKERS).
+    meta = {
+        k: v
+        for k, v in payload.items()
+        if k not in {"task_id", "enable_external_read"}
+    }
+    if ceo_chat:
+        meta["enable_coding"] = False
+        meta["ceo_chat"] = True
     try:
         handle = await _service().start_run(
             RunRequest(
                 task_id=task_id,
                 enable_external_read=enable_er,
                 actor_id=str(ctx.subject.id),
-                metadata={
-                    k: v
-                    for k, v in payload.items()
-                    if k not in {"task_id", "enable_external_read"}
-                },
+                metadata=meta,
             )
         )
         if ceo_chat:
             status = str(handle.status or "")
-            if status in {"SUCCEEDED", "COMPLETED"} and handle.message:
-                agent_body = str(handle.message)
-            else:
+            agent_body = "in_progress"
+            try:
+                done = await _service().await_run(handle.task_run_id, timeout=55.0)
+                status = str(done.status or status)
+                detail = done.detail if isinstance(done.detail, dict) else {}
+                graph = detail.get("graph_result") if isinstance(detail, dict) else None
+                if isinstance(graph, dict):
+                    out = graph.get("model_output")
+                    if out:
+                        agent_body = str(out)
+                    elif graph.get("error"):
+                        agent_body = f"Ошибка: {graph.get('error')}"
+                    elif status in {"FAILED", "failed"}:
+                        agent_body = done.error_message or "Ошибка выполнения"
+                    elif status not in {"SUCCEEDED", "COMPLETED", "succeeded"}:
+                        agent_body = "in_progress"
+                elif done.error_message:
+                    agent_body = str(done.error_message)
+                elif status in {"SUCCEEDED", "COMPLETED", "succeeded"}:
+                    agent_body = status
+            except Exception:
                 agent_body = "in_progress"
             await _finalize_ceo_chat_turn(
                 ctx,
                 task_run_id=handle.task_run_id,
                 agent_body=agent_body,
+            )
+            return ok(
+                tool_id,
+                {
+                    "task_run_id": str(handle.task_run_id),
+                    "task_id": str(handle.task_id),
+                    "status": status,
+                    "message": agent_body,
+                    "ceo_chat": True,
+                },
             )
         return ok(
             tool_id,
@@ -190,7 +223,6 @@ async def execute_runtime_start(ctx: Any, payload: dict[str, Any]) -> GatewayRes
                 "task_id": str(handle.task_id),
                 "status": handle.status,
                 "message": handle.message,
-                **({"ceo_chat": True} if ceo_chat else {}),
             },
         )
     except AgentRuntimeError as exc:

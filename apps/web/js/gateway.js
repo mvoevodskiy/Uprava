@@ -55,8 +55,15 @@
       return { httpStatus: httpStatus, status: "error410", body: body };
     }
 
-    // 409: detail may be nested GatewayResult
-    if (httpStatus === 409 && body && body.detail && typeof body.detail === "object") {
+    // 4xx: detail may be nested GatewayResult (409 conflict, 400 missing key, …)
+    if (
+      httpStatus >= 400 &&
+      httpStatus < 500 &&
+      body &&
+      body.detail &&
+      typeof body.detail === "object" &&
+      !Array.isArray(body.detail)
+    ) {
       body = body.detail;
     }
 
