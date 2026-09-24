@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 6 execute — 06-07 shop wizard complete; next 06-08
-last_updated: "2026-09-24T15:17:30.000Z"
+status: Phase 6 execute — 06-08 brief+alerts complete; next 06-09
+last_updated: "2026-09-24T15:27:47.000Z"
 progress:
   total_phases: 12
   completed_phases: 5
   total_plans: 54
-  completed_plans: 50
-  percent: 93
+  completed_plans: 51
+  percent: 94
 ---
 
 # STATE — Управа
@@ -34,13 +34,14 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 6 planned** (2026-09-24) — 11 plans (06-01..06-11) in 11 waves; RESEARCH + PATTERNS + VALIDATION; plan-check passed; D-01..D-20 + CHAT-01/02/03 covered.
 
-**Phase 6 execute** — 06-01..**06-07** complete (2026-09-24); 7/11 plans; shop wizard CHAT-02 closed; `nyquist_compliant` false until 06-11.
+**Phase 6 execute** — 06-01..**06-08** complete (2026-09-24); 8/11 plans; brief tick + resolve alerts; `nyquist_compliant` false until 06-11.
 
 ## Now
 
-- Next: **06-08** (brief + alerts) — then CEO chat / Owner UI / Nyquist…
-- Plans: `.planning/phases/06-channels-shop-intake-m5/06-*-PLAN.md` (11; 7/11 done)
+- Next: **06-09** (CEO Chat Gateway/Runtime) — then Owner UI / Nyquist…
+- Plans: `.planning/phases/06-channels-shop-intake-m5/06-*-PLAN.md` (11; 8/11 done)
 - Artifacts: SPEC 14 + CONTEXT D-01..D-20 + UI-SPEC + RESEARCH + PATTERNS + VALIDATION (`wave_0_complete: true`)
+- **06-08 done**: settings.brief.* + Core lifespan brief.daily idempotent tick; approve/deny TG/VK alerts; SPEC-11
 - **06-07 done**: shop wizard OWNER_DIRECTED + CLIENT_DELIVERY×3 via Gateway; autonomous rejected; TG+VK; CHAT-02 closed
 - **06-06 done**: PENDING → `channel.approval.notify` + TG/VK cards; callback → Gateway approve/reject; §46 D-05 race; CHAT-01 closed
 - **06-05 done**: `/v1/webhooks/telegram|vk`; opaque HMAC callbacks ≤64B; allowlist + bind /start
@@ -62,11 +63,13 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 06-08: resolve alerts in resolve_approve/reject; Core lifespan brief tick is SoT (not systemd) |
+| 2026-09-24 | 06-08: default brief slots 09:00+18:00 Europe/Moscow; key brief.daily:{date}:{slot_index} |
 | 2026-09-24 | 06-07: wiz: callback prefix for shop wizard (separate from approval HMAC) |
 | 2026-09-24 | 06-07: confirm uses Gateway initiative.create only; no task.create on messenger intake |
 | 2026-09-24 | 06-06: notify uses CHANNELS_EXECUTORS directly (no nested gateway_execute) to avoid R2 recursion |
 | 2026-09-24 | 06-06: messenger callbacks → gateway_execute_side_effect Owner; conflict → D-05 RU + deep-link |
-| 2026-09-24 | 06-06: channel.approval.alert enqueue-only; alert send deferred to 06-08 |
+| 2026-09-24 | 06-06: channel.approval.alert enqueue + send completed in 06-08 |
 | 2026-09-24 | 06-05: mapped a:{urlsafe} callback_data + HMAC row (≤64 bytes; Pitfall 1) |
 | 2026-09-24 | 06-05: pending bind in channel_dialog_sessions await_bind; bind_link registers hash |
 | 2026-09-24 | 06-04: dedicated hard_kill disable_telegram/vk + EXTERNAL_WRITE_TOOLS for messenger sends |
@@ -254,3 +257,4 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | Phase 06 P04 | 5min | 2 tasks | 9 files |
 | Phase 06 P05 | 6min | 2 tasks | 10 files |
 | Phase 06 P07 | 7min | 2 tasks | 4 files |
+| Phase 06 P08 | 9min | 2 tasks | 12 files |
