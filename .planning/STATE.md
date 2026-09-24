@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 5 in progress — 05-13 LangGraph coding OWNER_DIRECTED+CLIENT_DELIVERY complete (Wave 9)
-last_updated: "2026-09-24T09:36:30Z"
+status: Phase 5 in progress — 05-14 Owner Coding UI UAT approved; next 05-15 Nyquist
+last_updated: "2026-09-24T12:20:00Z"
 progress:
   total_phases: 12
   completed_phases: 4
   total_plans: 43
-  completed_plans: 42
-  percent: 98
+  completed_plans: 43
+  percent: 100
 ---
 
 # STATE — Управа
@@ -30,11 +30,12 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 5 planned** (2026-09-24) — 15 plans (05-01..05-15) in 11 waves; research + plan-check passed; D-01..D-42 covered.
 
-**Phase 5 execute** — 05-01..05-13 complete (2026-09-24); **13/15** plans; next **05-14** Owner UI coding.html; GitLab CE + ephemeral tokens/MR; Podman/nginx/observe; WC+stub+OH+browser; D-14 artifacts; Gateway CODING_EXECUTORS + preview.* + merge.* + OPA stage gates; orch pathGuard/ports/TTL; worker COST-01; LangGraph coding OWNER_DIRECTED+CLIENT_DELIVERY; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
+**Phase 5 execute** — 05-01..05-14 complete (2026-09-24); **14/15** plans; next **05-15** Nyquist; GitLab CE + ephemeral tokens/MR; Podman/nginx/observe; WC+stub+OH+browser; D-14 artifacts; Gateway CODING_EXECUTORS + preview.* + merge.* + OPA stage gates; orch pathGuard/ports/TTL; worker COST-01; LangGraph coding OWNER_DIRECTED+CLIENT_DELIVERY; Owner `/ui/coding.html` UAT approved; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
 
 ## Now
 
-- Next: **05-14** Owner UI coding.html (UI-SPEC) Approvals deep-link
+- Next: **05-15** Nyquist unskip + VALIDATION sign-off
+- **05-14 done**: Owner Coding Jobs UI UAT approved (list/preview/destroy/Approvals deep-link; nav Задания)
 - **05-13 done**: LangGraph coding.execute on OWNER_DIRECTED + CLIENT_DELIVERY (CODE-01/02 / D-24); two_types green
 - **05-12 done**: coding.merge.request/execute + OPA stage Approvals (CODE-04); record_worker_cost/infra (COST-01 / D-27/D-28)
 - **05-10 done**: ephemeral Project Access Tokens + SecretReference + trusted `ensure_merge_request` (CODE-05 / D-20/D-21/D-42); mock CI green
