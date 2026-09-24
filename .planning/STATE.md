@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 5 in progress — 05-09 orch pathGuard/ports/preview complete (Wave 6)
-last_updated: "2026-09-24T08:46:00Z"
+status: Phase 5 in progress — 05-11 OpenHands+browser sandbox complete (Wave 7)
+last_updated: "2026-09-24T08:56:30Z"
 progress:
   total_phases: 12
   completed_phases: 4
   total_plans: 43
-  completed_plans: 38
-  percent: 88
+  completed_plans: 39
+  percent: 91
 ---
 
 # STATE — Управа
@@ -30,11 +30,12 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 5 planned** (2026-09-24) — 15 plans (05-01..05-15) in 11 waves; research + plan-check passed; D-01..D-42 covered.
 
-**Phase 5 execute** — 05-01..05-09 complete (2026-09-24); **9/15** plans; GitLab CE on `uprava-git`; Podman/nginx/observe roles live; WC+stub+D-14 artifacts; Gateway CODING_EXECUTORS + preview.* + OPA; orch sidecar pathGuard/ports/TTL on staging; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
+**Phase 5 execute** — 05-01..05-09 + **05-11** complete (2026-09-24); **10/15** plans (05-10 still open); GitLab CE on `uprava-git`; Podman/nginx/observe roles live; WC+stub+OH+browser adapters; D-14 artifacts; Gateway CODING_EXECUTORS + preview.* + OPA; orch sidecar pathGuard/ports/TTL on staging; Alembic `0005_coding_jobs` at head; `nyquist_compliant` false until 05-15.
 
 ## Now
 
 - Next: **05-10** GitLab ephemeral tokens + MR trusted adapter (CODE-05)
+- **05-11 done**: OpenHands 1.16.0 + Playwright browser_default; CI stub-default; OH smoke opt-in (`UPRAVA_OH_SMOKE=1`)
 - **05-09 done**: orch pathGuard/ports/preview on staging; worker path_guard; Gateway preview.*; CODE-03
 - **05-08 done**: CODING_EXECUTORS live; kill switches; stub Gateway→job FSM; OPA gateway_domain_tools + seed
 - **05-07 done**: WC FastAPI + leases/orphan/cancel; stub CodingRuntime; Core WcClient; job callbacks; ARTIFACTS_ROOT presign/put/get
@@ -55,6 +56,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-24 | 05-11: OH as per-job container (no docker.sock); headless `--override-with-envs` + LiteLLM-only env (D-07/D-40) |
+| 2026-09-24 | 05-11: Browser CI MockRuntime + about:blank report; Playwright pin `v1.48.0-jammy` (D-15) |
 | 2026-09-24 | 05-09: Orch sidecar on uprava-staging only; Core orch_base_url → 192.168.33.213:9090 (D-09) |
 | 2026-09-24 | 05-09: pathGuard on workers Python + orch HTTP (D-17); Owner approved fastify+zod |
 | 2026-09-24 | 05-08: Stub completes Core Job SUCCEEDED in-process after WC create; meta.wc_job_id for cancel |
@@ -198,3 +201,4 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | Phase 05 P07 | 98min | 3 tasks | 25 files |
 | Phase 05 P08 | 6min | 2 tasks | 8 files |
 | Phase 05 P09 | 10min | 3 tasks | 28 files |
+| Phase 05 P11 | 7min | 2 tasks | 14 files |
