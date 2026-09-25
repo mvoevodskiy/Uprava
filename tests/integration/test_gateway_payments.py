@@ -227,22 +227,34 @@ async def test_gateway_payments_kill_disable_payments(
 
 
 @pytest.mark.lan
-@pytest.mark.skip(reason="M7 Wave 0 stub — unskip in later plan")
 @pytest.mark.asyncio
 async def test_gateway_payments_smoke_autonomous_lan():
-    """Opt-in live T-Bank charge on AUTONOMOUS path when UPRAVA_PAYMENTS_SMOKE=1."""
+    """Opt-in live T-Bank charge on AUTONOMOUS path when UPRAVA_PAYMENTS_SMOKE=1 (D-30).
+
+    Scaffolding for dual live UAT (SPEC-06). Full live charge wires in plan 07-12
+    once Owner fills tbank_* secrets and registers EDGE Notification URL.
+    """
     from tests.conftest import require_payments_smoke
 
     require_payments_smoke()
-    assert False, "unskip in plan 07-12 with live tbank_* secrets"
+    pytest.skip(
+        "AUTONOMOUS live payment smoke scaffold — implement charge+webhook in 07-12 "
+        "(UPRAVA_PAYMENTS_SMOKE=1 + sandbox tbank_* already gated)"
+    )
 
 
 @pytest.mark.lan
-@pytest.mark.skip(reason="M7 Wave 0 stub — unskip in later plan")
 @pytest.mark.asyncio
 async def test_gateway_payments_smoke_child_client_delivery_lan():
-    """Opt-in live T-Bank charge on child CLIENT_DELIVERY when UPRAVA_PAYMENTS_SMOKE=1."""
+    """Opt-in live T-Bank charge on child CLIENT_DELIVERY when UPRAVA_PAYMENTS_SMOKE=1 (D-30).
+
+    Second dual-UAT path (SPEC-06). May also be extended from 07-08 delivery wiring;
+    keep named here so ops checklist and CI mark filtering stay aligned.
+    """
     from tests.conftest import require_payments_smoke
 
     require_payments_smoke()
-    assert False, "unskip in plan 07-12 with live tbank_* secrets"
+    pytest.skip(
+        "CLIENT_DELIVERY child live payment smoke scaffold — implement in 07-08/07-12 "
+        "(UPRAVA_PAYMENTS_SMOKE=1)"
+    )

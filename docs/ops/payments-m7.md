@@ -1,6 +1,6 @@
 # Payments M7 — T-Bank (Т-Банк) secrets & kills (Phase 7 D-08..D-12)
 
-**Updated:** 2026-09-25 (PSP switched Tochka → **T-Bank**)  
+**Updated:** 2026-09-25 (PSP switched Tochka → **T-Bank**; 07-05 webhook + dual smoke scaffolding)  
 **Host:** Core (`uprava-core`) — PSP plaintext only in runtime env from SOPS, never in Git / Agent / workers.
 
 ## Owner decisions
