@@ -7,6 +7,7 @@
     "coding": "Задания",
     "channels": "Каналы",
     "ceoChat": "CEO Chat",
+    "finance": "Финансы",
     "ariaLabel": "Интерфейс владельца"
   },
   "common": {
@@ -18,6 +19,7 @@
     "tokenBodyCoding": "Вставьте токен Owner API, чтобы смотреть задания coding и превью.",
     "tokenBodyChannels": "Вставьте токен Owner API, чтобы управлять каналами и расписанием сводки.",
     "tokenBodyCeoChat": "Вставьте токен Owner API, чтобы открыть CEO Chat.",
+    "tokenBodyFinance": "Вставьте токен Owner API, чтобы открыть финансы коммерческого портфеля.",
     "errorLoad": "Не удалось загрузить данные. Проверьте токен и сеть, затем обновите.",
     "error401": "Токен отклонён. Введите действительный токен Owner API.",
     "errorGeneric": "Действие не выполнено. Повторите попытку или проверьте журнал аудита.",
@@ -63,6 +65,76 @@
       "briefSaved": "Расписание сводки сохранено"
     },
     "errorLoad": "Не удалось загрузить каналы. Проверьте токен и сеть, затем обновите."
+  },
+  "finance": {
+    "title": "Финансы",
+    "metrics": {
+      "heading": "Метрики портфеля"
+    },
+    "commercial": {
+      "heading": "Коммерческий портфель",
+      "helper": "Метрики по подтверждённым оплатам и AI-затратам коммерческих инициатив. Пустые значения показываются как 0."
+    },
+    "owner": {
+      "disclaimer": "Траты Owner-directed не входят в AI Cost Ratio коммерческого портфеля и не запускают stop-loss."
+    },
+    "nullAsZero": "Пустые значения показываются как 0.",
+    "ratio": {
+      "label": "Текущий AI Cost Ratio"
+    },
+    "metricKeyIndex": "finance.metric.revenue finance.metric.margin finance.metric.aiCost finance.metric.aiCostRatio finance.metric.cac finance.metric.conversion finance.metric.pipeline finance.metric.refunds finance.metric.payback finance.metric.capitalEfficiency finance.metric.developmentCostPerDelivery",
+    "metric": {
+      "revenue": "Выручка",
+      "revenueFormula": "Сумма подтверждённых оплат (ledger), ₽",
+      "margin": "Маржа",
+      "marginFormula": "Выручка минус коммерческие затраты, ₽",
+      "aiCost": "AI-затраты",
+      "aiCostFormula": "Модель + worker/sandbox/preview + связанные tool costs коммерции, ₽",
+      "aiCostRatio": "AI Cost Ratio",
+      "aiCostRatioFormula": "AI-затраты / выручка; порог по умолчанию 25%",
+      "cac": "CAC",
+      "cacFormula": "Стоимость привлечения клиента, ₽",
+      "conversion": "Конверсия",
+      "conversionFormula": "Доля успешных конверсий воронки",
+      "pipeline": "Pipeline",
+      "pipelineFormula": "Объём/число сделок в воронке",
+      "refunds": "Возвраты",
+      "refundsFormula": "Сумма возвратов в ledger, ₽",
+      "payback": "Окупаемость",
+      "paybackFormula": "Срок окупаемости (единица с сервера)",
+      "capitalEfficiency": "Эффективность капитала",
+      "capitalEfficiencyFormula": "Показатель эффективности капитала",
+      "developmentCostPerDelivery": "Себестоимость поставки",
+      "developmentCostPerDeliveryFormula": "Development cost на одну DELIVERY, ₽"
+    },
+    "threshold": {
+      "heading": "Порог AI Cost Ratio",
+      "label": "Порог, %",
+      "helper": "При превышении — hard-block новых коммерческих расходов и outbound; scale только через согласование.",
+      "save": "Сохранить порог"
+    },
+    "toast": {
+      "thresholdSaved": "Порог AI Cost Ratio сохранён"
+    },
+    "stopLoss": {
+      "heading": "Stop-loss и ограничения",
+      "ok": "В норме",
+      "breach": "Превышен порог",
+      "hardBlock": "Блокировка расходов",
+      "killPayments": "Оплаты отключены (kill)",
+      "killOutbound": "Исходящие отключены (kill)"
+    },
+    "openApproval": "Открыть согласование",
+    "proposals": {
+      "heading": "Предложения scale / pivot / close",
+      "empty": {
+        "heading": "Нет предложений",
+        "body": "Когда CEO или stop-loss создаст proposal, оно появится здесь со ссылкой на согласование."
+      }
+    },
+    "reload": "Обновить финансы",
+    "errorLoad": "Не удалось загрузить финансы. Проверьте токен и сеть, затем обновите.",
+    "errorSaveThreshold": "Не удалось сохранить порог. Повторите попытку или проверьте журнал аудита."
   },
   "ceoChat": {
     "title": "CEO Chat",
@@ -395,6 +467,17 @@
       "FAILED": "Ошибка",
       "CANCELLED": "Отменено",
       "ORPHANED": "Потеряно (orphan)"
+    },
+    "proposalType": {
+      "scale": "Масштабирование",
+      "pivot": "Пивот",
+      "close": "Закрытие",
+      "pause": "Пауза"
+    },
+    "proposalStatus": {
+      "pending_approval": "Ожидает согласования",
+      "rejected": "Отклонено",
+      "executed": "Исполнено"
     }
   }
 }

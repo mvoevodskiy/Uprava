@@ -566,3 +566,47 @@ textarea {
   resize: vertical;
 }
 
+/* Finance (§15.1 MetricPanel) */
+.metric-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.metric-row {
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--border);
+}
+
+.metric-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.metric-value {
+  font-size: var(--body);
+  font-weight: 400;
+  line-height: 1.4;
+  margin: var(--space-xs) 0;
+}
+
+.stop-loss-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+}
+
+.destructive-text {
+  color: var(--destructive);
+}
+
+.finance-proposal-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  width: 100%;
+  text-align: left;
+}
+

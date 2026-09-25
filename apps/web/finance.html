@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="finance.title"></title>
+    <link rel="stylesheet" href="css/approvals.css" />
+  </head>
+  <body data-page="finance">
+    <main class="page">
+      <nav class="nav" data-i18n-aria-label="nav.ariaLabel">
+        <a href="approvals.html" data-i18n="nav.approvals"></a>
+        <a href="policies.html" data-i18n="nav.policies"></a>
+        <a href="initiatives.html" data-i18n="nav.initiatives"></a>
+        <a href="agents.html" data-i18n="nav.agents"></a>
+        <a href="coding.html" data-i18n="nav.coding"></a>
+        <a href="channels.html" data-i18n="nav.channels"></a>
+        <a href="ceo-chat.html" data-i18n="nav.ceoChat"></a>
+        <a href="finance.html" aria-current="page" data-i18n="nav.finance"></a>
+      </nav>
+
+      <h1 class="page-title" data-i18n="finance.title"></h1>
+
+      <section id="token-gate" class="token-gate surface" hidden>
+        <h2 class="section-title" data-i18n="common.tokenHeading"></h2>
+        <p class="helper" data-i18n="common.tokenBodyFinance"></p>
+        <div id="token-error" class="error-banner" hidden></div>
+        <form id="token-form">
+          <div class="field">
+            <label class="label" for="token-input" data-i18n="common.tokenLabel"></label>
+            <input
+              id="token-input"
+              name="token"
+              type="password"
+              autocomplete="off"
+              required
+            />
+          </div>
+          <button type="submit" class="btn btn-primary" data-i18n="common.saveToken"></button>
+        </form>
+      </section>
+
+      <div id="app-main" hidden>
+        <div id="error-banner" class="error-banner" hidden></div>
+        <div id="status-toast" class="status-toast" aria-live="polite"></div>
+
+        <div class="section-head">
+          <h2 class="section-title" data-i18n="finance.commercial.heading"></h2>
+          <button
+            id="btn-reload"
+            type="button"
+            class="btn btn-secondary"
+            data-i18n="finance.reload"
+          ></button>
+        </div>
+        <p class="helper" data-i18n="finance.commercial.helper"></p>
+        <p class="helper" data-i18n="finance.owner.disclaimer"></p>
+
+        <section
+          id="stop-loss-section"
+          aria-labelledby="stop-loss-heading"
+          class="surface card-section"
+        >
+          <h2
+            id="stop-loss-heading"
+            class="section-title"
+            data-i18n="finance.stopLoss.heading"
+          ></h2>
+          <div id="stop-loss-status" class="stop-loss-status"></div>
+          <p id="stop-loss-approval" class="helper" hidden></p>
+        </section>
+
+        <section
+          aria-labelledby="metrics-heading"
+          class="surface card-section"
+        >
+          <h2
+            id="metrics-heading"
+            class="section-title"
+            data-i18n="finance.metrics.heading"
+          ></h2>
+          <div id="metric-panel" class="metric-panel"></div>
+        </section>
+
+        <section
+          aria-labelledby="threshold-heading"
+          class="surface card-section"
+        >
+          <h2
+            id="threshold-heading"
+            class="section-title"
+            data-i18n="finance.threshold.heading"
+          ></h2>
+          <p class="helper" data-i18n="finance.threshold.helper"></p>
+          <form id="threshold-form">
+            <div class="field">
+              <span class="label" data-i18n="finance.ratio.label"></span>
+              <div id="ratio-display" class="metric-value"></div>
+            </div>
+            <div class="field">
+              <label
+                class="label"
+                for="threshold-input"
+                data-i18n="finance.threshold.label"
+              ></label>
+              <input
+                id="threshold-input"
+                name="threshold_percent"
+                type="text"
+                inputmode="decimal"
+                required
+              />
+            </div>
+            <button
+              id="btn-threshold-save"
+              type="submit"
+              class="btn btn-primary"
+              data-i18n="finance.threshold.save"
+            ></button>
+          </form>
+        </section>
+
+        <section aria-labelledby="proposals-heading" class="card-section">
+          <h2
+            id="proposals-heading"
+            class="section-title"
+            data-i18n="finance.proposals.heading"
+          ></h2>
+          <div id="proposals-empty" class="empty-state" hidden>
+            <h2 data-i18n="finance.proposals.empty.heading"></h2>
+            <p data-i18n="finance.proposals.empty.body"></p>
+          </div>
+          <ul id="proposals-list" class="pending-list" hidden></ul>
+        </section>
+      </div>
+    </main>
+    <script src="js/auth.js"></script>
+    <script src="js/tool-map.js"></script>
+    <script src="js/gateway.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/finance.js"></script>
+  </body>
+</html>
