@@ -73,8 +73,9 @@ async def test_payments_ledger_invoice_idempotent():
     suffix = uuid.uuid4().hex[:8]
     idem = f"inv-idem-{suffix}"
     async with factory() as session:
+        payment_id = f"inv-{suffix}"
         _init, project, tbank, http_client, mock = await _commercial_project(
-            session, name=f"pay-inv-{suffix}", payment_id="1000000001"
+            session, name=f"pay-inv-{suffix}", payment_id=payment_id
         )
         first = await create_invoice(
             session,
@@ -98,7 +99,7 @@ async def test_payments_ledger_invoice_idempotent():
 
     await http_client.aclose()
     assert first.id == second.id
-    assert first.psp_payment_id == "1000000001"
+    assert first.psp_payment_id == payment_id
     assert first.payment_url
     assert len(mock.init_calls) == 1
     assert mock.init_calls[0]["Amount"] == 150_000
@@ -112,7 +113,7 @@ async def test_payments_ledger_confirm_idempotent():
     suffix = uuid.uuid4().hex[:8]
     async with factory() as session:
         _init, project, tbank, http_client, _mock = await _commercial_project(
-            session, name=f"pay-cfm-{suffix}", payment_id="2000000002"
+            session, name=f"pay-cfm-{suffix}", payment_id=f"cfm-{suffix}"
         )
         invoice = await create_invoice(
             session,
@@ -150,7 +151,7 @@ async def test_payments_ledger_refund_idempotent():
     refund_key = f"ref-{suffix}"
     async with factory() as session:
         _init, project, tbank, http_client, mock = await _commercial_project(
-            session, name=f"pay-ref-{suffix}", payment_id="3000000003"
+            session, name=f"pay-ref-{suffix}", payment_id=f"ref-{suffix}"
         )
         invoice = await create_invoice(
             session,

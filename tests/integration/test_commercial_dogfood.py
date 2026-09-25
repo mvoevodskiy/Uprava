@@ -386,6 +386,7 @@ async def test_commercial_dogfood_sponsored_mr_approval_gate():
         await wc_http.aclose()
         await opa_http.aclose()
         app.dependency_overrides.clear()
+        os.environ.pop("ENABLE_CODING_WORKERS", None)
         get_settings.cache_clear()
         reset_registry_for_tests()
         reset_runtime_service_for_tests()

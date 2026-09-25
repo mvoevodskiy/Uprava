@@ -87,7 +87,7 @@ async def test_payment_refund_within_authority():
         invoice, http_client = await _paid_invoice(
             session,
             name=f"auth-ok-{suffix}",
-            payment_id="4000000004",
+            payment_id=f"auth-ok-{suffix}",
             amount_minor=200_000,
         )
         result = await ledger_refund(
@@ -115,7 +115,7 @@ async def test_payment_refund_above_authority_requires_approval():
         invoice, http_client = await _paid_invoice(
             session,
             name=f"auth-hi-{suffix}",
-            payment_id="5000000005",
+            payment_id=f"auth-hi-{suffix}",
             amount_minor=250_000,
         )
         result = await ledger_refund(

@@ -46,6 +46,8 @@ from tests.conftest import gateway_execute, issue_agent_token
 
 def _settings() -> Settings:
     get_settings.cache_clear()
+    # Pin coding off — earlier suites may leave ENABLE_CODING_WORKERS=true in env
+    # (dogfood / coding_kernel), which would hit live WC and fail SSL in happy path.
     return Settings(
         disable_all_external_writes=False,
         disable_financial_actions=False,
@@ -53,6 +55,7 @@ def _settings() -> Settings:
         disable_self_modification=False,
         disable_production_deploy=False,
         disable_outbound_network=False,
+        enable_coding_workers=False,
         owner_api_token="dev-owner-token",
         opa_url="http://opa.test",
         external_read_mode="fixture",
@@ -68,6 +71,10 @@ def auth_headers() -> dict[str, str]:
 @pytest.fixture
 async def runtime_client(opa_mock_transport):
     """ASGI client + in-process PolicyService override for Runtime→Gateway."""
+    # Isolate from Phase 5/7 coding suites that leave ENABLE_CODING_WORKERS=true.
+    os.environ.pop("ENABLE_CODING_WORKERS", None)
+    os.environ.pop("WC_BASE_URL", None)
+    os.environ.pop("WC_SERVICE_TOKEN", None)
     reset_registry_for_tests()
     reset_runtime_service_for_tests()
     reset_checkpointer_for_tests()
@@ -286,10 +293,14 @@ async def test_owner_directed_happy_path(runtime_client, auth_headers):
 
 @pytest.mark.asyncio
 async def test_owner_directed_unsupported_type(runtime_client, auth_headers):
-    """Non-supported initiative start → explicit unsupported deny (D-24 / CODE-01)."""
+    """Non-supported initiative start → explicit unsupported deny (D-24 / CODE-01).
+
+    Phase 7 supports AUTONOMOUS_COMMERCIAL / OWNER_SPONSORED_COMMERCIAL; use
+    INTERNAL_CAPABILITY as the remaining unsupported type for this deny contract.
+    """
     client, _ = runtime_client
     task_id, agent_id, _ = await _seed_owner_directed_task(
-        initiative_type="AUTONOMOUS_COMMERCIAL"
+        initiative_type="INTERNAL_CAPABILITY"
     )
     assert agent_id is not None
 
@@ -303,7 +314,7 @@ async def test_owner_directed_unsupported_type(runtime_client, auth_headers):
     body = start.json()
     assert body["status"] == "deny"
     assert body.get("code") == "unsupported"
-    assert "AUTONOMOUS_COMMERCIAL" in (body.get("message") or "")
+    assert "INTERNAL_CAPABILITY" in (body.get("message") or "")
 
     factory = get_session_factory()
     async with factory() as session:

@@ -226,43 +226,156 @@ async def test_gateway_payments_kill_disable_payments(
         reset_registry_for_tests()
 
 
+def _live_tbank_settings() -> Settings:
+    """Settings for opt-in live smoke — credentials from env / Settings only."""
+    get_settings.cache_clear()
+    base = get_settings()
+    terminal = (base.tbank_terminal_key or os.environ.get("TBANK_TERMINAL_KEY") or "").strip()
+    password = (base.tbank_password or os.environ.get("TBANK_PASSWORD") or "").strip()
+    assert terminal, "TBANK_TERMINAL_KEY required when UPRAVA_PAYMENTS_SMOKE=1"
+    assert password, "TBANK_PASSWORD required when UPRAVA_PAYMENTS_SMOKE=1"
+    sandbox_raw = (
+        os.environ.get("TBANK_SANDBOX")
+        or ("true" if base.tbank_sandbox else "false")
+    ).strip().lower()
+    return Settings(
+        disable_all_external_writes=False,
+        disable_financial_actions=False,
+        disable_workers=False,
+        disable_self_modification=False,
+        disable_production_deploy=False,
+        disable_outbound_network=False,
+        disable_telegram=True,
+        disable_vk=True,
+        disable_payments=False,
+        tbank_sandbox=sandbox_raw in {"1", "true", "yes"},
+        tbank_terminal_key=terminal,
+        tbank_password=password,
+        owner_api_token="dev-owner-token",
+        opa_url="http://opa.test",
+        payment_refund_authority_minor=100_000,
+    )
+
+
+async def _smoke_invoice_and_confirm(
+    *,
+    project_id: uuid.UUID,
+    settings: Settings,
+    opa_mock_transport,
+    auth_headers: dict[str, str],
+    label: str,
+) -> None:
+    """Live Init via Gateway + Core Notification webhook confirm (small amount)."""
+    from integrations.payments.tbank import compute_token
+    from domain.tools.executors import payments as payments_mod
+
+    reset_registry_for_tests()
+    get_settings.cache_clear()
+    app, opa_http = await _gateway_app(settings, opa_mock_transport)
+    # No MockTransport override — real T-Bank HTTP (sandbox by default).
+    payments_mod.set_tbank_client_override(None)
+
+    amount_minor = 1_000  # 10 RUB — Owner UAT minimum
+    idem = f"smoke-{label}-{uuid.uuid4().hex}"
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            resp = await gateway_execute(
+                client,
+                "payment.create_invoice",
+                {
+                    "project_id": str(project_id),
+                    "amount_minor": amount_minor,
+                    "idempotency_key": idem,
+                },
+                headers=auth_headers,
+                idempotency_key=idem,
+            )
+            assert resp.status_code == 200, resp.text
+            body = resp.json()
+            assert body["status"] == "ok", body
+            result = body["result"]
+            payment_id = result["psp_payment_id"]
+            assert payment_id
+            assert result.get("payment_url")
+            _assert_no_secret_leak(
+                body, settings.tbank_password, settings.tbank_terminal_key
+            )
+
+            notify: dict[str, Any] = {
+                "TerminalKey": settings.tbank_terminal_key,
+                "OrderId": f"smoke-{payment_id}",
+                "Success": True,
+                "Status": "CONFIRMED",
+                "PaymentId": payment_id,
+                "Amount": amount_minor,
+                "ErrorCode": "0",
+            }
+            notify["Token"] = compute_token(notify, settings.tbank_password)
+            wh = await client.post("/v1/webhooks/payments/tbank", json=notify)
+            assert wh.status_code == 200, wh.text
+            assert wh.text == "OK"
+
+        factory = get_session_factory()
+        async with factory() as session:
+            project = await session.get(Project, project_id)
+            assert project is not None
+            assert project.payment_status == "paid"
+    finally:
+        payments_mod.set_tbank_client_override(None)
+        await opa_http.aclose()
+        app.dependency_overrides.clear()
+        reset_registry_for_tests()
+        get_settings.cache_clear()
+
+
 @pytest.mark.lan
 @pytest.mark.asyncio
-async def test_gateway_payments_smoke_autonomous_lan():
-    """Opt-in live T-Bank charge on AUTONOMOUS path when UPRAVA_PAYMENTS_SMOKE=1 (D-30).
+async def test_gateway_payments_smoke_autonomous_lan(
+    opa_mock_transport, auth_headers
+):
+    """Opt-in live T-Bank Init+webhook on AUTONOMOUS when UPRAVA_PAYMENTS_SMOKE=1 (D-30).
 
-    Scaffolding for dual live UAT (SPEC-06). Full live charge wires in plan 07-12
-    once Owner fills tbank_* secrets and registers EDGE Notification URL.
+    Requires TBANK_TERMINAL_KEY + TBANK_PASSWORD (sandbox preferred). CI excludes
+    via ``-m "not lan"`` — never live charge by default.
     """
     from tests.conftest import require_payments_smoke
 
     require_payments_smoke()
-    pytest.skip(
-        "AUTONOMOUS live payment smoke scaffold — implement charge+webhook in 07-12 "
-        "(UPRAVA_PAYMENTS_SMOKE=1 + sandbox tbank_* already gated)"
+    settings = _live_tbank_settings()
+    project_id = await _seed_commercial_project(
+        name=f"smoke-auto-{uuid.uuid4().hex[:8]}"
+    )
+    await _smoke_invoice_and_confirm(
+        project_id=project_id,
+        settings=settings,
+        opa_mock_transport=opa_mock_transport,
+        auth_headers=auth_headers,
+        label="autonomous",
     )
 
 
 @pytest.mark.lan
 @pytest.mark.asyncio
-async def test_gateway_payments_smoke_child_client_delivery_lan():
-    """Opt-in live T-Bank charge on child CLIENT_DELIVERY when UPRAVA_PAYMENTS_SMOKE=1 (D-30).
+async def test_gateway_payments_smoke_child_client_delivery_lan(
+    opa_mock_transport, auth_headers
+):
+    """Opt-in live T-Bank Init+webhook on child CLIENT_DELIVERY (D-30 / SPEC-06).
 
-    Dual-UAT path (SPEC-06 / 07-08): system-path ``create_autonomous_pipeline_child``
-    then invoice on the child Project. Full live charge+webhook completes in 07-12
-    once Owner fills tbank_* secrets and registers EDGE Notification URL.
+    System-path ``create_autonomous_pipeline_child`` then invoice on child Project.
     """
     from tests.conftest import require_payments_smoke
+    from domain.initiatives.service import create_autonomous_pipeline_child
 
     require_payments_smoke()
+    settings = _live_tbank_settings()
 
-    # Prove system-path child CLIENT_DELIVERY (D-23) before live PSP charge.
     factory = get_session_factory()
     suffix = uuid.uuid4().hex[:8]
     async with factory() as session:
         await seed_profiles(session)
-        from domain.initiatives.service import create_autonomous_pipeline_child
-
         child = await create_autonomous_pipeline_child(
             session,
             name=f"smoke-child-cd-{suffix}",
@@ -279,9 +392,12 @@ async def test_gateway_payments_smoke_child_client_delivery_lan():
         ).scalar_one()
         assert project.payment_status == "unpaid"
         child_project_id = project.id
+        await session.commit()
 
-    assert child_project_id
-    pytest.skip(
-        "CLIENT_DELIVERY child live payment smoke — charge+webhook in 07-12 "
-        f"(child project {child_project_id}; UPRAVA_PAYMENTS_SMOKE=1)"
+    await _smoke_invoice_and_confirm(
+        project_id=child_project_id,
+        settings=settings,
+        opa_mock_transport=opa_mock_transport,
+        auth_headers=auth_headers,
+        label="client_delivery",
     )
