@@ -107,7 +107,10 @@ class Settings(BaseSettings):
     social_network: str = "generic"
     # AI Cost Ratio threshold in basis points (2500 = 25%); D-18
     commercial_ai_cost_ratio_threshold_bps: int = 2500
+    # Q3 / D-21: hard-block commercial external/financial spends + outbound
     commercial_external_spend_blocked: bool = False
+    # Hard spend budget (AI cost total_minor); 0 = disabled (ratio-only breach)
+    commercial_hard_budget_minor: int = 0
     # Refund authority without Approval (1000 RUB = 100000 minor); D-31
     payment_refund_authority_minor: int = 100000
 

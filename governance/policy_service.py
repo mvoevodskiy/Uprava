@@ -40,6 +40,8 @@ def kill_flags_from_settings(settings: Settings) -> dict[str, bool]:
         "disable_telegram": settings.disable_telegram,
         "disable_vk": settings.disable_vk,
         "disable_payments": settings.disable_payments,
+        # Phase 7 stop-loss hard-block (Q3 / D-21)
+        "commercial_external_spend_blocked": settings.commercial_external_spend_blocked,
     }
 
 
@@ -64,6 +66,14 @@ def hard_kill_applies(settings: Settings, action_type: str) -> bool:
         return True
     # Phase 7 payments kill (D-12) — distinct from disable_financial_actions
     if settings.disable_payments and action_type in PAYMENT_TOOLS:
+        return True
+    # Phase 7 stop-loss hard-block (D-21 / Q3) — commercial spend + outbound + payments
+    if settings.commercial_external_spend_blocked and (
+        action_type in FINANCIAL_TOOLS
+        or action_type in PAYMENT_TOOLS
+        or action_type in OUTBOUND_NETWORK_TOOLS
+        or action_type in {"avito.send", "web.publish", "marketplace.send", "social.send"}
+    ):
         return True
     return False
 

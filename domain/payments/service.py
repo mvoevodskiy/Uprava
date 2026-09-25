@@ -261,6 +261,13 @@ async def confirm_payment(
             "amount_minor": confirm_amount,
         },
     )
+    # D-20: evaluate stop-loss after payment confirm write (soft-fail)
+    try:
+        from domain.economics.stop_loss import evaluate_commercial_stop_loss
+
+        await evaluate_commercial_stop_loss(session)
+    except Exception:
+        pass
     return entry
 
 

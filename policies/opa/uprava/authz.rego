@@ -17,6 +17,7 @@
 #   disable_telegram            → telegram.send (Phase 6 / D-18)
 #   disable_vk                  → vk.send (Phase 6 / D-18)
 #   disable_payments            → payment.* (Phase 7 / D-12; distinct from disable_financial_actions)
+#   commercial_external_spend_blocked → financial + payment + outbound (Phase 7 stop-loss Q3/D-21)
 #
 # Data path: data.uprava.approval_matrix[action_type] (PUT /v1/data/uprava/approval_matrix).
 # Repo seed JSON is reference only — DB is SoT (D-14).
@@ -98,6 +99,9 @@ gateway_domain_tools := {
 	"social.send",
 	"proposal.create",
 	"proposal.apply",
+	"proposal.list",
+	"proposal.get",
+	"proposal.execute",
 }
 
 # Mutating / external-write class (§22 tools blocked by disable_all_external_writes).
@@ -212,6 +216,22 @@ killed if {
 killed if {
 	input.kill_flags.disable_payments == true
 	payment_tools[input.action.tool]
+}
+
+# Phase 7 stop-loss hard-block (Q3 / D-21) — fail-closed commercial spends + outbound
+killed if {
+	input.kill_flags.commercial_external_spend_blocked == true
+	financial_tools[input.action.tool]
+}
+
+killed if {
+	input.kill_flags.commercial_external_spend_blocked == true
+	payment_tools[input.action.tool]
+}
+
+killed if {
+	input.kill_flags.commercial_external_spend_blocked == true
+	outbound_network_tools[input.action.tool]
 }
 
 # D-08: empty capabilities deny for any matrix allow path; optional required_capability must match.

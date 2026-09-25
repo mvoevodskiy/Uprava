@@ -586,6 +586,19 @@ async def create_cost_attribution(
         await session.refresh(row)
     else:
         await session.flush()
+
+    # D-20: evaluate stop-loss after cost attribution write (soft-fail)
+    if initiative.initiative_type in COMMERCIAL_TYPES:
+        try:
+            from domain.economics.stop_loss import evaluate_commercial_stop_loss
+
+            await evaluate_commercial_stop_loss(
+                session, initiative_id=initiative.id
+            )
+            if commit:
+                await session.commit()
+        except Exception:
+            pass
     return row
 
 
