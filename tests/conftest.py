@@ -3,12 +3,18 @@
 OPA mock helpers use httpx.MockTransport. Documented paths (Phase 2):
 - Decision API: POST /v1/data/uprava/authz/decision
 - Data API:     PUT  /v1/data/uprava/approval_matrix
+
+Phase 7 (M7): T-Bank Acquiring + Avito MockTransport fixtures for CI.
+Live payment UAT: UPRAVA_PAYMENTS_SMOKE=1 + @pytest.mark.lan (analog UPRAVA_MESSENGER_SMOKE).
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import uuid
+from dataclasses import dataclass, field
 from typing import Any, Callable, Literal
 
 import httpx
@@ -20,6 +26,127 @@ from storage.db.session import dispose_engine, get_session_factory
 
 OPA_DECISION_PATH = "/v1/data/uprava/authz/decision"
 OPA_MATRIX_PATH = "/v1/data/uprava/approval_matrix"
+
+# T-Bank Acquiring hosts (sandbox / prod historical securepay.tinkoff.ru — verify at implement)
+TBANK_ACQUIRING_HOST = "securepay.tinkoff.ru"
+TBANK_ACQUIRING_TEST_HOST = "rest-api-test.tinkoff.ru"
+AVITO_API_HOST = "api.avito.ru"
+
+
+def require_payments_smoke() -> None:
+    """Skip unless UPRAVA_PAYMENTS_SMOKE=1 (dual live payment UAT gate)."""
+    if os.environ.get("UPRAVA_PAYMENTS_SMOKE") != "1":
+        pytest.skip("set UPRAVA_PAYMENTS_SMOKE=1 for live payment UAT")
+
+
+@dataclass
+class MockTbankTransport:
+    """CI MockTransport for T-Bank Acquiring Init / GetState (Phase 7 D-08..D-11).
+
+    Analog: integrations.channels.fixtures.MockTelegramTransport.
+    """
+
+    terminal_key: str = "test-tbank-terminal"
+    init_calls: list[dict[str, Any]] = field(default_factory=list)
+    next_payment_id: str = "1000000001"
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        host = request.url.host or ""
+        if host not in {TBANK_ACQUIRING_HOST, TBANK_ACQUIRING_TEST_HOST}:
+            return httpx.Response(404, json={"Success": False, "Message": f"host {host}"})
+        path = request.url.path.rstrip("/")
+        method = request.method.upper()
+        if method != "POST":
+            return httpx.Response(405, json={"Success": False, "Message": "method"})
+        try:
+            body = json.loads(request.content.decode("utf-8") or "{}")
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            body = {}
+        if path.endswith("/Init") or path == "/v2/Init":
+            self.init_calls.append(dict(body))
+            pid = self.next_payment_id
+            return httpx.Response(
+                200,
+                json={
+                    "Success": True,
+                    "ErrorCode": "0",
+                    "TerminalKey": body.get("TerminalKey", self.terminal_key),
+                    "Status": "NEW",
+                    "PaymentId": pid,
+                    "PaymentURL": f"https://{host}/pay/{pid}",
+                },
+            )
+        if path.endswith("/GetState") or path == "/v2/GetState":
+            return httpx.Response(
+                200,
+                json={
+                    "Success": True,
+                    "ErrorCode": "0",
+                    "Status": "CONFIRMED",
+                    "PaymentId": body.get("PaymentId", self.next_payment_id),
+                },
+            )
+        return httpx.Response(404, json={"Success": False, "Message": f"path {path}"})
+
+
+@dataclass
+class MockAvitoTransport:
+    """CI MockTransport for Avito API (commercial §16 sales adapter).
+
+    Analog: integrations.channels.fixtures.MockVkTransport.
+    """
+
+    send_calls: list[dict[str, Any]] = field(default_factory=list)
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        host = request.url.host or ""
+        if host != AVITO_API_HOST:
+            return httpx.Response(404, json={"error": f"host {host}"})
+        try:
+            body = json.loads(request.content.decode("utf-8") or "{}")
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            body = {}
+        self.send_calls.append({"method": request.method, "path": request.url.path, "body": body})
+        return httpx.Response(200, json={"ok": True, "id": "avito-mock-1"})
+
+
+def make_tbank_client(
+    mock: MockTbankTransport | None = None,
+    *,
+    sandbox: bool = True,
+) -> tuple[httpx.AsyncClient, MockTbankTransport]:
+    """Injectable AsyncClient bound to MockTbankTransport."""
+    transport_mock = mock or MockTbankTransport()
+    host = TBANK_ACQUIRING_TEST_HOST if sandbox else TBANK_ACQUIRING_HOST
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(transport_mock.handler),
+        base_url=f"https://{host}",
+    )
+    return client, transport_mock
+
+
+def make_avito_client(
+    mock: MockAvitoTransport | None = None,
+) -> tuple[httpx.AsyncClient, MockAvitoTransport]:
+    """Injectable AsyncClient bound to MockAvitoTransport."""
+    transport_mock = mock or MockAvitoTransport()
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(transport_mock.handler),
+        base_url=f"https://{AVITO_API_HOST}",
+    )
+    return client, transport_mock
+
+
+@pytest.fixture
+def tbank_mock_transport() -> MockTbankTransport:
+    """Factory-ready T-Bank MockTransport instance for payment adapter tests."""
+    return MockTbankTransport()
+
+
+@pytest.fixture
+def avito_mock_transport() -> MockAvitoTransport:
+    """Factory-ready Avito MockTransport instance for sales adapter tests."""
+    return MockAvitoTransport()
 
 OpaMockMode = Literal[
     "allow",

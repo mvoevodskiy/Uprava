@@ -170,3 +170,26 @@ def test_capabilities_for_owner_non_empty():
     assert isinstance(caps, list)
     assert len(caps) > 0
     assert "task.create" in caps
+
+
+_M7_SKIP = pytest.mark.skip(reason="M7 Wave 0 stub — unskip in later plan")
+
+
+@_M7_SKIP
+@pytest.mark.asyncio
+async def test_disable_payments_hard_kill_short_circuits_before_opa():
+    """Phase 7 D-12: Settings.disable_payments → hard_kill for payment.* (no OPA HTTP).
+
+    Unskip when disable_payments lands on Settings + PolicyService (plan 07-04).
+    Analog: test_hard_kill_denies_without_opa_http / channels disable_telegram.
+    """
+    assert False, "unskip in plan 07-04"
+
+
+@_M7_SKIP
+def test_kill_flags_include_disable_payments_when_opa_reached():
+    """Phase 7: OPA input.kill_flags.disable_payments mirrored from Settings.
+
+    Unskip when kill_flags_from_settings includes disable_payments (plan 07-04).
+    """
+    assert False, "unskip in plan 07-04"

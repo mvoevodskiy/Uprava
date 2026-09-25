@@ -184,3 +184,26 @@ async def test_create_cost_requires_task_id_and_preserves_spent_minor():
 
         await session.refresh(initiative)
         assert initiative.spent_minor == spent_before
+
+
+_M7_SKIP = pytest.mark.skip(reason="M7 Wave 0 stub — unskip in later plan")
+
+
+@_M7_SKIP
+@pytest.mark.asyncio
+async def test_commercial_aggregate_ratio_threshold_bps():
+    """SPEC-13 / Phase 7: ratio computed server-side vs commercial_ai_cost_ratio_threshold_bps.
+
+    Unskip when economics ratio lands (plan 07-09). Wave 0 extend stub.
+    """
+    assert False, "unskip in plan 07-09"
+
+
+@_M7_SKIP
+@pytest.mark.asyncio
+async def test_commercial_aggregate_economics_get_tool():
+    """SPEC-13: economics.commercial_ai_cost.get returns ratio + threshold fields.
+
+    Unskip when aggregate ratio fields land (plan 07-09).
+    """
+    assert False, "unskip in plan 07-09"

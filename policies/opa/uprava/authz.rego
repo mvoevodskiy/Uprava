@@ -16,6 +16,7 @@
 #   disable_workers             → create_temporary_subagent, replace_weak_subordinate
 #   disable_telegram            → telegram.send (Phase 6 / D-18)
 #   disable_vk                  → vk.send (Phase 6 / D-18)
+#   disable_payments            → payment.* (Phase 7 / D-12; distinct from disable_financial_actions)
 #
 # Data path: data.uprava.approval_matrix[action_type] (PUT /v1/data/uprava/approval_matrix).
 # Repo seed JSON is reference only — DB is SoT (D-14).
@@ -87,6 +88,13 @@ gateway_domain_tools := {
 	"settings.brief.update",
 	"ceo_chat.message.list",
 	"ceo_chat.ensure_session",
+	"payment.create_invoice",
+	"payment.confirm",
+	"payment.refund",
+	"payment.status.get",
+	"sales.outbound.send",
+	"proposal.create",
+	"proposal.apply",
 }
 
 # Mutating / external-write class (§22 tools blocked by disable_all_external_writes).
@@ -130,6 +138,14 @@ self_mod_tools := {
 	"material_org_restructuring",
 }
 
+# Phase 7 payment Gateway tools (D-12) — keep in sync with gateway_tools.seed.json
+payment_tools := {
+	"payment.create_invoice",
+	"payment.confirm",
+	"payment.refund",
+	"payment.status.get",
+}
+
 # True when a kill flag trips the relevant action class for input.action.tool.
 killed if {
 	input.kill_flags.disable_all_external_writes == true
@@ -170,6 +186,13 @@ killed if {
 killed if {
 	input.kill_flags.disable_vk == true
 	input.action.tool == "vk.send"
+}
+
+# Phase 7 payments dedicated kill (D-12) — Wave 0 placeholder; wire Core Settings in 07-04
+# Distinct from disable_financial_actions (Pitfall 4). payment.* tool ids in seed.
+killed if {
+	input.kill_flags.disable_payments == true
+	payment_tools[input.action.tool]
 }
 
 # D-08: empty capabilities deny for any matrix allow path; optional required_capability must match.

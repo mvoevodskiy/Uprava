@@ -65,6 +65,37 @@
     "settings.brief.get": {"risk_class": "R0", "owner_allow": true},
     "settings.brief.update": {"risk_class": "R2", "owner_allow": true},
     "ceo_chat.message.list": {"risk_class": "R0", "owner_allow": true},
-    "ceo_chat.ensure_session": {"risk_class": "R0", "owner_allow": true}
+    "ceo_chat.ensure_session": {"risk_class": "R0", "owner_allow": true},
+    "payment.create_invoice": {
+      "risk_class": "R2",
+      "owner_allow": true,
+      "_comment": "Phase 7 Wave 0 placeholder — executor in 07-04; kill via disable_payments"
+    },
+    "payment.confirm": {
+      "risk_class": "R2",
+      "owner_allow": true,
+      "_comment": "Phase 7 Wave 0 placeholder — webhook-driven confirm in 07-05"
+    },
+    "payment.refund": {
+      "risk_class": "R2",
+      "owner_allow": true,
+      "_comment": "Phase 7 Wave 0 placeholder — refund authority in 07-03/07-04"
+    },
+    "payment.status.get": {"risk_class": "R0", "owner_allow": true},
+    "sales.outbound.send": {
+      "risk_class": "R2",
+      "owner_allow": true,
+      "_comment": "Phase 7 Wave 0 placeholder — §16 adapters in 07-06"
+    },
+    "proposal.create": {
+      "risk_class": "R2",
+      "owner_allow": true,
+      "_comment": "Phase 7 Wave 0 placeholder — proposals in 07-13"
+    },
+    "proposal.apply": {
+      "risk_class": "R2",
+      "owner_allow": true,
+      "_comment": "Phase 7 Wave 0 placeholder — after Approval in 07-13"
+    }
   }
 }

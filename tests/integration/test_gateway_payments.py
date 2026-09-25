@@ -8,8 +8,6 @@ Skip reason locked: `M7 Wave 0 stub — unskip in later plan`
 
 from __future__ import annotations
 
-import os
-
 import pytest
 
 _SKIP = pytest.mark.skip(reason="M7 Wave 0 stub — unskip in later plan")
@@ -34,8 +32,9 @@ async def test_gateway_payments_kill_disable_payments():
 @pytest.mark.asyncio
 async def test_gateway_payments_smoke_autonomous_lan():
     """Opt-in live T-Bank charge on AUTONOMOUS path when UPRAVA_PAYMENTS_SMOKE=1."""
-    if os.environ.get("UPRAVA_PAYMENTS_SMOKE") != "1":
-        pytest.skip("set UPRAVA_PAYMENTS_SMOKE=1 for live payment UAT")
+    from tests.conftest import require_payments_smoke
+
+    require_payments_smoke()
     assert False, "unskip in plan 07-12 with live tbank_* secrets"
 
 
@@ -44,6 +43,7 @@ async def test_gateway_payments_smoke_autonomous_lan():
 @pytest.mark.asyncio
 async def test_gateway_payments_smoke_child_client_delivery_lan():
     """Opt-in live T-Bank charge on child CLIENT_DELIVERY when UPRAVA_PAYMENTS_SMOKE=1."""
-    if os.environ.get("UPRAVA_PAYMENTS_SMOKE") != "1":
-        pytest.skip("set UPRAVA_PAYMENTS_SMOKE=1 for live payment UAT")
+    from tests.conftest import require_payments_smoke
+
+    require_payments_smoke()
     assert False, "unskip in plan 07-12 with live tbank_* secrets"

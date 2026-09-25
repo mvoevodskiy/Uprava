@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 RU_JSON = Path(__file__).resolve().parents[2] / "apps" / "web" / "i18n" / "ru.json"
 
 # Minimum key set from 03-UI-SPEC + 04-UI-SPEC Copywriting Contract (plan acceptance).
@@ -132,3 +134,29 @@ def test_ceo_chat_owner_pages_exist():
     web = Path(__file__).resolve().parents[2] / "apps" / "web"
     assert (web / "ceo-chat.html").is_file(), "missing apps/web/ceo-chat.html"
     assert (web / "js" / "ceo-chat.js").is_file(), "missing apps/web/js/ceo-chat.js"
+
+
+_M7_SKIP = pytest.mark.skip(reason="M7 Wave 0 stub — unskip in later plan")
+
+# Phase 7 Finance UI (07-UI-SPEC / SPEC-17) — Wave 0 stub until plan 07-10
+_FINANCE_KEYS = (
+    "nav.finance",
+    "finance.title",
+    "finance.metrics.heading",
+    "finance.ratio.label",
+    "finance.threshold.label",
+    "finance.threshold.save",
+    "finance.nullAsZero",
+)
+
+
+@_M7_SKIP
+def test_ru_json_contains_finance_keys():
+    """SPEC-17: finance.* i18n keys present; null→0 copy contract (plan 07-10)."""
+    assert False, "unskip in plan 07-10 — require finance.* keys in ru.json"
+
+
+@_M7_SKIP
+def test_finance_owner_pages_exist():
+    """SPEC-17: Finance Owner Web surface files must exist (plan 07-10)."""
+    assert False, "unskip in plan 07-10 — apps/web/finance.html + js/finance.js"
