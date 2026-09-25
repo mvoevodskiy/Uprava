@@ -2,7 +2,7 @@
 
 ## Current position
 
-**Phase 6 verified** (2026-09-25) — Channels & shop intake; 11/11 plans; Nyquist + human UAT passed. **Phase 7 planned** (2026-09-25) — 12 plans (07-01..07-12); SPEC+CONTEXT+UI-SPEC+RESEARCH. Next: **/gsd-execute-phase 7**.
+**Phase 6 verified** (2026-09-25) — Channels & shop intake; 11/11 plans; Nyquist + human UAT passed. **Phase 7 planned** (2026-09-25) — 12 plans (07-01..07-12); SPEC+CONTEXT+UI-SPEC+RESEARCH+VALIDATION+PATTERNS. Next: **/gsd-execute-phase 7**.
 
 ## Phases
 
