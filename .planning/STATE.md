@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: Phase 7 planned — ready to execute
-last_updated: "2026-09-25T07:00:41Z"
+last_updated: "2026-09-25T07:11:13Z"
 progress:
   total_phases: 12
   completed_phases: 6
@@ -56,6 +56,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 | Date | Decision |
 |------|----------|
 | 2026-09-25 | Phase 7 planned: 12 plans / 8 waves; Tochka sandbox; payments-m7 secrets keys |
+| 2026-09-25 | Phase 7 planned: 13 plans (07-01..07-13); plan-check passed; sandbox Tochka; secrets keys empty for Owner |
 | 2026-09-25 | Phase 7 UI-SPEC approved: finance.html; checker 6/6 (1 non-blocking copy FLAG fixed) |
 | 2026-09-25 | Phase 7 discuss: D-01..D-32 — Tochka payments; commercial orch+subgraphs; §16 Protocol extend; Ratio from confirmed payments; hard-block stop-loss; Finance UI-SPEC; dogfood via commercial loop |
 | 2026-09-25 | Phase 6 human UAT accepted (Принял); VERIFICATION passed; next Phase 7 plan |
