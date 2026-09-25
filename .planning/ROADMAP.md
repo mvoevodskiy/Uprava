@@ -282,47 +282,57 @@ Plans:
 
 **Goal:** Opportunity → sales → DELIVERY via same coding kernel; AI Cost Ratio & stop-loss on commercial portfolio only.
 **Depends on:** Phase 6
-**Plans:** 13 plans (07-01..07-13)
+**Plans:** 12/13 plans executed
 
 Plans:
 
 **Wave 0**
-- [ ] 07-01-PLAN.md — Nyquist Wave 0 stubs + fixtures/smoke/hard_kill + PyJWT + VALIDATION map
+
+- [x] 07-01-PLAN.md — Nyquist Wave 0 stubs + fixtures/smoke/hard_kill + PyJWT + VALIDATION map
 
 **Wave 1**
-- [ ] 07-02-PLAN.md — Alembic 0007 + commercial profiles + Settings/secrets wiring
+
+- [x] 07-02-PLAN.md — Alembic 0007 + commercial profiles + Settings/secrets wiring
 
 **Wave 2**
-- [ ] 07-03-PLAN.md — T-Bank adapter + payments ledger domain
+
+- [x] 07-03-PLAN.md — T-Bank adapter + payments ledger domain
 
 **Wave 3**
-- [ ] 07-04-PLAN.md — Gateway payment.* + disable_payments OPA
+
+- [x] 07-04-PLAN.md — Gateway payment.* + disable_payments OPA
 
 **Wave 4**
-- [ ] 07-05-PLAN.md — Payment webhook T-Bank (EDGE) + dual smoke scaffolding
-- [ ] 07-06-PLAN.md — §16 sales adapters + outbound kill
+
+- [x] 07-05-PLAN.md — Payment webhook T-Bank (EDGE) + dual smoke scaffolding
+- [x] 07-06-PLAN.md — §16 sales adapters + outbound kill
 
 **Wave 5**
-- [ ] 07-07-PLAN.md — Full §29 commercial orchestrator + sales.py + research/debate + runtime unlock
+
+- [x] 07-07-PLAN.md — Full §29 commercial orchestrator + sales.py + research/debate + runtime unlock
 
 **Wave 6**
-- [ ] 07-08-PLAN.md — Payment→DELIVERY gate + child CLIENT_DELIVERY + child smoke
-- [ ] 07-09-PLAN.md — Ratio aggregate + economics.* Gateway tools
+
+- [x] 07-08-PLAN.md — Payment→DELIVERY gate + child CLIENT_DELIVERY + child smoke
+- [x] 07-09-PLAN.md — Ratio aggregate + economics.* Gateway tools
 
 **Wave 7**
-- [ ] 07-13-PLAN.md — Stop-loss hard-block + proposals + proposal.* tools
+
+- [x] 07-13-PLAN.md — Stop-loss hard-block + proposals + proposal.* tools
 
 **Wave 8**
-- [ ] 07-10-PLAN.md — Finance UI (UI-SPEC §15.1)
-- [ ] 07-11-PLAN.md — Runnable dogfood path (999.2 absorb)
+
+- [x] 07-10-PLAN.md — Finance UI (UI-SPEC §15.1)
+- [x] 07-11-PLAN.md — Runnable dogfood path (999.2 absorb)
 
 **Wave 9**
+
 - [ ] 07-12-PLAN.md — Nyquist unskip + VALIDATION sign-off + dual smoke finalize
 
 ## Backlog (999.x)
 
 - ~~999.1 VK transport parity for shop intake~~ — **closed / absorbed by Phase 6** (2026-09-24; TG+VK parity in CHAT-01/02/03)
-- 999.2 Dogfood Управа self-mod via INTERNAL_CAPABILITY + coding kernel
+- ~~999.2 Dogfood Управа self-mod via INTERNAL_CAPABILITY + coding kernel~~ — **closed / absorbed by Phase 7** (2026-09-25; SPEC-18 dogfood via commercial loop + coding kernel + Owner MR Approval — see `docs/ops/dogfood-m7.md`; not a separate INTERNAL_CAPABILITY DoD)
 - 999.3 Contract/billing depth for CLIENT_DELIVERY agency mode
 - 999.4 Owner Initiatives list: pagination + filter (UAT Phase 3 — вне минимального list/create/card)
 - 999.5 Owner UI polish from Phase 4 UI-REVIEW (17/24) — credential badges, token-gate copy, mobile nav
