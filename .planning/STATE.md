@@ -2,13 +2,13 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 7 planned — ready to execute
-last_updated: "2026-09-25T07:11:13Z"
+status: Phase 7 execute complete — human UAT required
+last_updated: "2026-09-25T20:15:00.000Z"
 progress:
   total_phases: 12
-  completed_phases: 6
-  total_plans: 54
-  completed_plans: 54
+  completed_phases: 7
+  total_plans: 67
+  completed_plans: 67
   percent: 100
 ---
 
@@ -38,23 +38,25 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 **Phase 6 verified** (2026-09-24/25) — `06-VERIFICATION.md` status **passed**; human UAT 2/2 (`06-HUMAN-UAT.md`); Owner `Принял`. Live TG bind + CEO Chat on EDGE; long-poll bridge ops note for Telegram→EDGE timeout.
 
+**Phase 7 execute complete** (2026-09-25) — plans 07-01..**07-13** (13/13); Nyquist green (`nyquist_compliant: true`); PSP **T-Bank**; §29 commercial orch + payments/ledger/webhook + §16 sales + Ratio/stop-loss/proposals + Finance UI + dogfood path; 999.2 absorbed; Alembic `0007_commercial_loop` at head. `07-VERIFICATION.md` status **human_needed** (18/18 CI truths); `07-HUMAN-UAT.md` 7 pending; `07-REVIEW.md` advisory issues (CR-01 Token bool stringify — fix before live webhook UAT).
+
 ## Now
 
-- Next: **/gsd-execute-phase 7** — 12 plans (07-01..07-12)
-- Phase 7 planned (2026-09-25): RESEARCH+VALIDATION+PATTERNS+12 PLANs; T-Bank sandbox default; secrets keys for Owner fill
-- Phase 7 discuss complete (2026-09-25): `07-SPEC.md` + `07-CONTEXT.md` (all recommended batch answers)
-- Phase 6 closed: 11/11 plans; Nyquist + human UAT passed; `docs/ops/channels-m5.md`
+- Next: Owner human UAT Phase 7 (`07-HUMAN-UAT.md`) — live T-Bank dual payment, kills, TG+VK outbound, Finance visual, dogfood MR table; then `Принял` / `/gsd-verify-work 7`
+- Before live payments: fill `tbank_*` secrets; consider `/gsd-code-review 7 --fix` (CR-01/02/03)
+- Active roadmap phases 0–7 executed; remaining = backlog 999.3–999.7
 - Ops follow-up (non-blocking): Telegram→EDGE inbound timeout — long-poll bridge on core until network fixed; then restore setWebhook
-- Optional: off-box encrypted backup destination; backlog 999.4 / 999.5 / 999.6
+- Optional: off-box encrypted backup destination
 
 ## Blocked
 
-- (none for Phase 6) — EDGE `uprava-dev.mp.aaa0.ru` live; Telegram inbound DC path still flaky (mitigated by bridge)
+- Phase 7 verification **not passed** until Owner completes `07-HUMAN-UAT.md` (live money / outbound / dogfood MR)
 
 ## Decisions log (recent)
 
 | Date | Decision |
 |------|----------|
+| 2026-09-25 | Phase 7 execute: 13/13 plans; VERIFICATION human_needed (7 UAT); REVIEW advisory CR-01..03 |
 | 2026-09-25 | Phase 7 PSP amendment: Tochka → **T-Bank**; secrets `tbank_*`; webhook `/v1/webhooks/payments/tbank` |
 | 2026-09-25 | Phase 7 planned: 12 plans / 8 waves; T-Bank sandbox; payments-m7 secrets keys |
 | 2026-09-25 | Phase 7 planned: 13 plans (07-01..07-13); plan-check passed; sandbox T-Bank; secrets keys empty for Owner |

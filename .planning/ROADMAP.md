@@ -2,7 +2,7 @@
 
 ## Current position
 
-**Phase 6 verified** (2026-09-25) — Channels & shop intake; 11/11 plans; Nyquist + human UAT passed. **Phase 7 planned** (2026-09-25) — 13 plans (07-01..07-13; 07-09/07-13 split); SPEC+CONTEXT+UI-SPEC+RESEARCH+VALIDATION+PATTERNS. Next: **/gsd-execute-phase 7**.
+**Phase 7 execute complete** (2026-09-25) — 13/13 plans; Nyquist green; T-Bank commercial loop. Verification **human_needed** — Owner UAT: `07-HUMAN-UAT.md` (7 items). Next: fill `tbank_*` → live dual payment / kills / Finance / dogfood MR → `Принял` / `/gsd-verify-work 7`. Optional before live: `/gsd-code-review 7 --fix` (CR-01 Token bool).
 
 ## Phases
 
@@ -13,7 +13,7 @@
 - [x] **Phase 4: Runtime & Gateway (M2–M3)** - LangGraph runtime, LiteLLM accounting, Tool Gateway + OPA (completed 2026-09-22, UAT 6/6)
 - [x] **Phase 5: Shared coding kernel (M4+)** - Workers, coding adapter, preview, pathGuard, MR gates (completed 2026-09-24)
 - [x] **Phase 6: Channels & shop intake (M5)** - Telegram approvals + intake UX via Gateway (completed 2026-09-24; UAT 2026-09-25)
-- [ ] **Phase 7: Autonomous commercial loop** - Opportunity→sales→DELIVERY + commercial AI Cost Ratio
+- [x] **Phase 7: Autonomous commercial loop** - Opportunity→sales→DELIVERY + commercial AI Cost Ratio (completed 2026-09-25)
 
 ## Phase Details
 
@@ -282,7 +282,7 @@ Plans:
 
 **Goal:** Opportunity → sales → DELIVERY via same coding kernel; AI Cost Ratio & stop-loss on commercial portfolio only.
 **Depends on:** Phase 6
-**Plans:** 12/13 plans executed
+**Plans:** 13/13 plans complete
 
 Plans:
 
@@ -327,7 +327,7 @@ Plans:
 
 **Wave 9**
 
-- [ ] 07-12-PLAN.md — Nyquist unskip + VALIDATION sign-off + dual smoke finalize
+- [x] 07-12-PLAN.md — Nyquist unskip + VALIDATION sign-off + dual smoke finalize
 
 ## Backlog (999.x)
 
