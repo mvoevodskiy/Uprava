@@ -1,7 +1,8 @@
-"""Load long-lived forge/channel secrets on Core only (D-19 / D-20 / SPEC-10).
+"""Load long-lived forge/channel/PSP secrets on Core only (D-19 / D-20 / SPEC-10).
 
 Bot PAT never belongs in job sandbox env — workers strip GITLAB_BOT_TOKEN.
-Channel bot tokens resolve via secret_store:// URI → Settings (not SecretReference).
+Channel bot tokens and T-Bank credentials resolve via secret_store:// URI → Settings
+(not SecretReference plaintext in DB).
 """
 
 from __future__ import annotations
@@ -14,9 +15,21 @@ CHANNEL_SECRET_URIS: dict[str, str] = {
     "vk": "secret_store://vk/prod/bot_token",
 }
 
+# Phase 7 — T-Bank Acquiring secrets (docs/ops/payments-m7.md); DB stores URI refs only.
+TBANK_SECRET_URIS: dict[str, str] = {
+    "terminal_key": "secret_store://tbank/prod/terminal_key",
+    "password": "secret_store://tbank/prod/password",
+    "token": "secret_store://tbank/prod/token",
+    "webhook_secret": "secret_store://tbank/prod/webhook_secret",
+}
+
 _URI_TO_ATTR: dict[str, str] = {
     CHANNEL_SECRET_URIS["telegram"]: "telegram_bot_token",
     CHANNEL_SECRET_URIS["vk"]: "vk_bot_token",
+    TBANK_SECRET_URIS["terminal_key"]: "tbank_terminal_key",
+    TBANK_SECRET_URIS["password"]: "tbank_password",
+    TBANK_SECRET_URIS["token"]: "tbank_token",
+    TBANK_SECRET_URIS["webhook_secret"]: "tbank_webhook_secret",
 }
 
 
@@ -39,10 +52,23 @@ def resolve_channel_secret_uri(uri: str, settings: Any) -> str:
     Long-lived messenger tokens stay in Settings/env from SOPS — DB stores URI
     refs only (channel_settings.secret_uri_*). Unknown URIs fail closed.
     """
+    return _resolve_secret_store_uri(uri, settings, kind="channel")
+
+
+def resolve_tbank_secret_uri(uri: str, settings: Any) -> str:
+    """Map ``secret_store://tbank/prod/*`` to Settings plaintext (D-08).
+
+    PSP credentials stay in Settings/env from SOPS — never Agent/job env.
+    Unknown URIs fail closed.
+    """
+    return _resolve_secret_store_uri(uri, settings, kind="tbank")
+
+
+def _resolve_secret_store_uri(uri: str, settings: Any, *, kind: str) -> str:
     key = (uri or "").strip()
     attr = _URI_TO_ATTR.get(key)
     if attr is None:
-        raise ValueError(f"unsupported channel secret URI: {uri!r}")
+        raise ValueError(f"unsupported {kind} secret URI: {uri!r}")
     value = getattr(settings, attr, None)
     if value is not None and str(value).strip():
         return str(value).strip()
@@ -60,3 +86,6 @@ def mask_channel_secret(value: str | None) -> str:
     if len(text) <= 8:
         return "***"
     return f"{text[:4]}…***"
+
+
+mask_tbank_secret = mask_channel_secret

@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     # Phase 6 — messenger kills (D-18); PolicyService wiring in 06-04
     disable_telegram: bool = True
     disable_vk: bool = True
+    # Phase 7 — dedicated payments kill (D-12); separate from disable_financial_actions
+    disable_payments: bool = True
 
     enable_self_modification: bool = False
     enable_external_writes: bool = False
@@ -77,6 +79,25 @@ class Settings(BaseSettings):
     # Phase 5 — Core local volume artifacts (D-14 / OWNER-PREP §8 lock 1)
     artifacts_root: str = "/var/lib/uprava/artifacts"
     artifacts_presign_ttl_sec: int = 300
+
+    # Phase 7 — T-Bank PSP (D-08/D-18/D-31); empty secrets until Owner fills SOPS
+    tbank_sandbox: bool = True
+    tbank_terminal_key: str = ""
+    tbank_password: str = ""
+    tbank_token: str = ""
+    tbank_webhook_secret: str = ""
+    tbank_merchant_id: str = ""
+    tbank_customer_code: str = ""
+    tbank_account_id: str = ""
+    tbank_oauth_client_id: str = ""
+    tbank_oauth_client_secret: str = ""
+    tbank_oauth_refresh_token: str = ""
+    tbank_sbp_member_id: str = ""
+    # AI Cost Ratio threshold in basis points (2500 = 25%); D-18
+    commercial_ai_cost_ratio_threshold_bps: int = 2500
+    commercial_external_spend_blocked: bool = False
+    # Refund authority without Approval (1000 RUB = 100000 minor); D-31
+    payment_refund_authority_minor: int = 100000
 
 
 @lru_cache

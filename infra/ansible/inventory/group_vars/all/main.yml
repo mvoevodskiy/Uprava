@@ -17,6 +17,8 @@ uprava_disable_outbound_network: "true"
 # Phase 6 — dedicated messenger kills (D-18). Telegram enabled for Owner UAT; VK stays off until token.
 uprava_disable_telegram: "false"
 uprava_disable_vk: "true"
+# Phase 7 — dedicated payments kill (D-12); default blocked until Owner UAT
+uprava_disable_payments: "true"
 
 uprava_enable_self_modification: "false"
 uprava_enable_external_writes: "false"
