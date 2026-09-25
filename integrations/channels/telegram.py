@@ -27,6 +27,7 @@ class TelegramAdapter:
     """Thin Telegram Bot API client (sendMessage / answerCallbackQuery / webhook verify)."""
 
     channel_id: str = "telegram"
+    supports_inbound: bool = True
 
     def __init__(
         self,

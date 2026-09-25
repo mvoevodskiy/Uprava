@@ -28,6 +28,7 @@ class VkAdapter:
     """Thin VK community messages client (Callback secret + messages.send)."""
 
     channel_id: str = "vk"
+    supports_inbound: bool = True
 
     def __init__(
         self,

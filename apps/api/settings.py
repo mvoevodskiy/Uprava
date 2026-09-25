@@ -93,6 +93,18 @@ class Settings(BaseSettings):
     tbank_oauth_client_secret: str = ""
     tbank_oauth_refresh_token: str = ""
     tbank_sbp_member_id: str = ""
+    # Phase 7 — §16 sales channel credentials (D-13..D-16); SOPS → env; Core only
+    avito_access_token: str = ""
+    avito_user_id: str = ""
+    avito_client_id: str = ""
+    avito_client_secret: str = ""
+    web_publish_url: str = ""
+    web_publish_api_key: str = ""
+    marketplace_api_url: str = ""
+    marketplace_api_key: str = ""
+    social_api_url: str = ""
+    social_api_key: str = ""
+    social_network: str = "generic"
     # AI Cost Ratio threshold in basis points (2500 = 25%); D-18
     commercial_ai_cost_ratio_threshold_bps: int = 2500
     commercial_external_spend_blocked: bool = False

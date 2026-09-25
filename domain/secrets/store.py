@@ -13,6 +13,11 @@ from typing import Any
 CHANNEL_SECRET_URIS: dict[str, str] = {
     "telegram": "secret_store://telegram/prod/bot_token",
     "vk": "secret_store://vk/prod/bot_token",
+    # Phase 7 §16 sales (D-13..D-16) — publish/API keys via SecretReference URI map
+    "avito": "secret_store://avito/prod/access_token",
+    "web": "secret_store://web/prod/publish_api_key",
+    "marketplace": "secret_store://marketplace/prod/api_key",
+    "social": "secret_store://social/prod/api_key",
 }
 
 # Phase 7 — T-Bank Acquiring secrets (docs/ops/payments-m7.md); DB stores URI refs only.
@@ -26,6 +31,10 @@ TBANK_SECRET_URIS: dict[str, str] = {
 _URI_TO_ATTR: dict[str, str] = {
     CHANNEL_SECRET_URIS["telegram"]: "telegram_bot_token",
     CHANNEL_SECRET_URIS["vk"]: "vk_bot_token",
+    CHANNEL_SECRET_URIS["avito"]: "avito_access_token",
+    CHANNEL_SECRET_URIS["web"]: "web_publish_api_key",
+    CHANNEL_SECRET_URIS["marketplace"]: "marketplace_api_key",
+    CHANNEL_SECRET_URIS["social"]: "social_api_key",
     TBANK_SECRET_URIS["terminal_key"]: "tbank_terminal_key",
     TBANK_SECRET_URIS["password"]: "tbank_password",
     TBANK_SECRET_URIS["token"]: "tbank_token",
