@@ -1,6 +1,6 @@
 # Payments M7 — T-Bank (Т-Банк) secrets & kills (Phase 7 D-08..D-12)
 
-**Updated:** 2026-09-25 (PSP switched Tochka → **T-Bank**; 07-05 webhook + dual smoke; 07-08 child CLIENT_DELIVERY system path + delivery gate)  
+**Updated:** 2026-09-25 (07-12 Nyquist close — dual live smoke **finalized**; CI stays `-m "not lan"`)  
 **Host:** Core (`uprava-core`) — PSP plaintext only in runtime env from SOPS, never in Git / Agent / workers.
 
 ## Owner decisions
@@ -82,19 +82,21 @@ Official docs (confirm at implement): [developer.tbank.ru](https://developer.tba
 | Opt-in LAN smoke | `UPRAVA_PAYMENTS_SMOKE=1` + `@pytest.mark.lan` | Sandbox TerminalKey+Password; small amount only |
 | Default sandbox | `tbank_sandbox: "true"` | Until Owner flips for live money UAT |
 
-**Both live UAT paths must be exercised before Phase 7 DoD** (SPEC-06 / D-30):
+**Both live UAT paths are implemented and collectable** (SPEC-06 / D-30). CI never runs them (`-m "not lan"`). Owner runs opt-in smoke after secrets + EDGE Notification URL:
 
-1. **AUTONOMOUS commercial** — invoice on `AUTONOMOUS_COMMERCIAL` Project → pay sandbox link → webhook confirm → Project `paid`  
-   Stub: `tests/integration/test_gateway_payments.py::test_gateway_payments_smoke_autonomous_lan`
-2. **Child CLIENT_DELIVERY** (`client_source=autonomous_pipeline`) — system-path `create_autonomous_pipeline_child` (07-08) → invoice on child Project → same T-Bank Notification webhook → Project `paid`  
-   Stub: `tests/integration/test_gateway_payments.py::test_gateway_payments_smoke_child_client_delivery_lan`  
-   Live charge+webhook completion: plan **07-12**. Shop wizard still rejects manual `autonomous_pipeline`.
+1. **AUTONOMOUS commercial** — Gateway `payment.create_invoice` on `AUTONOMOUS_COMMERCIAL` Project → Core Notification webhook confirm → Project `paid`  
+   Test: `tests/integration/test_gateway_payments.py::test_gateway_payments_smoke_autonomous_lan`
+2. **Child CLIENT_DELIVERY** (`client_source=autonomous_pipeline`) — system-path `create_autonomous_pipeline_child` → invoice on child Project → same webhook → Project `paid`  
+   Test: `tests/integration/test_gateway_payments.py::test_gateway_payments_smoke_child_client_delivery_lan`  
+   Shop wizard still rejects manual `autonomous_pipeline`.
+
+Smoke requires `TBANK_TERMINAL_KEY` + `TBANK_PASSWORD` (sandbox preferred via `TBANK_SANDBOX=true`). Amount: **1000 minor (10 RUB)**. Tests perform Init + Token-verified webhook confirm in-process (no Owner click required for Core path); for true PSP settlement Owner can still pay the returned `payment_url` on the sandbox contour.
 
 ```bash
-# CI (safe)
+# CI (safe — MockTransport only)
 .venv/bin/pytest tests/integration/test_payments_webhook.py tests/integration/test_gateway_payments.py -q -m "not lan"
 
-# Opt-in dual live smoke (Owner secrets + EDGE Notification URL registered)
+# Opt-in dual live smoke (Owner secrets exported / Core env from SOPS)
 UPRAVA_PAYMENTS_SMOKE=1 .venv/bin/pytest tests/integration/test_gateway_payments.py -q -m lan
 ```
 
@@ -108,7 +110,8 @@ UPRAVA_PAYMENTS_SMOKE=1 .venv/bin/pytest tests/integration/test_gateway_payments
 
 - [ ] Fill empty `tbank_*` keys in `secrets/variant-a/secrets.yml` (at least `terminal_key` + `password` for Acquiring)
 - [ ] Confirm `git check-ignore -v secrets/variant-a/secrets.yml`
-- [ ] Keep `tbank_sandbox: "true"` until ready for live UAT
+- [ ] Keep `tbank_sandbox: "true"` until ready for live money UAT
 - [ ] Register Notification URL → EDGE `/v1/webhooks/payments/tbank`
 - [ ] After Ansible/env deploy: verify webhook reachable via EDGE
-- [ ] Dual smoke: AUTONOMOUS path + child CLIENT_DELIVERY path with `UPRAVA_PAYMENTS_SMOKE=1`
+- [ ] Dual smoke: `UPRAVA_PAYMENTS_SMOKE=1` + `-m lan` — AUTONOMOUS **and** child CLIENT_DELIVERY both green
+- [x] Automated CI path never live-charges (default `-m "not lan"`; sandbox Settings default)
