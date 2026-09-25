@@ -85,6 +85,12 @@ _OWNER_GATEWAY_CAPABILITIES: tuple[str, ...] = (
     "web.publish",
     "marketplace.send",
     "social.send",
+    # Phase 7 proposals (D-22/D-26) — Owner Gateway; Agent must NOT get write by default
+    "proposal.list",
+    "proposal.get",
+    "proposal.create",
+    "proposal.apply",
+    "proposal.execute",
 )
 
 # D-22 Agent allowlist: runtime.* + external read + selected reads.

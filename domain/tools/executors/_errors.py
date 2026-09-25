@@ -37,20 +37,35 @@ def map_exc(tool_id: str, exc: BaseException) -> GatewayResult | None:
         NotFoundError as PaymentNotFoundError,
         ValidationError as PaymentValidationError,
     )
+    from domain.proposals.service import (
+        ConflictError as ProposalConflictError,
+        NotFoundError as ProposalNotFoundError,
+        ValidationError as ProposalValidationError,
+    )
     from domain.tasks.state_machine import IllegalTransitionError
 
     if isinstance(exc, PydanticValidationError):
         return validation_error(tool_id, str(exc))
-    if isinstance(exc, (InitiativeValidationError, PaymentValidationError)):
+    if isinstance(
+        exc,
+        (InitiativeValidationError, PaymentValidationError, ProposalValidationError),
+    ):
         return validation_error(tool_id, str(exc))
     if isinstance(exc, ValueError) and not isinstance(
-        exc, (InitiativeValidationError, PaymentValidationError)
+        exc,
+        (InitiativeValidationError, PaymentValidationError, ProposalValidationError),
     ):
         # policy reject_global_wildcard / reject reason length, etc.
         return validation_error(tool_id, str(exc))
     if isinstance(
         exc,
-        (InitiativeNotFoundError, PaymentNotFoundError, ApprovalNotFoundError, LookupError),
+        (
+            InitiativeNotFoundError,
+            PaymentNotFoundError,
+            ProposalNotFoundError,
+            ApprovalNotFoundError,
+            LookupError,
+        ),
     ):
         return not_found(tool_id, str(exc) or "not found")
     if isinstance(
@@ -58,6 +73,7 @@ def map_exc(tool_id: str, exc: BaseException) -> GatewayResult | None:
         (
             InitiativeConflictError,
             PaymentConflictError,
+            ProposalConflictError,
             ApprovalConflictError,
             ApprovalExpiredError,
             IllegalTransitionError,

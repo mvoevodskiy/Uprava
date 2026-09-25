@@ -14,6 +14,7 @@ from domain.tools.executors.domain_initiatives import DOMAIN_INITIATIVE_EXECUTOR
 from domain.tools.executors.domain_projects_tasks import DOMAIN_PROJECT_TASK_EXECUTORS
 from domain.tools.executors.external_read import EXTERNAL_READ_EXECUTORS
 from domain.tools.executors.payments import PAYMENT_EXECUTORS
+from domain.tools.executors.proposals import PROPOSAL_EXECUTORS
 from domain.tools.executors.runtime import RUNTIME_EXECUTORS
 from domain.tools.executors.section22 import SECTION22_EXECUTORS
 from domain.tools.executors.stubs import (
@@ -38,6 +39,7 @@ _LIVE_EXECUTORS: dict[str, Executor] = {
     **CODING_EXECUTORS,
     **CHANNELS_EXECUTORS,
     **PAYMENT_EXECUTORS,
+    **PROPOSAL_EXECUTORS,
 }
 
 # Domain / runtime / approval / policy / agent / cost / project / task /
@@ -66,6 +68,8 @@ _DOMAIN_READS: tuple[tuple[str, str], ...] = (
     ("settings.brief.get", "R0"),
     ("ceo_chat.message.list", "R0"),
     ("ceo_chat.ensure_session", "R0"),
+    ("proposal.list", "R0"),
+    ("proposal.get", "R0"),
 )
 
 _DOMAIN_WRITES: tuple[tuple[str, str], ...] = (
@@ -109,6 +113,10 @@ _DOMAIN_WRITES: tuple[tuple[str, str], ...] = (
     ("web.publish", "R2"),
     ("marketplace.send", "R2"),
     ("social.send", "R2"),
+    # Phase 7 proposals (D-22 / SPEC-15) — Approval-gated execute
+    ("proposal.create", "R2"),
+    ("proposal.apply", "R2"),
+    ("proposal.execute", "R2"),
 )
 
 _EXTERNAL: tuple[tuple[str, str, bool], ...] = (

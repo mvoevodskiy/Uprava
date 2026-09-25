@@ -115,12 +115,27 @@
     "proposal.create": {
       "risk_class": "R2",
       "owner_allow": true,
-      "_comment": "Phase 7 Wave 0 placeholder — proposals in 07-13"
+      "_comment": "Phase 7 D-22 — scale|pivot|close|pause always Approval-gated"
     },
     "proposal.apply": {
       "risk_class": "R2",
       "owner_allow": true,
-      "_comment": "Phase 7 Wave 0 placeholder — after Approval in 07-13"
+      "_comment": "Phase 7 D-22 — apply after Owner Approval"
+    },
+    "proposal.execute": {
+      "risk_class": "R2",
+      "owner_allow": true,
+      "_comment": "Phase 7 D-22 — alias of proposal.apply"
+    },
+    "proposal.list": {
+      "risk_class": "R0",
+      "owner_allow": true,
+      "_comment": "Phase 7 D-26 — Finance deep-link list"
+    },
+    "proposal.get": {
+      "risk_class": "R0",
+      "owner_allow": true,
+      "_comment": "Phase 7 D-26 — Finance deep-link get"
     }
   }
 }

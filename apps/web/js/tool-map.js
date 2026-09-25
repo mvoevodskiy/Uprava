@@ -46,6 +46,12 @@
       "settings.commercial_ai_cost_ratio_threshold.get",
     SETTINGS_COMMERCIAL_AI_COST_RATIO_THRESHOLD_UPDATE:
       "settings.commercial_ai_cost_ratio_threshold.update",
+    // Finance proposals (D-22/D-26) — scale|pivot|close via Gateway
+    PROPOSAL_LIST: "proposal.list",
+    PROPOSAL_GET: "proposal.get",
+    PROPOSAL_CREATE: "proposal.create",
+    PROPOSAL_APPLY: "proposal.apply",
+    PROPOSAL_EXECUTE: "proposal.execute",
     CEO_CHAT_ENSURE_SESSION: "ceo_chat.ensure_session",
     CEO_CHAT_MESSAGE_LIST: "ceo_chat.message.list",
     RUNTIME_START: "runtime.start",

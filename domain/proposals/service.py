@@ -57,16 +57,23 @@ def _canonical_payload_hash(payload: dict[str, Any]) -> str:
 
 
 def _proposal_dict(proposal: Proposal) -> dict[str, Any]:
+    state = proposal.__dict__
+    created = state.get("created_at")
+    updated = state.get("updated_at")
+    created_s = created.isoformat() if created is not None else None
+    updated_s = updated.isoformat() if updated is not None else None
+    approval_id = state.get("approval_id")
+    payload = state.get("payload") or {}
     return {
-        "id": str(proposal.id),
-        "initiative_id": str(proposal.initiative_id),
-        "proposal_type": proposal.proposal_type,
-        "status": proposal.status,
-        "payload": dict(proposal.payload or {}),
-        "payload_hash": proposal.payload_hash,
-        "approval_id": str(proposal.approval_id) if proposal.approval_id else None,
-        "created_at": proposal.created_at.isoformat() if proposal.created_at else None,
-        "updated_at": proposal.updated_at.isoformat() if proposal.updated_at else None,
+        "id": str(state.get("id") or proposal.id),
+        "initiative_id": str(state.get("initiative_id") or proposal.initiative_id),
+        "proposal_type": state.get("proposal_type") or proposal.proposal_type,
+        "status": state.get("status") or proposal.status,
+        "payload": dict(payload),
+        "payload_hash": state.get("payload_hash"),
+        "approval_id": str(approval_id) if approval_id else None,
+        "created_at": created_s,
+        "updated_at": updated_s,
     }
 
 
@@ -131,6 +138,7 @@ async def create_proposal(
     )
     proposal.approval_id = approval.id
     await session.flush()
+    await session.refresh(proposal)
     await write_audit(
         session,
         event_type="proposal.created",
@@ -291,6 +299,7 @@ async def execute_proposal(
 
     proposal.status = ProposalStatus.EXECUTED.value
     await session.flush()
+    await session.refresh(proposal)
     await write_audit(
         session,
         event_type="proposal.executed",
