@@ -78,7 +78,7 @@ async def create_initiative(
     pipeline_profile_id: uuid.UUID | str | None = None,
     approved_budget_minor: int | None = None,
 ) -> Initiative:
-    """Create Initiative; CLIENT_DELIVERY auto-creates Project in same txn (D-15/D-16)."""
+    """Create Initiative; commercial types auto-create Project 1:1 in same txn (D-04/D-15)."""
     if not name or not str(name).strip():
         raise ValidationError("name is required")
     itype = validate_initiative_type(initiative_type)
@@ -111,8 +111,16 @@ async def create_initiative(
         approved_budget_minor=approved_budget_minor,
     )
 
+    # D-04 / Phase 3 D-15: Project 1:1 for delivery + commercial payment SoT types.
+    _AUTO_PROJECT_TYPES = frozenset(
+        {
+            InitiativeType.CLIENT_DELIVERY.value,
+            InitiativeType.AUTONOMOUS_COMMERCIAL.value,
+            InitiativeType.OWNER_SPONSORED_COMMERCIAL.value,
+        }
+    )
     linked_project: Project | None = None
-    if itype == InitiativeType.CLIENT_DELIVERY.value:
+    if itype in _AUTO_PROJECT_TYPES:
         linked_project = Project(
             name=initiative.name,
             initiative_id=initiative.id,
