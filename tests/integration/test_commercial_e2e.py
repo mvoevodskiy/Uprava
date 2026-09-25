@@ -80,8 +80,25 @@ async def test_commercial_e2e_section29_happy_path_mocked():
     assert False, "unskip in plan 07-12"
 
 
-@_SKIP_FULL
 @pytest.mark.asyncio
 async def test_commercial_e2e_dogfood_trace_stub():
-    """Dogfood MR / Initiative / Approval ids traceable (SPEC-18 stub until 07-11)."""
-    assert False, "unskip in plan 07-11 / 07-12"
+    """SPEC-18 dogfood covered by test_commercial_dogfood (07-11); keep e2e pointer."""
+    from orchestration.langgraph.commercial.dogfood import (
+        dogfood_artifact_complete,
+        is_dogfood_objective,
+    )
+
+    assert is_dogfood_objective("dogfood: self-mod Управа")
+    assert dogfood_artifact_complete(
+        {
+            "mr_iid": 1,
+            "initiative_id": "i",
+            "task_id": "t",
+            "approval_id": "a",
+        }
+    )
+    # Full runnable path (MR + Approval gate) lives in test_commercial_dogfood.py
+    import tests.integration.test_commercial_dogfood as dogfood_mod
+
+    assert hasattr(dogfood_mod, "test_commercial_dogfood_sponsored_mr_approval_gate")
+

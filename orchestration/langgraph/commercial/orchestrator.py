@@ -29,6 +29,10 @@ from orchestration.langgraph.checkpointer import get_checkpointer
 from orchestration.langgraph.client_delivery import run_client_delivery
 from orchestration.langgraph.commercial.debate import run_debate
 from orchestration.langgraph.commercial.delivery_gate import evaluate_delivery_gate
+from orchestration.langgraph.commercial.dogfood import (
+    is_dogfood_objective,
+    run_dogfood_coding_mr,
+)
 from orchestration.langgraph.commercial.economics import (
     recommend_scale_pivot_close,
     run_economics,
@@ -79,6 +83,9 @@ class CommercialState(TypedDict, total=False):
     child_initiative_id: str
     child_delivery_result: dict[str, Any]
     enable_coding: bool
+    dogfood_gitlab_project_id: str
+    dogfood_artifact: dict[str, Any]
+    dogfood_result: dict[str, Any]
     economics: dict[str, Any]
     scale_proposal: dict[str, Any]
     stage: str
@@ -268,12 +275,19 @@ def _build_graph(settings: Settings):
         )
 
     async def delivery_handoff_node(state: CommercialState) -> dict[str, Any]:
-        """Child CLIENT_DELIVERY handoff: payment gate + system create + shared kernel."""
+        """Child CLIENT_DELIVERY handoff: payment gate + system create + shared kernel.
+
+        Dogfood (D-28/D-29): when ``dogfood_gitlab_project_id`` is set, also run
+        self-mod coding → GitLab MR → Owner merge Approval (no auto-merge).
+        """
         if state.get("status") == TaskStatus.FAILED.value:
             return {}
 
         skip_opportunity = bool(state.get("skip_opportunity"))
         payment_status = state.get("payment_status") or ProjectPaymentStatus.UNPAID.value
+        dogfood = is_dogfood_objective(state.get("thesis")) or bool(
+            state.get("dogfood_gitlab_project_id")
+        )
         # AUTONOMOUS requires paid; OWNER_SPONSORED (skip_opportunity) may proceed unpaid.
         if skip_opportunity:
             gate = evaluate_delivery_gate(
@@ -295,6 +309,48 @@ def _build_graph(settings: Settings):
                     "message": gate.message,
                     "client_source": ClientSource.AUTONOMOUS_PIPELINE.value,
                     "payment_status": payment_status,
+                    "dogfood": dogfood,
+                },
+            }
+
+        # SPEC-18 dogfood: commercial task → coding kernel → MR → Approval (D-28/D-29).
+        # Prefer this over child CLIENT_DELIVERY when gitlab project id is provided.
+        dogfood_gitlab = state.get("dogfood_gitlab_project_id")
+        if dogfood_gitlab and bool(state.get("enable_coding")):
+            try:
+                dogfood_out = await run_dogfood_coding_mr(
+                    task_id=uuid.UUID(str(state["task_id"])),
+                    agent_id=uuid.UUID(str(state["agent_id"])),
+                    task_run_id=uuid.UUID(str(state["task_run_id"])),
+                    settings=settings,
+                    gitlab_project_id=dogfood_gitlab,
+                    mr_title=f"dogfood: {state.get('thesis') or 'uprava self-mod'}"[:120],
+                )
+            except Exception as exc:
+                logger.warning("dogfood coding MR path failed: %s", exc)
+                dogfood_out = {
+                    "ok": False,
+                    "error": str(exc),
+                    "dogfood_artifact": None,
+                    "auto_merge": False,
+                }
+            artifact = dogfood_out.get("dogfood_artifact") or {}
+            return {
+                "stage": "DELIVERY",
+                "dogfood_artifact": artifact,
+                "dogfood_result": dogfood_out,
+                "child_delivery_handoff": {
+                    "ready": bool(dogfood_out.get("ok")),
+                    "denied": False,
+                    "dogfood": True,
+                    "dogfood_ok": bool(dogfood_out.get("ok")),
+                    "auto_merge": False,
+                    "merge_requires_owner_approval": True,
+                    "shared_kernel": "run_dogfood_coding_mr",
+                    "payment_status": payment_status,
+                    "mr_iid": artifact.get("mr_iid"),
+                    "approval_id": artifact.get("approval_id"),
+                    "error": dogfood_out.get("error"),
                 },
             }
 
@@ -333,6 +389,7 @@ def _build_graph(settings: Settings):
                     "create_error": str(exc),
                     "client_source": ClientSource.AUTONOMOUS_PIPELINE.value,
                     "payment_status": payment_status,
+                    "dogfood": dogfood,
                 },
             }
 
@@ -364,6 +421,7 @@ def _build_graph(settings: Settings):
                 "payment_status": payment_status,
                 "shared_kernel": "run_client_delivery",
                 "coding_invoked": bool(delivery_result),
+                "dogfood": dogfood,
             },
         }
 
@@ -480,11 +538,15 @@ async def run_commercial_orchestrator(
     create_payment_invoice: bool = False,
     payment_amount_minor: int | None = None,
     payment_already_confirmed: bool = False,
+    dogfood_gitlab_project_id: int | str | None = None,
 ) -> dict[str, Any]:
     """Execute commercial §29 graph; thread_id = str(task_run_id).
 
     ``enable_external_read`` / ``enable_coding`` / section22_* accepted for runtime
     signature parity; DELIVERY reuses ``run_client_delivery`` when coding enabled.
+
+    Dogfood (SPEC-18): pass ``dogfood_gitlab_project_id`` + ``enable_coding=True``
+    for self-mod → GitLab MR → Owner Approval (no auto-merge; D-28/D-29).
     """
     _ = (enable_external_read, section22_tool_id, section22_payload)
     if cancel_flag.is_set():
@@ -512,6 +574,8 @@ async def run_commercial_orchestrator(
         initial["payment_amount_minor"] = int(payment_amount_minor)
     if payment_already_confirmed:
         initial["payment_already_confirmed"] = True
+    if dogfood_gitlab_project_id is not None:
+        initial["dogfood_gitlab_project_id"] = str(dogfood_gitlab_project_id)
 
     if resume_value is not None:
         out = await app.ainvoke(Command(resume=resume_value), config)
@@ -559,6 +623,8 @@ async def run_commercial_orchestrator(
         "payment_status": out.get("payment_status"),
         "child_delivery_handoff": out.get("child_delivery_handoff"),
         "child_initiative_id": out.get("child_initiative_id"),
+        "dogfood_artifact": out.get("dogfood_artifact"),
+        "dogfood_result": out.get("dogfood_result"),
         "economics": out.get("economics"),
         "scale_proposal": out.get("scale_proposal"),
         "stage": out.get("stage"),
