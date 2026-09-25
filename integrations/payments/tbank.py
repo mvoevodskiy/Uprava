@@ -8,6 +8,7 @@ Sandbox default: rest-api-test.tinkoff.ru when Settings.tbank_sandbox is true.
 from __future__ import annotations
 
 import hashlib
+import hmac
 from dataclasses import dataclass
 from typing import Any
 
@@ -44,8 +45,12 @@ class InitPaymentResult:
     raw: dict[str, Any]
 
 
+# Notification statuses that mean money path succeeded → ledger confirm (D-11).
+TBANK_CONFIRM_STATUSES = frozenset({"CONFIRMED", "AUTHORIZED"})
+
+
 def compute_token(params: dict[str, Any], password: str) -> str:
-    """Build T-Bank request Token (SHA-256 hex) per eacq docs.
+    """Build T-Bank request/notification Token (SHA-256 hex) per eacq docs.
 
     Root-level scalars only; exclude Token / nested Receipt / DATA;
     append Password; sort keys; concatenate values; SHA-256 UTF-8.
@@ -62,6 +67,20 @@ def compute_token(params: dict[str, Any], password: str) -> str:
     pairs["Password"] = password
     concat = "".join(pairs[k] for k in sorted(pairs.keys()))
     return hashlib.sha256(concat.encode("utf-8")).hexdigest()
+
+
+def verify_notification_token(payload: dict[str, Any], password: str) -> bool:
+    """Return True if Notification ``Token`` matches Password-derived digest.
+
+    Constant-time compare. Does not log Token or Password (T-07-05-INFO).
+    """
+    if not password or not isinstance(payload, dict):
+        return False
+    provided = payload.get("Token")
+    if provided is None or not str(provided).strip():
+        return False
+    expected = compute_token(payload, password)
+    return hmac.compare_digest(str(provided).strip().lower(), expected.lower())
 
 
 class TBankClient:

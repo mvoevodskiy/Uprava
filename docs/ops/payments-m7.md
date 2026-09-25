@@ -53,11 +53,17 @@ Confirm ignore: `git check-ignore -v secrets/variant-a/secrets.yml`
 
 ## EDGE webhook (D-11)
 
-| Path | Auth |
-|------|------|
-| `/v1/webhooks/payments/tbank` | Notification Token verify (SHA-256 params + Password) / webhook secret — **no** Owner Bearer |
+| Path | Auth | Response |
+|------|------|----------|
+| `POST /v1/webhooks/payments/tbank` | Notification **Token** = SHA-256(sorted root scalars + Password); optional `tbank_webhook_secret` alias — **no** Owner Bearer | Plain text `OK` |
 
-Public via EDGE hostname (same as channels).
+Public EDGE URL (same hostname as channels):
+
+```text
+https://uprava-dev.mp.aaa0.ru/v1/webhooks/payments/tbank
+```
+
+Confirm statuses (`CONFIRMED` / `AUTHORIZED`) → domain `confirm_payment` → Project `paid`. Dedupe on `PaymentId` (idempotent ledger). Invalid Token → 401; no ledger write.
 
 ## Primary create path (locked for planner)
 
@@ -68,13 +74,28 @@ Public via EDGE hostname (same as channels).
 
 Official docs (confirm at implement): [developer.tbank.ru](https://developer.tbank.ru/) / Kassa Acquiring API (hosts historically `securepay.tinkoff.ru` / test host — verify current base URLs in docs).
 
-## Smoke / CI
+## Smoke / CI (D-30 dual live UAT)
 
-| Mode | Flag |
-|------|------|
-| CI | MockTransport / fixtures; no live T-Bank |
-| Opt-in LAN smoke | `UPRAVA_PAYMENTS_SMOKE=1` |
-| Default sandbox | `tbank_sandbox: "true"` until Owner flips for live UAT |
+| Mode | Flag / mark | Notes |
+|------|-------------|-------|
+| CI default | `pytest -m "not lan"` | MockTransport / fixtures; **never** live T-Bank |
+| Opt-in LAN smoke | `UPRAVA_PAYMENTS_SMOKE=1` + `@pytest.mark.lan` | Sandbox TerminalKey+Password; small amount only |
+| Default sandbox | `tbank_sandbox: "true"` | Until Owner flips for live money UAT |
+
+**Both live UAT paths must be exercised before Phase 7 DoD** (SPEC-06):
+
+1. **AUTONOMOUS commercial** — invoice on `AUTONOMOUS_COMMERCIAL` Project → pay sandbox link → webhook confirm → Project `paid`  
+   Stub: `tests/integration/test_gateway_payments.py::test_gateway_payments_smoke_autonomous_lan`
+2. **Child CLIENT_DELIVERY** — delivery child Project paid path (same PSP webhook)  
+   Stub: `tests/integration/test_gateway_payments.py::test_gateway_payments_smoke_child_client_delivery_lan` (full wiring may complete in 07-08 / 07-12)
+
+```bash
+# CI (safe)
+.venv/bin/pytest tests/integration/test_payments_webhook.py tests/integration/test_gateway_payments.py -q -m "not lan"
+
+# Opt-in dual live smoke (Owner secrets + EDGE Notification URL registered)
+UPRAVA_PAYMENTS_SMOKE=1 .venv/bin/pytest tests/integration/test_gateway_payments.py -q -m lan
+```
 
 ## Owner checklist
 
@@ -83,3 +104,4 @@ Official docs (confirm at implement): [developer.tbank.ru](https://developer.tba
 - [ ] Keep `tbank_sandbox: "true"` until ready for live UAT
 - [ ] Register Notification URL → EDGE `/v1/webhooks/payments/tbank`
 - [ ] After Ansible/env deploy: verify webhook reachable via EDGE
+- [ ] Dual smoke: AUTONOMOUS path + child CLIENT_DELIVERY path with `UPRAVA_PAYMENTS_SMOKE=1`
