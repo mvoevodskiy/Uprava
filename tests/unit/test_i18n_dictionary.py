@@ -136,27 +136,90 @@ def test_ceo_chat_owner_pages_exist():
     assert (web / "js" / "ceo-chat.js").is_file(), "missing apps/web/js/ceo-chat.js"
 
 
-_M7_SKIP = pytest.mark.skip(reason="M7 Wave 0 stub — unskip in later plan")
-
-# Phase 7 Finance UI (07-UI-SPEC / SPEC-17) — Wave 0 stub until plan 07-10
+# Phase 7 Finance UI (07-UI-SPEC / SPEC-17) — plan 07-10
 _FINANCE_KEYS = (
     "nav.finance",
+    "common.tokenBodyFinance",
     "finance.title",
     "finance.metrics.heading",
-    "finance.ratio.label",
-    "finance.threshold.label",
-    "finance.threshold.save",
+    "finance.commercial.heading",
+    "finance.commercial.helper",
+    "finance.owner.disclaimer",
     "finance.nullAsZero",
+    "finance.ratio.label",
+    "finance.metric.revenue",
+    "finance.metric.revenueFormula",
+    "finance.metric.margin",
+    "finance.metric.marginFormula",
+    "finance.metric.aiCost",
+    "finance.metric.aiCostFormula",
+    "finance.metric.aiCostRatio",
+    "finance.metric.aiCostRatioFormula",
+    "finance.metric.cac",
+    "finance.metric.cacFormula",
+    "finance.metric.conversion",
+    "finance.metric.conversionFormula",
+    "finance.metric.pipeline",
+    "finance.metric.pipelineFormula",
+    "finance.metric.refunds",
+    "finance.metric.refundsFormula",
+    "finance.metric.payback",
+    "finance.metric.paybackFormula",
+    "finance.metric.capitalEfficiency",
+    "finance.metric.capitalEfficiencyFormula",
+    "finance.metric.developmentCostPerDelivery",
+    "finance.metric.developmentCostPerDeliveryFormula",
+    "finance.threshold.heading",
+    "finance.threshold.label",
+    "finance.threshold.helper",
+    "finance.threshold.save",
+    "finance.toast.thresholdSaved",
+    "finance.stopLoss.heading",
+    "finance.stopLoss.ok",
+    "finance.stopLoss.breach",
+    "finance.stopLoss.hardBlock",
+    "finance.stopLoss.killPayments",
+    "finance.stopLoss.killOutbound",
+    "finance.openApproval",
+    "finance.proposals.heading",
+    "finance.proposals.empty.heading",
+    "finance.proposals.empty.body",
+    "finance.reload",
+    "finance.errorLoad",
+    "finance.errorSaveThreshold",
+    "enums.proposalType.scale",
+    "enums.proposalType.pivot",
+    "enums.proposalType.close",
+    "enums.proposalType.pause",
 )
 
 
-@_M7_SKIP
 def test_ru_json_contains_finance_keys():
     """SPEC-17: finance.* i18n keys present; null→0 copy contract (plan 07-10)."""
-    assert False, "unskip in plan 07-10 — require finance.* keys in ru.json"
+    assert RU_JSON.is_file(), f"missing {RU_JSON}"
+    data = json.loads(RU_JSON.read_text(encoding="utf-8"))
+    flat = _flatten(data)
+    missing = [k for k in _FINANCE_KEYS if k not in flat]
+    assert missing == [], f"missing finance i18n keys: {missing}"
+    assert "finance.nullAsZero" in flat
+    assert data["finance"]["nullAsZero"]  # non-empty null→0 contract copy
 
 
-@_M7_SKIP
 def test_finance_owner_pages_exist():
     """SPEC-17: Finance Owner Web surface files must exist (plan 07-10)."""
-    assert False, "unskip in plan 07-10 — apps/web/finance.html + js/finance.js"
+    web = Path(__file__).resolve().parents[2] / "apps" / "web"
+    assert (web / "finance.html").is_file(), "missing apps/web/finance.html"
+    assert (web / "js" / "finance.js").is_file(), "missing apps/web/js/finance.js"
+    assert (web / "js" / "nav.js").is_file(), "missing apps/web/js/nav.js"
+
+
+def test_tool_map_has_finance_gateway_ids():
+    """D-26: tool-map binds economics.commercial_ai_cost.get + proposal.list."""
+    tool_map = (
+        Path(__file__).resolve().parents[2] / "apps" / "web" / "js" / "tool-map.js"
+    )
+    text = tool_map.read_text(encoding="utf-8")
+    assert "economics.commercial_ai_cost.get" in text
+    assert "proposal.list" in text
+    assert "settings.commercial_ai_cost_ratio_threshold.update" in text
+
