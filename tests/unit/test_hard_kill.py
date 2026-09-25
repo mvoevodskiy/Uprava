@@ -122,6 +122,7 @@ async def test_kill_flags_included_in_opa_input_when_opa_reached():
     assert "disable_outbound_network" in kill_flags
     assert "disable_telegram" in kill_flags
     assert "disable_vk" in kill_flags
+    assert "disable_payments" in kill_flags
     assert captured["input"]["actor"]["capabilities"]
     assert captured["input"]["action"]["tool"] == "research_inside_task_budget"
 
@@ -172,24 +173,61 @@ def test_capabilities_for_owner_non_empty():
     assert "task.create" in caps
 
 
-_M7_SKIP = pytest.mark.skip(reason="M7 Wave 0 stub — unskip in later plan")
-
-
-@_M7_SKIP
 @pytest.mark.asyncio
 async def test_disable_payments_hard_kill_short_circuits_before_opa():
     """Phase 7 D-12: Settings.disable_payments → hard_kill for payment.* (no OPA HTTP).
 
-    Unskip when disable_payments lands on Settings + PolicyService (plan 07-04).
     Analog: test_hard_kill_denies_without_opa_http / channels disable_telegram.
     """
-    assert False, "unskip in plan 07-04"
+    call_count = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal call_count
+        call_count += 1
+        return build_opa_mock_handler("allow")(request)
+
+    transport = httpx.MockTransport(handler)
+    settings = _settings(disable_payments=True)
+    async with httpx.AsyncClient(transport=transport, base_url="http://opa") as http:
+        svc = PolicyService(settings=settings, http_client=http)
+        decision = await svc.evaluate(
+            actor_id="owner",
+            action_type="payment.create_invoice",
+            resource={},
+            environment="dev",
+        )
+
+    assert decision.allow is False
+    assert decision.error == "hard_kill"
+    assert call_count == 0
 
 
-@_M7_SKIP
-def test_kill_flags_include_disable_payments_when_opa_reached():
-    """Phase 7: OPA input.kill_flags.disable_payments mirrored from Settings.
+@pytest.mark.asyncio
+async def test_kill_flags_include_disable_payments_when_opa_reached():
+    """Phase 7: OPA input.kill_flags.disable_payments mirrored from Settings."""
+    captured: dict[str, Any] = {}
 
-    Unskip when kill_flags_from_settings includes disable_payments (plan 07-04).
-    """
-    assert False, "unskip in plan 07-04"
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == OPA_DECISION_PATH and request.method == "POST":
+            captured.update(json.loads(request.content.decode()))
+            return build_opa_mock_handler("allow")(request)
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+    settings = _settings(
+        disable_all_external_writes=False,
+        disable_payments=True,
+    )
+    async with httpx.AsyncClient(transport=transport, base_url="http://opa") as http:
+        svc = PolicyService(settings=settings, http_client=http)
+        decision = await svc.evaluate(
+            actor_id="owner",
+            action_type="research_inside_task_budget",
+            resource={"project_id": "p1"},
+            environment="staging",
+        )
+
+    assert decision.error is None
+    assert decision.allow is True
+    kill_flags = captured["input"]["kill_flags"]
+    assert kill_flags["disable_payments"] is True

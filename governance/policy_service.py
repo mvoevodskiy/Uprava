@@ -15,6 +15,7 @@ from governance.policy_client import Decision, OpaClient, deny
 from governance.protected_actions.registry import (
     EXTERNAL_WRITE_TOOLS,
     FINANCIAL_TOOLS,
+    PAYMENT_TOOLS,
     SELF_MOD_TOOLS,
     WORKER_TOOLS,
     is_non_protected_path,
@@ -37,6 +38,7 @@ def kill_flags_from_settings(settings: Settings) -> dict[str, bool]:
         "disable_outbound_network": settings.disable_outbound_network,
         "disable_telegram": settings.disable_telegram,
         "disable_vk": settings.disable_vk,
+        "disable_payments": settings.disable_payments,
     }
 
 
@@ -58,6 +60,9 @@ def hard_kill_applies(settings: Settings, action_type: str) -> bool:
     if settings.disable_telegram and action_type == "telegram.send":
         return True
     if settings.disable_vk and action_type == "vk.send":
+        return True
+    # Phase 7 payments kill (D-12) — distinct from disable_financial_actions
+    if settings.disable_payments and action_type in PAYMENT_TOOLS:
         return True
     return False
 

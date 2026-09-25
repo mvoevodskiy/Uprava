@@ -45,6 +45,10 @@ EXTERNAL_WRITE_TOOLS: frozenset[str] = frozenset(
         # Phase 6 messenger Gateway writes (CHAT-03 / D-18)
         "telegram.send",
         "vk.send",
+        # Phase 7 payment Gateway writes (D-09 / D-12 / Pitfall 5)
+        "payment.create_invoice",
+        "payment.confirm",
+        "payment.ledger.refund",
     }
 )
 
@@ -57,6 +61,16 @@ FINANCIAL_TOOLS: frozenset[str] = frozenset(
         "spend_above_limit",
         "reallocate_capital",
         "launch_new_commercial_project",
+    }
+)
+
+# Phase 7 dedicated payments kill class (D-12) — not merged into FINANCIAL_TOOLS
+PAYMENT_TOOLS: frozenset[str] = frozenset(
+    {
+        "payment.create_invoice",
+        "payment.confirm",
+        "payment.ledger.refund",
+        "payment.status.get",
     }
 )
 

@@ -191,7 +191,7 @@ killed if {
 	input.action.tool == "vk.send"
 }
 
-# Phase 7 payments dedicated kill (D-12) — Wave 0 placeholder; wire Core Settings in 07-04
+# Phase 7 payments dedicated kill (D-12) — Core Settings.disable_payments + Rego
 # Distinct from disable_financial_actions (Pitfall 4). payment.* tool ids in seed.
 killed if {
 	input.kill_flags.disable_payments == true
