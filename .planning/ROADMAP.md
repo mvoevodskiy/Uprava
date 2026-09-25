@@ -293,13 +293,13 @@ Plans:
 - [ ] 07-02-PLAN.md — Alembic 0007 + commercial profiles + Settings/secrets wiring
 
 **Wave 2**
-- [ ] 07-03-PLAN.md — Tochka adapter + payments ledger domain
+- [ ] 07-03-PLAN.md — T-Bank adapter + payments ledger domain
 
 **Wave 3**
 - [ ] 07-04-PLAN.md — Gateway payment.* + disable_payments OPA
 
 **Wave 4**
-- [ ] 07-05-PLAN.md — Payment webhook Tochka (EDGE) + dual smoke scaffolding
+- [ ] 07-05-PLAN.md — Payment webhook T-Bank (EDGE) + dual smoke scaffolding
 - [ ] 07-06-PLAN.md — §16 sales adapters + outbound kill
 
 **Wave 5**

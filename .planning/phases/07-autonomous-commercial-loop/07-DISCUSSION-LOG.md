@@ -21,7 +21,7 @@
 | 5 | Research | a 3 LiteLLM aliases / b 3 TaskRuns / c one model sim | ✓ b |
 | 6 | Debate | a Agent zoo / b role nodes / c manual transcript | ✓ b |
 | 7 | Proposal | a markdown / b structured JSON+hash / c initiative id only | ✓ b |
-| 8 | PSP | a Tochka / b ЮKassa / c Stripe / d discretion | ✓ a |
+| 8 | PSP | a T-Bank / b ЮKassa / c Stripe / d discretion | ✓ a |
 | 9 | Pay tools | a mega execute / b create/confirm/refund / c manual link | ✓ b |
 | 10 | Pay SoT | a Initiative field / b ledger+Project / c Audit only | ✓ b |
 | 11 | Webhook | a Core /payments / b microservice / c polling | ✓ a |
@@ -54,7 +54,7 @@
 
 ## Claude's Discretion
 
-See CONTEXT.md «Claude's Discretion» — Tochka wire details, metric formulas at zero, Alembic names, refund default minor, social config keys, orchestrator↔stage mapping.
+See CONTEXT.md «Claude's Discretion» — T-Bank wire details, metric formulas at zero, Alembic names, refund default minor, social config keys, orchestrator↔stage mapping.
 
 ## Deferred Ideas
 
@@ -62,3 +62,8 @@ See CONTEXT.md «Claude's Discretion» — Tochka wire details, metric formulas 
 - Second coding runtime / new workers
 - Real PSP refund path
 - Full FB+IG+X first-class social suite
+
+
+## Amendment (2026-09-25)
+
+- **PSP:** Tochka → **T-Bank (Т-Банк)**. D-08 and all payment artifacts updated; secrets keys `tbank_*`.

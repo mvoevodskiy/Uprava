@@ -41,7 +41,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 ## Now
 
 - Next: **/gsd-execute-phase 7** — 12 plans (07-01..07-12)
-- Phase 7 planned (2026-09-25): RESEARCH+VALIDATION+PATTERNS+12 PLANs; Tochka sandbox default; secrets keys for Owner fill
+- Phase 7 planned (2026-09-25): RESEARCH+VALIDATION+PATTERNS+12 PLANs; T-Bank sandbox default; secrets keys for Owner fill
 - Phase 7 discuss complete (2026-09-25): `07-SPEC.md` + `07-CONTEXT.md` (all recommended batch answers)
 - Phase 6 closed: 11/11 plans; Nyquist + human UAT passed; `docs/ops/channels-m5.md`
 - Ops follow-up (non-blocking): Telegram→EDGE inbound timeout — long-poll bridge on core until network fixed; then restore setWebhook
@@ -55,10 +55,11 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
-| 2026-09-25 | Phase 7 planned: 12 plans / 8 waves; Tochka sandbox; payments-m7 secrets keys |
-| 2026-09-25 | Phase 7 planned: 13 plans (07-01..07-13); plan-check passed; sandbox Tochka; secrets keys empty for Owner |
+| 2026-09-25 | Phase 7 PSP amendment: Tochka → **T-Bank**; secrets `tbank_*`; webhook `/v1/webhooks/payments/tbank` |
+| 2026-09-25 | Phase 7 planned: 12 plans / 8 waves; T-Bank sandbox; payments-m7 secrets keys |
+| 2026-09-25 | Phase 7 planned: 13 plans (07-01..07-13); plan-check passed; sandbox T-Bank; secrets keys empty for Owner |
 | 2026-09-25 | Phase 7 UI-SPEC approved: finance.html; checker 6/6 (1 non-blocking copy FLAG fixed) |
-| 2026-09-25 | Phase 7 discuss: D-01..D-32 — Tochka payments; commercial orch+subgraphs; §16 Protocol extend; Ratio from confirmed payments; hard-block stop-loss; Finance UI-SPEC; dogfood via commercial loop |
+| 2026-09-25 | Phase 7 discuss: D-01..D-32 — T-Bank payments; commercial orch+subgraphs; §16 Protocol extend; Ratio from confirmed payments; hard-block stop-loss; Finance UI-SPEC; dogfood via commercial loop |
 | 2026-09-25 | Phase 6 human UAT accepted (Принял); VERIFICATION passed; next Phase 7 plan |
 | 2026-09-24 | 06 UAT ops: Telegram→EDGE Connection timed out → long-poll bridge on core until network fix |
 | 2026-09-24 | CEO Chat: honor explicit enable_coding=false; auto-issue AgentCredential; await graph for reply |

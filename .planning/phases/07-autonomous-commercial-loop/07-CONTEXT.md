@@ -53,11 +53,11 @@ Downstream agents MUST read `07-SPEC.md` before planning or implementing. Requir
 - **D-06:** Debate (Advocate/Critic/CFO/CTO) = **graph-ноды с role system prompts** в рамках commercial TaskRun; не обязательный Agent zoo и не ручной Owner transcript.
 - **D-07:** CEO Proposal → Approval с **структурированным JSON schema** (thesis, risks, budget, success/stop, …) + immutable hash payload; не свободный markdown-only и не «только initiative id».
 
-### Payments (Tochka)
-- **D-08:** Живой PSP = **Tochka Bank API**; секреты через SOPS + `SecretReference`.
+### Payments (T-Bank)
+- **D-08:** Живой PSP = **T-Bank (Т-Банк) API** (Acquiring/Kassa primary); секреты через SOPS + `SecretReference`. *(Owner amendment 2026-09-25: was Tochka — superseded.)*
 - **D-09:** Gateway tools раздельно: **`payment.create_invoice`** / **`payment.confirm`** (webhook-driven) / **`payment.ledger.refund`**; не mega `payment.execute` и не «только ручная ссылка Owner».
 - **D-10:** SoT оплаты = **payment/ledger rows** + статус на linked **Project** (order); не поле только на Initiative и не Audit-only.
-- **D-11:** Payment webhook = Core FastAPI **`/v1/webhooks/payments/{psp}`** через EDGE (паттерн channels D-02); не отдельный microservice и не polling-as-SoT.
+- **D-11:** Payment webhook = Core FastAPI **`/v1/webhooks/payments/tbank`** через EDGE (паттерн channels D-02); не отдельный microservice и не polling-as-SoT.
 - **D-12:** Отдельный kill **`disable_payments`** (Settings → OPA kill_flags / financial class); не смешивать с `disable_outbound_network`.
 - **D-32:** `payment.create_*` и финансовые tools — обязательный Gateway **`idempotency_key`** + PSP idempotency; DB unique на invoice id недостаточен один.
 
@@ -95,7 +95,7 @@ Downstream agents MUST read `07-SPEC.md` before planning or implementing. Requir
 - **D-31:** Refund authority default = **небольшой лимит в Settings** (suggested 1000 RUB → 100000 minor — точное число Claude discretion); свыше лимита → Approval; ledger-only (без обязательного PSP refund).
 
 ### Claude's Discretion
-- Точные Tochka endpoints / invoice vs QR flow / webhook signature verify details — researcher + Tochka API skill; обязаны закрыть D-08..D-12/D-32.
+- Точные T-Bank Acquiring endpoints / Init vs QR / Notification Token verify — по официальным docs developer.tbank.ru (подтвердить base URL на implement); обязаны закрыть D-08..D-12/D-32. **Не** использовать Tochka skill.
 - Точное окно агрегации revenue (LTD vs period) и формулы CAC/conversion/payback/capital efficiency при нулевых событиях — researcher; UI всё равно показывает числа (D-27).
 - Имена таблиц Alembic для payments/ledger/proposals; package layout adapters §16 внутри `integrations/channels/`.
 - Default refund limit minor units; список social network keys в config для D-16.
@@ -154,7 +154,7 @@ Downstream agents MUST read `07-SPEC.md` before planning or implementing. Requir
 - Owner static UI + `gateway.js` + `ru.json` + UI-SPEC pattern — Finance page (D-25/D-26)
 - Approval engine + messenger cards — CEO proposal / stop-loss / scale Approvals
 - Core lifespan/outbox tick — stop-loss detector (D-20) like brief tick
-- SOPS + SecretReference — Tochka + channel API keys
+- SOPS + SecretReference — T-Bank + channel API keys
 
 ### Established Patterns
 - In-process Gateway/Runtime; Task.status only via Gateway tools
@@ -176,7 +176,7 @@ Downstream agents MUST read `07-SPEC.md` before planning or implementing. Requir
 ## Specific Ideas
 
 - Owner batch-accepted **all recommended** discuss answers (2026-09-25); explicit confirm **24a** (always separate CLIENT_DELIVERY Initiative) — matches ★.
-- PSP locked to **Tochka** (Owner ecosystem / existing skill).
+- PSP locked to **T-Bank (Т-Банк)** (Owner amendment 2026-09-25; was Tochka).
 - Live UAT still requires real money on AUTONOMOUS and child CLIENT_DELIVERY per SPEC — implementation must support opt-in smoke without forcing CI live charges.
 
 </specifics>

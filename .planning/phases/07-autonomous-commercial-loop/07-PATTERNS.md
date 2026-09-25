@@ -15,7 +15,7 @@
 | `orchestration/langgraph/commercial/delivery_gate.py` | utility / gate | request-response | coding kill in `domain/tools/executors/coding.py` | role-match |
 | `orchestration/runtime/service.py` | service | event-driven | (self) `_SUPPORTED_INITIATIVE_TYPES` + dispatch | exact |
 | `orchestration/langgraph/client_delivery.py` | service | request-response | (self) thin reuse of `run_owner_directed` | exact |
-| `integrations/payments/tochka.py` | service (HTTP adapter) | request-response | `integrations/channels/telegram.py` | exact |
+| `integrations/payments/tbank.py` | service (HTTP adapter) | request-response | `integrations/channels/telegram.py` | exact |
 | `integrations/channels/protocol.py` | utility (Protocol) | request-response | (self) `ChannelAdapter` — extend | exact |
 | `integrations/channels/avito.py` | service (HTTP adapter) | request-response | `integrations/channels/telegram.py` | exact |
 | `integrations/channels/web.py` | service (HTTP adapter) | request-response | `integrations/channels/telegram.py` | exact |
@@ -41,7 +41,7 @@
 | `apps/web/finance.html` + `js/finance.js` | component / UI | request-response | `apps/web/initiatives.html` + `js/initiatives.js` (metrics) / `channels.html` shell | exact |
 | `apps/web/js/tool-map.js` + `i18n/ru.json` + nav | config / UI | request-response | Phase 6 nav/i18n extend | exact |
 | Unit/integration commercial/payment tests | test | request-response | `tests/unit/test_commercial_aggregate.py` + `tests/integration/test_gateway_channels.py` | exact |
-| Tochka JWS webhook verify | utility | transform | — | **none** (PyJWT+JWKS; see RESEARCH) |
+| T-Bank Notification Token verify | utility | transform | — | **none** (SHA-256 Notification Token; see RESEARCH) |
 
 ## Pattern Assignments
 
@@ -202,7 +202,7 @@ async def seed_profiles(session: AsyncSession) -> list[PipelineProfile]:
 
 ---
 
-### `integrations/payments/tochka.py` + §16 channel adapters (service/adapter, request-response)
+### `integrations/payments/tbank.py` + §16 channel adapters (service/adapter, request-response)
 
 **Analog:** `integrations/channels/telegram.py`
 
@@ -247,9 +247,9 @@ class ChannelAdapter(Protocol):
 ```
 
 **Copy for Phase 7:**
-- Tochka client: same injectable `httpx.AsyncClient` + `from_settings` + SecretReference/Settings tokens; amount convert `minor/100` **only** at PSP boundary.
+- T-Bank client: same injectable `httpx.AsyncClient` + `from_settings` + SecretReference/Settings tokens; amount convert `minor/100` **only** at PSP boundary.
 - Avito/web/marketplace/social: implement real `send()` HTTP; webhook methods may no-op / raise `UnsupportedWebhook` if `supports_inbound=False` (RESEARCH Pitfall 6).
-- Test overrides: `set_tochka_client_override` / `set_avito_client_override` mirroring `set_telegram_client_override` in `channels.py` lines 27–36.
+- Test overrides: `set_tbank_client_override` / `set_avito_client_override` mirroring `set_telegram_client_override` in `channels.py` lines 27–36.
 
 ---
 
@@ -287,7 +287,7 @@ _LIVE_EXECUTORS: dict[str, Executor] = {
 }
 ```
 
-**Idempotency** — Gateway pipeline already requires `idempotency_key`; payment tools must pass it through + map to Tochka `paymentLinkId` (D-32). See `domain/tools/idempotency.py` UNIQUE key race handling.
+**Idempotency** — Gateway pipeline already requires `idempotency_key`; payment tools must pass it through + map to T-Bank `paymentLinkId` (D-32). See `domain/tools/idempotency.py` UNIQUE key race handling.
 
 **Copy for Phase 7:**
 - Tools: `payment.create_invoice`, `payment.confirm`, `payment.ledger.refund` (D-09) — **not** mega `payment.execute`.
@@ -317,9 +317,9 @@ async def webhook_telegram(...):
 
 **Copy for Phase 7:**
 - Add `POST /v1/webhooks/payments/{psp}` — **no** Owner Bearer (D-11 / channels D-02).
-- Verify Tochka JWS (PyJWT+JWKS — no in-tree analog; use RESEARCH Code Examples).
+- Verify T-Bank JWS (SHA-256 Notification Token — no in-tree analog; use RESEARCH Code Examples).
 - On success: idempotent ledger confirm + Project payment status; duplicate PSP id → 200 (Pitfall 3).
-- Prefer in-process domain/`gateway_execute` as Owner/system subject — not Agent holding Tochka token.
+- Prefer in-process domain/`gateway_execute` as Owner/system subject — not Agent holding T-Bank token.
 
 ---
 
@@ -441,9 +441,9 @@ def resolve_channel_secret_uri(uri: str, settings: Any) -> str:
 ```
 
 **Copy for Phase 7:**
-- New Settings: `disable_payments`, `commercial_ai_cost_ratio_threshold_bps=2500`, `payment_refund_authority_minor=100000`, Tochka SecretReference attrs.
+- New Settings: `disable_payments`, `commercial_ai_cost_ratio_threshold_bps=2500`, `payment_refund_authority_minor=100000`, T-Bank SecretReference attrs.
 - Sync Core hard_kill + Rego `killed` + seed JSON + `FINANCIAL_TOOLS`/`PAYMENT_TOOLS`/`EXTERNAL_WRITE_TOOLS` in **same** change-set.
-- Extend secret URI map for Tochka JWT / channel publish API keys; Core-only resolution.
+- Extend secret URI map for T-Bank token / channel publish API keys; Core-only resolution.
 
 ---
 
@@ -504,7 +504,7 @@ def upgrade() -> None:
 - Hard kill: `tests/unit/test_hard_kill.py`
 - Opt-in smoke: `UPRAVA_MESSENGER_SMOKE=1` → mirror `UPRAVA_PAYMENTS_SMOKE=1` (D-30)
 
-**Copy for Phase 7:** MockTransport fixtures for `enter.tochka.com` + `api.avito.ru`; mark live with `lan` + env gate; never charge in default CI.
+**Copy for Phase 7:** MockTransport fixtures for `securepay.tinkoff.ru` + `api.avito.ru`; mark live with `lan` + env gate; never charge in default CI.
 
 ---
 
@@ -549,16 +549,16 @@ Only `gatewayExecute`; new UUID idempotency per call; `t()` only; numeric zeros 
 
 ### MockTransport CI
 **Source:** `channels.py` client overrides + Phase 6 gateway tests  
-**Apply to:** Tochka + Avito/web/marketplace/social  
+**Apply to:** T-Bank + Avito/web/marketplace/social  
 `UPRAVA_PAYMENTS_SMOKE=1` for live money UAT only.
 
 ## No Analog Found
 
 | File / concern | Role | Data Flow | Reason |
 |----------------|------|-----------|--------|
-| Tochka webhook JWS verify (PyJWT + JWKS + `aud`/`client_id`) | utility | transform | No JWT webhook verifier in-tree; implement from RESEARCH Code Examples + tochka skill `webhooks.md` |
+| T-Bank webhook Token verify (PyJWT + JWKS + `aud`/`client_id`) | utility | transform | No Token verifier in-tree; implement from RESEARCH + developer.tbank.ru Notification docs |
 
-Planner should use RESEARCH.md Tochka verify snippet for that branch only; webhook **routing** still follows `apps/api/routes/webhooks.py`.
+Planner should use RESEARCH.md T-Bank verify snippet for that branch only; webhook **routing** still follows `apps/api/routes/webhooks.py`.
 
 ## Metadata
 

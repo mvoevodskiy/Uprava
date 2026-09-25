@@ -1,16 +1,16 @@
-# Payments M7 — Tochka secrets & kills (Phase 7 D-08..D-12)
+# Payments M7 — T-Bank (Т-Банк) secrets & kills (Phase 7 D-08..D-12)
 
-**Updated:** 2026-09-25 (plan-phase prep)  
+**Updated:** 2026-09-25 (PSP switched Tochka → **T-Bank**)  
 **Host:** Core (`uprava-core`) — PSP plaintext only in runtime env from SOPS, never in Git / Agent / workers.
 
-## Owner decisions (discuss / plan-phase)
+## Owner decisions
 
 | Decision | Lock |
 |----------|------|
-| PSP | Tochka Bank API |
-| CI / default | **Sandbox** (`tochka_sandbox: "true"`) |
+| PSP | **T-Bank** (Т-Банк) Acquiring / Business API |
+| CI / default | **Sandbox/test** (`tbank_sandbox: "true"`) |
 | Live money UAT | Separate Owner contour later (SPEC still requires live path capability) |
-| Secrets | Keys added empty in gitignored `secrets.yml`; Owner fills values |
+| Secrets | Empty keys in gitignored `secrets.yml`; Owner fills |
 
 ## Kill flags (Settings — implement in Phase 7)
 
@@ -27,48 +27,59 @@ Confirm ignore: `git check-ignore -v secrets/variant-a/secrets.yml`
 
 | secrets.yml key | Suggested Settings / env | Purpose |
 |-----------------|--------------------------|---------|
-| `tochka_sandbox` | `TOCHKA_SANDBOX` | `"true"` → sandbox base URL; `"false"` → production |
-| `tochka_token` | `TOCHKA_TOKEN` | Personal JWT Bearer (acquiring / day-to-day) |
-| `tochka_customer_code` | `TOCHKA_CUSTOMER_CODE` | Customer code for API calls |
-| `tochka_account_id` | `TOCHKA_ACCOUNT_ID` | Default account id |
-| `tochka_oauth_client_id` | `TOCHKA_OAUTH_CLIENT_ID` | OAuth app (Invoice / Open Banking if needed) |
-| `tochka_oauth_client_secret` | `TOCHKA_OAUTH_CLIENT_SECRET` | OAuth client secret |
-| `tochka_oauth_refresh_token` | `TOCHKA_OAUTH_REFRESH_TOKEN` | OAuth refresh |
-| `tochka_webhook_secret` | `TOCHKA_WEBHOOK_SECRET` | Payment webhook verify material |
-| `tochka_merchant_id` | `TOCHKA_MERCHANT_ID` | Optional acquiring merchant |
-| `tochka_sbp_member_id` | `TOCHKA_SBP_MEMBER_ID` | Optional SBP member |
+| `tbank_sandbox` | `TBANK_SANDBOX` | `"true"` → test/acquiring sandbox host; `"false"` → production |
+| `tbank_terminal_key` | `TBANK_TERMINAL_KEY` | Acquiring TerminalKey (primary create path) |
+| `tbank_password` | `TBANK_PASSWORD` | Acquiring Password (Token = SHA-256 of sorted params + Password) |
+| `tbank_token` | `TBANK_TOKEN` | Optional Business/Open API bearer if used beyond Kassa |
+| `tbank_webhook_secret` | `TBANK_WEBHOOK_SECRET` | Optional dedicated notify secret; often same as Password for Token verify |
+| `tbank_merchant_id` | `TBANK_MERCHANT_ID` | Optional merchant / shop id |
+| `tbank_customer_code` | `TBANK_CUSTOMER_CODE` | Optional multi-account / customer code |
+| `tbank_account_id` | `TBANK_ACCOUNT_ID` | Optional default account |
+| `tbank_oauth_client_id` | `TBANK_OAUTH_CLIENT_ID` | Optional OAuth app (if Business API needs it) |
+| `tbank_oauth_client_secret` | `TBANK_OAUTH_CLIENT_SECRET` | Optional OAuth secret |
+| `tbank_oauth_refresh_token` | `TBANK_OAUTH_REFRESH_TOKEN` | Optional OAuth refresh |
+| `tbank_sbp_member_id` | `TBANK_SBP_MEMBER_ID` | Optional SBP member |
 
-**Never** commit plaintext tokens, paste them into chat, or put them in Alembic/DB columns. Prefer `secret_store://tochka/...` URI refs in DB (planner wires resolver like channels).
+**Never** commit plaintext secrets, paste them into chat, or store in Alembic/DB columns. Prefer `secret_store://tbank/...` URI refs in DB.
 
 ## secret_store:// URI contract (proposed)
 
 | URI | Resolves to |
 |-----|-------------|
-| `secret_store://tochka/prod/token` | `Settings.tochka_token` |
-| `secret_store://tochka/prod/webhook_secret` | `Settings.tochka_webhook_secret` |
-
-Exact URI set is Claude discretion for planner; long-lived PSP secrets stay Settings/env from SOPS (same pattern as bot tokens).
+| `secret_store://tbank/prod/terminal_key` | `Settings.tbank_terminal_key` |
+| `secret_store://tbank/prod/password` | `Settings.tbank_password` |
+| `secret_store://tbank/prod/token` | `Settings.tbank_token` |
+| `secret_store://tbank/prod/webhook_secret` | `Settings.tbank_webhook_secret` |
 
 ## EDGE webhook (D-11)
 
 | Path | Auth |
 |------|------|
-| `/v1/webhooks/payments/tochka` | Platform webhook secret / JWS verify — **no** Owner Bearer |
+| `/v1/webhooks/payments/tbank` | Notification Token verify (SHA-256 params + Password) / webhook secret — **no** Owner Bearer |
 
 Public via EDGE hostname (same as channels).
+
+## Primary create path (locked for planner)
+
+- Gateway `payment.create_invoice` → T-Bank Acquiring **`Init`** (payment URL / PaymentId)
+- Confirm via Notification webhook → `payment.confirm` → Project paid
+- Amounts at PSP boundary: follow T-Bank docs (**kopecks** for classic Acquiring `Amount`) — convert from Core `*_minor` only in adapter
+- CI: `httpx.MockTransport`; never live charge by default
+
+Official docs (confirm at implement): [developer.tbank.ru](https://developer.tbank.ru/) / Kassa Acquiring API (hosts historically `securepay.tinkoff.ru` / test host — verify current base URLs in docs).
 
 ## Smoke / CI
 
 | Mode | Flag |
 |------|------|
-| CI | MockTransport / fixtures; no live Tochka |
+| CI | MockTransport / fixtures; no live T-Bank |
 | Opt-in LAN smoke | `UPRAVA_PAYMENTS_SMOKE=1` |
-| Default sandbox | `tochka_sandbox: "true"` until Owner flips for live UAT |
+| Default sandbox | `tbank_sandbox: "true"` until Owner flips for live UAT |
 
 ## Owner checklist
 
-- [ ] Fill empty `tochka_*` keys in `secrets/variant-a/secrets.yml`
+- [ ] Fill empty `tbank_*` keys in `secrets/variant-a/secrets.yml` (at least `terminal_key` + `password` for Acquiring)
 - [ ] Confirm `git check-ignore -v secrets/variant-a/secrets.yml`
-- [ ] Keep `tochka_sandbox: "true"` until ready for live UAT
-- [ ] For Invoice API / full statement: complete Tochka OAuth app + Consent (see Tochka skill)
-- [ ] After Ansible/env deploy: verify `/v1/webhooks/payments/tochka` reachable via EDGE
+- [ ] Keep `tbank_sandbox: "true"` until ready for live UAT
+- [ ] Register Notification URL → EDGE `/v1/webhooks/payments/tbank`
+- [ ] After Ansible/env deploy: verify webhook reachable via EDGE

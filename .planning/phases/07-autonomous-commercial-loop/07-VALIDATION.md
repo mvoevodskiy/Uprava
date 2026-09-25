@@ -11,7 +11,7 @@ created: 2026-09-25
 
 > Per-phase validation contract for feedback sampling during execution.
 > Extracted from `07-RESEARCH.md` ## Validation Architecture.
-> Owner lock (plan-phase): Tochka **sandbox default**; secrets keys empty for Owner fill; continue chain without pauses.
+> Owner lock (plan-phase): T-Bank **sandbox default**; secrets keys empty for Owner fill; continue chain without pauses.
 > Plan revision 2026-09-25: map 07-01..07-13 (07-09 Ratio vs 07-13 stop-loss/proposals split).
 
 ---
@@ -45,7 +45,7 @@ created: 2026-09-25
 | T-07-SCHEMA | 02 | 1 | SPEC-01/03/08/13/16 | T-07-02-EXFIL | empty secrets; sandbox default | migration | alembic/rg settings | ❌ W0 | ⬜ pending |
 | T-07-PAY-DOM | 03 | 2 | SPEC-06/16 | T-07-03-REPLAY | ledger idempotency | unit | `pytest tests/unit/test_payments_ledger.py tests/unit/test_payment_refund.py -q` | ❌ W0 | ⬜ pending |
 | T-07-PAY-GW | 04 | 3 | SPEC-06/08/12 | T-07-04-ELEV | disable_payments hard_kill | integration | `pytest tests/integration/test_gateway_payments.py -q -m "not lan"` | ❌ W0 | ⬜ pending |
-| T-07-PAY-WH | 05 | 4 | SPEC-06/12 | T-07-05-FAKE | JWS+dedupe; dual smoke docs | integration | `pytest tests/integration/test_payments_webhook.py -q` | ❌ W0 | ⬜ pending |
+| T-07-PAY-WH | 05 | 4 | SPEC-06/12 | T-07-05-FAKE | Notification Token+dedupe; dual smoke docs | integration | `pytest tests/integration/test_payments_webhook.py -q` | ❌ W0 | ⬜ pending |
 | T-07-SALES | 06 | 4 | SPEC-09/10/11/12 | T-07-06-SPAM | Gateway-only; outbound kill | unit+int | `pytest tests/unit/test_sales_adapters_registry.py tests/integration/test_gateway_sales.py -q -m "not lan"` | ❌ W0 | ⬜ pending |
 | T-07-ORCH | 07 | 5 | SPEC-01/02/03 | T-07-07-ELEV | Approval before investment | integration | `pytest tests/integration/test_commercial_research_debate.py tests/integration/test_commercial_sponsored.py -q` | ❌ W0 | ⬜ pending |
 | T-07-GATE | 08 | 6 | SPEC-04/05/07 | T-07-08-ELEV | AUTONOMOUS deny before paid | unit+int | `pytest tests/unit/test_payment_delivery_gate.py tests/integration/test_autonomous_child_delivery.py -q` | ❌ W0 | ⬜ pending |
@@ -65,7 +65,7 @@ created: 2026-09-25
 - [ ] `tests/unit/test_payment_delivery_gate.py` — SPEC-07
 - [ ] `tests/unit/test_sales_adapters_registry.py` — SPEC-09
 - [ ] `tests/unit/test_payment_refund.py` — SPEC-16
-- [ ] `tests/integration/test_payments_webhook.py` — JWS verify + dedupe
+- [ ] `tests/integration/test_payments_webhook.py` — Notification Token verify + dedupe
 - [ ] `tests/integration/test_gateway_payments.py` — tools + disable_payments + dual `UPRAVA_PAYMENTS_SMOKE` stubs
 - [ ] `tests/integration/test_gateway_sales.py` — §16 adapters + outbound kill
 - [ ] `tests/integration/test_commercial_e2e.py` — §29 happy path (mocked LLM/PSP)
@@ -74,9 +74,9 @@ created: 2026-09-25
 - [ ] `tests/integration/test_autonomous_child_delivery.py` — SPEC-04
 - [ ] `tests/integration/test_stop_loss.py` / `test_proposals.py` — SPEC-14/15
 - [ ] `tests/integration/test_commercial_dogfood.py` — SPEC-18 (created in 07-11; Wave 0 may stub in 07-01 e2e)
-- [ ] `httpx.MockTransport` fixtures for Tochka + Avito
+- [ ] `httpx.MockTransport` fixtures for T-Bank + Avito
 - [ ] pytest marker `lan` + env `UPRAVA_PAYMENTS_SMOKE=1`
-- [ ] `PyJWT[crypto]` in pyproject / .venv
+- [ ] Notification Token verify via hashlib (PyJWT optional)
 - [ ] Extend `test_commercial_aggregate.py`, `test_hard_kill.py`, Rego, `test_i18n_dictionary.py` for finance.*
 
 ---
@@ -85,8 +85,8 @@ created: 2026-09-25
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Live Tochka payment AUTONOMOUS | SPEC-06 | Real money / PSP | Fill `tochka_*`; `UPRAVA_PAYMENTS_SMOKE=1`; small amount; confirm Core paid |
-| Live Tochka payment child CLIENT_DELIVERY | SPEC-06 | Real money / PSP | Same smoke on child path; separate UAT evidence |
+| Live T-Bank payment AUTONOMOUS | SPEC-06 | Real money / PSP | Fill `tbank_*`; `UPRAVA_PAYMENTS_SMOKE=1`; small amount; confirm Core paid |
+| Live T-Bank payment child CLIENT_DELIVERY | SPEC-06 | Real money / PSP | Same smoke on child path; separate UAT evidence |
 | Live outbound TG+VK from commercial | SPEC-10 | Messenger DC | Enable channel kills off; run commercial outbound; confirm receipt |
 | Outbound kill UAT | SPEC-11 | Live side effect | Flip `disable_outbound_network`; assert no send |
 | Payments kill UAT | SPEC-08 | Live side effect | Flip `disable_payments`; assert deny |
@@ -110,7 +110,7 @@ created: 2026-09-25
 
 ## Owner / ops locks (plan-phase 2026-09-25)
 
-- Tochka **sandbox** default for CI/dev; live UAT later on Owner contour
-- Empty `tochka_*` keys in gitignored `secrets/variant-a/secrets.yml` — Owner fills
+- T-Bank **sandbox** default for CI/dev; live UAT later on Owner contour
+- Empty `tbank_*` keys in gitignored `secrets/variant-a/secrets.yml` — Owner fills
 - Ops doc: `docs/ops/payments-m7.md`
 - Dual live payment UAT required for **AUTONOMOUS** and child **CLIENT_DELIVERY** (opt-in smoke)

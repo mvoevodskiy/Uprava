@@ -219,7 +219,7 @@ Stacked sections (not master–detail initiative browser). **Focal point on load
 | Empty | EmptyState when no proposals |
 | Ids | Monospace Label for proposal/approval id |
 
-**Do not show on Finance:** PSP secrets / Tochka tokens, webhook URLs with secrets, kill toggles, raw tool debug JSON as primary UX, payment create/invoice composer (ops via Gateway from agents — not Owner form in v1), shop wizard, coding job console, charts.
+**Do not show on Finance:** PSP secrets / T-Bank tokens, webhook URLs with secrets, kill toggles, raw tool debug JSON as primary UX, payment create/invoice composer (ops via Gateway from agents — not Owner form in v1), shop wizard, coding job console, charts.
 
 ---
 
@@ -451,7 +451,7 @@ No third-party UI registries. No npm component packs. No `components.json`.
 - Charts, sparklines, KPI dashboard grids, dark mode, icon packs
 - Dashboard / Knowledge / Audit pages from Bootstrap §30 (deferred)
 - Kill-switch toggles UI (ops/Ansible; show status only)
-- Payment invoice composer / Tochka secret editors / webhook secret UI
+- Payment invoice composer / T-Bank secret editors / webhook secret UI
 - Refund PSP money-path UI (ledger metric only; 999.3 / real PSP refund out)
 - Shop wizard / autonomous_pipeline intake Web UI
 - Approve/Reject on Finance (Approvals page only)

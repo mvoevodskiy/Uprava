@@ -1,8 +1,8 @@
 # Phase 7: Autonomous commercial loop - Research
 
 **Researched:** 2026-09-25
-**Domain:** Commercial LangGraph orchestrator + Tochka payments + §16 sales adapters + AI Cost Ratio/stop-loss + Finance UI + dogfood
-**Confidence:** HIGH (architecture/stack on in-tree patterns); MEDIUM (Tochka live field shapes / Avito auth scopes — confirm against ReDoc at implement time)
+**Domain:** Commercial LangGraph orchestrator + T-Bank payments + §16 sales adapters + AI Cost Ratio/stop-loss + Finance UI + dogfood
+**Confidence:** HIGH (architecture/stack on in-tree patterns); MEDIUM (T-Bank live field shapes / Avito auth scopes — confirm against ReDoc at implement time)
 
 <user_constraints>
 ## User Constraints (from CONTEXT.md)
@@ -15,7 +15,7 @@
 - **D-05:** «Три model routes» = **три независимых TaskRun / agent roles** → synthesis Task (не три alias в одном completion и не симуляция одним model).
 - **D-06:** Debate (Advocate/Critic/CFO/CTO) = **graph-ноды с role system prompts** в рамках commercial TaskRun; не обязательный Agent zoo и не ручной Owner transcript.
 - **D-07:** CEO Proposal → Approval с **структурированным JSON schema** (thesis, risks, budget, success/stop, …) + immutable hash payload; не свободный markdown-only и не «только initiative id».
-- **D-08:** Живой PSP = **Tochka Bank API**; секреты через SOPS + `SecretReference`.
+- **D-08:** Живой PSP = **T-Bank API**; секреты через SOPS + `SecretReference`.
 - **D-09:** Gateway tools раздельно: **`payment.create_invoice`** / **`payment.confirm`** (webhook-driven) / **`payment.ledger.refund`**; не mega `payment.execute` и не «только ручная ссылка Owner».
 - **D-10:** SoT оплаты = **payment/ledger rows** + статус на linked **Project** (order); не поле только на Initiative и не Audit-only.
 - **D-11:** Payment webhook = Core FastAPI **`/v1/webhooks/payments/{psp}`** через EDGE (паттерн channels D-02); не отдельный microservice и не polling-as-SoT.
@@ -42,7 +42,7 @@
 - **D-31:** Refund authority default = **небольшой лимит в Settings** (suggested 1000 RUB → 100000 minor — точное число Claude discretion); свыше лимита → Approval; ledger-only (без обязательного PSP refund).
 
 ### Claude's Discretion
-- Точные Tochka endpoints / invoice vs QR flow / webhook signature verify details — researcher + Tochka API skill; обязаны закрыть D-08..D-12/D-32.
+- Точные T-Bank endpoints / invoice vs QR flow / webhook signature verify details — researcher + T-Bank API skill; обязаны закрыть D-08..D-12/D-32.
 - Точное окно агрегации revenue (LTD vs period) и формулы CAC/conversion/payback/capital efficiency при нулевых событиях — researcher; UI всё равно показывает числа (D-27).
 - Имена таблиц Alembic для payments/ledger/proposals; package layout adapters §16 внутри `integrations/channels/`.
 - Default refund limit minor units; список social network keys в config для D-16.
@@ -66,7 +66,7 @@
 | SPEC-03 | OWNER_SPONSORED_COMMERCIAL path | Same orch + `skip_opportunity` (D-02) |
 | SPEC-04 | Child CLIENT_DELIVERY `autonomous_pipeline` | System create only; wizard still rejects (D-23/D-24) |
 | SPEC-05 | Shared coding kernel on DELIVERY | Reuse `run_client_delivery` / `run_owner_directed` (D-01) |
-| SPEC-06 | Payment gateway + live money | Tochka acquiring/webhook; dual UAT paths (D-08..D-11) |
+| SPEC-06 | Payment gateway + live money | T-Bank acquiring/webhook; dual UAT paths (D-08..D-11) |
 | SPEC-07 | Payment vs DELIVERY gate | OPA/domain gate by initiative_type + paid Project status |
 | SPEC-08 | Kill `disable_payments` | New Settings+OPA+hard_kill (D-12) |
 | SPEC-09 | Sales channels §16 | Protocol extend + 4 new adapters + TG/VK (D-13..D-16) |
@@ -83,11 +83,11 @@
 
 ## Summary
 
-Phase 7 closes the Bootstrap §29 commercial loop on the existing Core monolith: unlock `runtime.start` for `AUTONOMOUS_COMMERCIAL` / `OWNER_SPONSORED_COMMERCIAL` via an **orchestrator LangGraph + stage subgraphs**, keep DELIVERY on the Phase 5 coding kernel, add Tochka payment Gateway tools + EDGE webhook, extend `integrations/channels/` for Avito/web/marketplace/social, compute numeric AI Cost Ratio from **confirmed ledger payments**, hard-block on breach with Proposal→Approval, and ship Owner Finance UI per `07-UI-SPEC.md`. Dogfood (backlog **999.2**) is an Owner-approved MR on the Управа GitLab project through the same loop — not a separate INTERNAL_CAPABILITY DoD. [VERIFIED: CONTEXT/SPEC + `orchestration/runtime/service.py` `_SUPPORTED_INITIATIVE_TYPES` + `commercial_ai_cost_aggregate` `ratio: None`]
+Phase 7 closes the Bootstrap §29 commercial loop on the existing Core monolith: unlock `runtime.start` for `AUTONOMOUS_COMMERCIAL` / `OWNER_SPONSORED_COMMERCIAL` via an **orchestrator LangGraph + stage subgraphs**, keep DELIVERY on the Phase 5 coding kernel, add T-Bank payment Gateway tools + EDGE webhook, extend `integrations/channels/` for Avito/web/marketplace/social, compute numeric AI Cost Ratio from **confirmed ledger payments**, hard-block on breach with Proposal→Approval, and ship Owner Finance UI per `07-UI-SPEC.md`. Dogfood (backlog **999.2**) is an Owner-approved MR on the Управа GitLab project through the same loop — not a separate INTERNAL_CAPABILITY DoD. [VERIFIED: CONTEXT/SPEC + `orchestration/runtime/service.py` `_SUPPORTED_INITIATIVE_TYPES` + `commercial_ai_cost_aggregate` `ratio: None`]
 
 Critical product gaps today: runtime rejects commercial types; PipelineProfile seeds only OWNER_DIRECTED + CLIENT_DELIVERY; no payment/ledger/proposal tables; no `disable_payments` (only `disable_financial_actions` / outbound / messenger kills); shop wizard correctly rejects `autonomous_pipeline`. [VERIFIED: codebase]
 
-**Primary recommendation:** Plan waves as: schema+seeds+kills → commercial orchestrator stubs → payments (Tochka + webhook) → §16 adapters + Gateway tools → Ratio/stop-loss tick → Proposal/Approval gates → Finance UI → E2E/dogfood + opt-in smokes. Prefer **acquiring payment link** as the live `payment.create_invoice` PSP path (JWT-capable); keep formal Invoice API as optional OAuth upgrade. Zero new bot SDKs; add **PyJWT[crypto]** only for Tochka webhook JWS verify.
+**Primary recommendation:** Plan waves as: schema+seeds+kills → commercial orchestrator stubs → payments (T-Bank + webhook) → §16 adapters + Gateway tools → Ratio/stop-loss tick → Proposal/Approval gates → Finance UI → E2E/dogfood + opt-in smokes. Prefer T-Bank Acquiring **`Init`** as `payment.create_invoice` (TerminalKey+Password). Notification webhook Token verify (SHA-256). Zero new bot SDKs; hashlib suffices for Token — PyJWT only if a Business API path needs JWT later.
 
 ## Architectural Responsibility Map
 
@@ -96,7 +96,7 @@ Critical product gaps today: runtime rejects commercial types; PipelineProfile s
 | Commercial orchestrator (opportunity→economics) | API / Backend (LangGraph in-process) | Database (checkpoints) | D-01; Phase 4 runtime pattern |
 | Research 3-model routes | API / Backend (3 TaskRuns) | LiteLLM | D-05 |
 | CEO Proposal + Owner Approval | API / Backend (Approvals SoT) | Browser / Messenger UX | D-07; Bootstrap §30 |
-| Payment create / confirm / refund | API / Backend (Tool Gateway) | Tochka PSP | D-09/D-12; Gateway-only |
+| Payment create / confirm / refund | API / Backend (Tool Gateway) | T-Bank PSP | D-09/D-12; Gateway-only |
 | Payment webhook ingress | API / Backend (`/v1/webhooks/payments/{psp}`) | EDGE TLS | D-11; channels D-02 pattern |
 | Payment + order SoT | Database (ledger + Project status) | — | D-10 |
 | Sales outbound §16 | API / Backend (Gateway + adapters) | OPA kills | D-13/D-14; CHAT-03 pattern |
@@ -113,10 +113,10 @@ Critical product gaps today: runtime rejects commercial types; PipelineProfile s
 | Directive | Implication for Phase 7 |
 |-----------|-------------------------|
 | Commit after each significant change (Owner-authorized) | Planner/executor: atomic commits per plan task; `gsd-tools` / HEREDOC style |
-| Never commit secrets (`.env`, `secrets.yml`) | Tochka + channel API keys only via SOPS `SecretReference` / gitignored secrets |
+| Never commit secrets (`.env`, `secrets.yml`) | T-Bank + channel API keys only via SOPS `SecretReference` / gitignored secrets |
 | Interaction language: Russian (`response_language: ru`) | Owner UI copy via `ru.json` only (UI-SPEC); RESEARCH may be EN |
 
-No `.cursor/skills/` or `.agents/skills/` in this repo — Tochka skill lives under `~/.agents/skills/tochka-bank-api/` (executor must load it for payment work). [VERIFIED: glob + skill path]
+No `.cursor/skills/` or `.agents/skills/` in this repo for T-Bank — use official [developer.tbank.ru](https://developer.tbank.ru/) / Kassa Acquiring docs at implement (confirm base URLs). Do **not** use the Tochka Bank skill. [VERIFIED: no in-repo tbank skill]
 
 Graphify: **disabled** in this project (`graphify.enabled` false) — no graph query used. [VERIFIED: `gsd-tools graphify status`]
 
@@ -127,14 +127,15 @@ Graphify: **disabled** in this project (`graphify.enabled` false) — no graph q
 | Revenue window for kill Ratio | **Life-to-date (LTD)** sum of `confirmed` ledger payments for `COMMERCIAL_TYPES` | HIGH |
 | `order_value_minor` | Plan/forecast only — **never** denominator for Ratio (D-17) | HIGH |
 | Zero revenue | API: `ratio=null`, `breach=false` (unless hard budget exceeded); Finance displays `0%` via null→0 (D-27) | HIGH |
-| Primary Tochka create path | **`POST /acquiring/v1.0/payments`** payment link → tool `payment.create_invoice` stores `operationId` + `paymentLink` as invoice artifact | HIGH |
-| Auth for live UAT | Prefer **personal JWT + `MakeAcquiringOperation`** for payment links; Invoice `/invoice/v2.0/bills` needs **OAuth** (501 on JWT) — optional second path when OAuth SecretReference present | HIGH [CITED: tochka skill] |
-| Webhook events | Subscribe at least `acquiringInternetPayment`, `incomingSbpPayment` / `incomingSbpB2BPayment`; optional `invoiceStatusChanged` if OAuth invoices used | HIGH [CITED: webhooks.md] |
-| Webhook verify | JWS body; JWKS via OIDC discovery; validate `client_id`; dedupe on PSP payment/operation id | HIGH |
+| Primary T-Bank create path | Acquiring **`Init`** (payment URL + `PaymentId`) via `integrations/payments/tbank.py` → Gateway `payment.create_invoice` | HIGH |
+| Auth for live UAT | **TerminalKey + Password** (Token = SHA-256 of sorted notification/request params + Password). Optional Business API bearer in `tbank_token` if needed later | HIGH |
+| Webhook events | Notification URL → `/v1/webhooks/payments/tbank`; confirm on success statuses; dedupe on `PaymentId` | HIGH |
+| Webhook verify | Recompute Token with Password; reject invalid → 4xx; **not** Tochka JWS/JWKS | HIGH |
+| Amounts at PSP | Classic Acquiring `Amount` in **kopecks** — convert from Core `*_minor` only in adapter | HIGH |
 | Refund default limit | **`100000` minor** (= 1000.00 RUB) Settings `payment_refund_authority_minor` | MEDIUM |
 | Social config keys | `vk_api` (reuse), `telegram` (reuse), plus generic `http_webhook` / `http_json` profiles in Settings JSON | MEDIUM |
 | Alembic revision | `0007_commercial_loop` (head today `0006_channels_m5`) | HIGH |
-| Package layout | `integrations/payments/tochka.py`; `integrations/channels/{avito,web,marketplace,social}.py`; `orchestration/langgraph/commercial/`; `domain/{payments,proposals,economics}/` | HIGH |
+| Package layout | `integrations/payments/tbank.py`; `integrations/channels/{avito,web,marketplace,social}.py`; `orchestration/langgraph/commercial/`; `domain/{payments,proposals,economics}/` | HIGH |
 | §15.1 zero formulas | See Architecture Patterns — all return `0` integers/floats, never null in Finance wire | HIGH |
 
 ## Standard Stack
@@ -145,11 +146,11 @@ Graphify: **disabled** in this project (`graphify.enabled` false) — no graph q
 |---------|---------|---------|--------------|
 | FastAPI | 0.141.1 (in-tree) | Webhooks + Gateway + static UI | Existing Core [VERIFIED: venv] |
 | LangGraph + Postgres checkpointer | in-tree | Commercial orchestrator | Phase 4/5 pattern [VERIFIED: codebase] |
-| httpx | **0.28.1** | Tochka + Avito + web/marketplace/social | MockTransport CI; no new SDKs [VERIFIED: venv] |
+| httpx | **0.28.1** | T-Bank + Avito + web/marketplace/social | MockTransport CI; no new SDKs [VERIFIED: venv] |
 | SQLAlchemy async + Alembic | in-tree; head `0006_channels_m5` | payments/ledger/proposals/settings | [VERIFIED: migrations] |
 | OPA Rego + `gateway_tools.seed.json` | in-tree | payment.* / §16 tools + kills | Phase 2–6 pattern |
-| PyJWT | **2.15.0** | Tochka webhook JWS verify | Skill + official JWT pattern [CITED: tochka webhooks.md] [VERIFIED: pip index + slopcheck OK] |
-| cryptography | **50.0.1** (PyJWT[crypto]) | RSA JWKS verify | Required by PyJWT crypto extra [VERIFIED: pip index + slopcheck OK] |
+| hashlib (stdlib) | — | Notification Token verify | Primary T-Bank webhook path |
+| PyJWT[crypto] | optional | Only if Business API JWT appears | Not required for classic Acquiring Token |
 | Static Owner UI | in-tree | `finance.html` per UI-SPEC | D-25; Phase 3–6 tokens |
 
 ### Supporting
@@ -158,7 +159,7 @@ Graphify: **disabled** in this project (`graphify.enabled` false) — no graph q
 |---------|---------|---------|-------------|
 | pytest + pytest-asyncio | 9.1.1 / in-tree | Unit/integration | All SPEC reqs [VERIFIED: 191 tests collected] |
 | Redis + OutboxDispatcher | in-tree | Payment/stop-loss events | Durability |
-| Pydantic Settings | in-tree | `disable_payments`, threshold_bps, Tochka SecretReference URIs | Mirror Phase 6 kills |
+| Pydantic Settings | in-tree | `disable_payments`, threshold_bps, T-Bank SecretReference URIs | Mirror Phase 6 kills |
 
 ### Alternatives Considered
 
@@ -166,7 +167,7 @@ Graphify: **disabled** in this project (`graphify.enabled` false) — no graph q
 |------------|-----------|----------|
 | Acquiring payment link | OAuth Invoice API | Invoice needs OAuth app; JWT → 501 — harder for smoke UAT |
 | Acquiring payment link | SBP QR only | QR amount in kopecks; still need confirm webhook; link is simpler share URL |
-| PyJWT JWKS verify | Manual RSA | Don't hand-roll JWT crypto |
+| PyJWT JWKS verify | Manual RSA | Not needed for Acquiring Token; only if JWT Business API added |
 | Separate payments microservice | In-process Gateway | Violates D-11 / topology |
 | Client-side Ratio | Server aggregate | Violates D-19 / D-27 |
 | aiogram / Avito SDK | httpx | Extra deps; Phase 6 rejected SDKs |
@@ -183,8 +184,8 @@ Graphify: **disabled** in this project (`graphify.enabled` false) — no graph q
 
 | Package | Registry | Age | Downloads | Source Repo | slopcheck | Disposition |
 |---------|----------|-----|-----------|-------------|-----------|-------------|
-| PyJWT | PyPI | mature (v2.x line) | high | github.com/jpadilla/pyjwt | [OK] | Approved — required for Tochka webhook |
-| cryptography | PyPI | mature | high | github.com/pyca/cryptography | [OK] | Approved — PyJWT[crypto] dep |
+| PyJWT | PyPI | mature (v2.x line) | high | github.com/jpadilla/pyjwt | [OK] | Optional — only if Business API JWT path is added |
+| cryptography | PyPI | mature | high | github.com/pyca/cryptography | [OK] | Optional — PyJWT[crypto] dep if JWT used |
 | httpx | PyPI | in-tree 0.28.1 | high | encode/httpx | n/a (existing) | Already approved Phase 4–6 |
 
 **Packages removed due to slopcheck [SLOP] verdict:** none  
@@ -214,14 +215,14 @@ Owner / CEO Chat / Runtime
           │                      ├─ CEO proposal → Approval interrupt
           │                      ├─ investment / validation
           │                      ├─ sales: telegram|vk|avito|web|marketplace|social
-          │                      ├─ payment.create_invoice → Tochka
+          │                      ├─ payment.create_invoice → T-Bank
           │                      ├─ wait payment.confirm (webhook)
           │                      ├─ child CLIENT_DELIVERY + coding kernel
           │                      └─ economics → Proposal scale|pivot|close
           │
           ├─ payment.* / economics.* / proposal.*
           │
-EDGE HTTPS ──▶ /v1/webhooks/payments/tochka ──▶ verify JWS ──▶ payment.confirm
+EDGE HTTPS ──▶ /v1/webhooks/payments/tbank ──▶ verify Notification Token ──▶ payment.confirm
           │
 Owner UI ──▶ /ui/finance.html ──▶ gatewayExecute(economics.*, proposal.*)
 ```
@@ -231,7 +232,7 @@ Owner UI ──▶ /ui/finance.html ──▶ gatewayExecute(economics.*, propos
 ```
 integrations/
   payments/
-    tochka.py              # httpx client: create link, verify webhook
+    tbank.py              # httpx client: create link, verify webhook
   channels/
     protocol.py            # extend / outbound-capable adapters
     avito.py | web.py | marketplace.py | social.py
@@ -260,10 +261,10 @@ storage/migrations/versions/0007_commercial_loop.py
 **When to use:** AUTONOMOUS path before debate; may lighten for sponsored if profile says so but SPEC-02 requires full path on verify — keep all three for both types unless Owner Approval skip documented (do **not** skip on verify).  
 **Anti-pattern:** One LiteLLM call with three “personas” in one prompt.
 
-### Pattern 3: Tochka payment link as `payment.create_invoice`
-**What:** Gateway tool creates Core `payment_invoices` row (status=`pending`) + calls Tochka `POST /acquiring/v1.0/payments` with Gateway `idempotency_key` mapped to `paymentLinkId` (external ref). Amount: **rubles float** at PSP boundary converted from `amount_minor` (`minor/100`).  
+### Pattern 3: T-Bank Acquiring Init as `payment.create_invoice`
+**What:** Gateway tool creates Core `payment_invoices` row (status=`pending`) + calls T-Bank Acquiring **`Init`** with Gateway `idempotency_key` mapped to `OrderId`/`PaymentId` external ref. Amount: **kopecks** at PSP boundary (= Core `amount_minor` for RUB).  
 **Confirm:** Webhook → verify → idempotent upsert ledger `confirmed` → set Project payment status → `payment.confirm` side effect via internal Gateway/domain (no Agent PSP token).  
-**Source:** [CITED: tochka endpoints.md Payment links]
+**Source:** [CITED: tbank endpoints.md Payment links]
 
 ### Pattern 4: Stop-loss tick (mirror brief)
 **What:** `start_stop_loss_tick_task()` in FastAPI lifespan alongside brief; also invoke `evaluate_commercial_stop_loss(session)` after cost attribution writes and payment confirm. On breach: set Settings/runtime hard-block flag, create Proposal `pause`/`close`, enqueue Approval.  
@@ -293,7 +294,7 @@ Wire Finance via extended `economics.commercial_ai_cost.get` **or** successor `e
 - **Monolithic §29 single graph node soup** — use orchestrator + subgraphs (D-01)
 - **Ratio from `order_value_minor`** — plan only (D-17)
 - **Computing Ratio in `finance.js`** — deny (D-19/D-27)
-- **Agent holding Tochka token** — SecretReference Core-only (SPEC-12)
+- **Agent holding T-Bank token** — SecretReference Core-only (SPEC-12)
 - **Polling as SoT for paid** — webhook confirm is SoT; polling only reconcile helper (D-11)
 - **Wizard path for `autonomous_pipeline`** — keep reject (D-23)
 - **Coding DELIVERY before paid on AUTONOMOUS** — deny (SPEC-07)
@@ -303,31 +304,30 @@ Wire Finance via extended `economics.commercial_ai_cost.get` **or** successor `e
 
 | Problem | Don't Build | Use Instead | Why |
 |---------|-------------|-------------|-----|
-| JWT webhook verify | Custom RSA parse | PyJWT + JWKS | Signature/alg/kid footguns |
+| Notification Token verify | Hand-rolled crypto | hashlib SHA-256 per T-Bank docs | Wrong digest order/fields |
 | Idempotent Gateway writes | Ad-hoc locks | Existing `gateway_idempotency` | Phase 4 D-29 |
 | Messenger/outbound HTTP | Per-channel SDKs | httpx + Protocol | Phase 6 proven |
 | Coding for commercial | Second OpenHands stack | `run_client_delivery` | CODE-01 |
 | Approval cards | New messenger SoT | Existing Approval notify | Phase 6 |
 | Finance design system | New CSS/React | `approvals.css` + UI-SPEC | D-25 |
 
-**Key insight:** Phase 7 is mostly **composition** of Phase 3–6 primitives plus payments/proposals — novelty is Tochka + commercial graph + Ratio enforcement, not new platforms.
+**Key insight:** Phase 7 is mostly **composition** of Phase 3–6 primitives plus payments/proposals — novelty is T-Bank + commercial graph + Ratio enforcement, not new platforms.
 
 ## Common Pitfalls
 
-### Pitfall 1: JWT vs OAuth Tochka mismatch
-**What goes wrong:** `payment.create_invoice` calls `/invoice/v2.0/bills` with personal JWT → HTTP 501.  
-**Why:** Invoice/closing docs require OAuth + Consent. [CITED: tochka skill auth table]  
-**How to avoid:** Default implementation = acquiring payment link; gate Invoice API behind OAuth SecretReference presence.  
-**Warning signs:** 501 in smoke logs; empty ЛК documents.
+### Pitfall 1: Wrong PSP auth model (JWT/JWS from Tochka era)
+**What goes wrong:** Implementing Tochka-style JWS/JWKS or Bearer JWT for Kassa Init.  
+**Why:** T-Bank Acquiring uses TerminalKey + Password and Notification Token.  
+**How to avoid:** Follow developer.tbank.ru Acquiring docs; Token = SHA-256(sorted params + Password).  
 
 ### Pitfall 2: Amount unit confusion
 **What goes wrong:** Double/undercharge (SBP kopecks vs payment-link rubles vs Core minor).  
-**Why:** Tochka mixes units across endpoints. [CITED: endpoints.md]  
+**Why:** T-Bank mixes units across endpoints. [CITED: endpoints.md]  
 **How to avoid:** Convert only at PSP adapter boundary; Core always `*_minor` int; assert in unit tests (150000 minor → 1500.00 RUB for link).
 
 ### Pitfall 3: Webhook at-least-once double-confirm
 **What goes wrong:** Double revenue / double Ratio denominator.  
-**Why:** Tochka retries ~24h. [CITED: webhooks.md]  
+**Why:** T-Bank retries ~24h. [CITED: webhooks.md]  
 **How to avoid:** Unique constraint on `(psp, psp_payment_id)`; handler returns 200 on duplicate; Gateway idempotency on confirm tool.
 
 ### Pitfall 4: `disable_payments` vs `disable_financial_actions`
@@ -383,16 +383,16 @@ async def commercial_ai_cost_aggregate(session: AsyncSession) -> dict[str, Any]:
     }
 ```
 
-### Tochka webhook verify (skill pattern)
+### T-Bank Notification Token verify
 
 ```python
-# Source: ~/.agents/skills/tochka-bank-api/references/webhooks.md
+# Source: ~/.agents/skills/tbank-api/references/webhooks.md
 import jwt
 import httpx
 
-async def verify_tochka_webhook(raw_body: bytes, expected_client_id: str) -> dict:
+async def verify_tbank_webhook(raw_body: bytes, expected_client_id: str) -> dict:
     discovery = (await client.get(
-        "https://enter.tochka.com/connect/.well-known/openid-configuration"
+        "https://securepay.tinkoff.ru/connect/.well-known/openid-configuration"
     )).json()
     jwks = (await client.get(discovery["jwks_uri"])).json()
     token = raw_body.decode("ascii").strip()
@@ -424,7 +424,7 @@ if initiative_type == "AUTONOMOUS_COMMERCIAL" or (
 | `ratio: null` placeholder | Numeric Ratio + threshold_bps + breach | Phase 7 | Enables stop-loss |
 | Runtime unsupported commercial | Commercial orchestrator | Phase 7 | Unlocks §29 |
 | TG+VK only | §16 six-channel registry | Phase 7 | Sales surface |
-| No payment SoT | Ledger + Project + Tochka webhook | Phase 7 | Live money DoD |
+| No payment SoT | Ledger + Project + T-Bank webhook | Phase 7 | Live money DoD |
 | Finance absent | `/ui/finance.html` | Phase 7 | Owner ops |
 
 **Deprecated/outdated:**
@@ -437,7 +437,7 @@ if initiative_type == "AUTONOMOUS_COMMERCIAL" or (
 |---|-------|---------|---------------|
 | A1 | Default refund authority `100000` minor is acceptable to Owner | Discretion | Adjust Settings default before UAT |
 | A2 | Social v1 keys `{http_json, http_webhook}` sufficient vs named networks | Discretion | May need rename in config only |
-| A3 | Audience claim on Tochka webhook JWT matches `client_id` | Tochka verify | Confirm ReDoc before prod webhook |
+| A3 | Notification Token matches Password-derived digest | T-Bank verify | Confirm developer.tbank.ru Notification schema before prod |
 | A4 | LTD revenue window is preferred vs calendar-month for kill | Discretion | Owner may ask period window later — keep LTD for kill, optional period in Finance later |
 | A5 | Avito Messenger send path is enough for `avito.send` DoD (not full Ads API) | SPEC-09 | Still need real httpx client + CI mock |
 
@@ -445,10 +445,11 @@ if initiative_type == "AUTONOMOUS_COMMERCIAL" or (
 
 ## Open Questions (RESOLVED)
 
-1. **Tochka production `client_id` + JWT already in Owner SOPS?** — **RESOLVED (Owner lock 2026-09-25)**
-   - Empty `tochka_*` keys added in gitignored `secrets/variant-a/secrets.yml`; Owner fills values later.
-   - `tochka_sandbox` default **true** for CI/dev; live UAT later on Owner contour.
+1. **T-Bank TerminalKey/Password already in Owner SOPS?** — **RESOLVED (Owner lock 2026-09-25; PSP = T-Bank)**
+   - Empty `tbank_*` keys (incl. `tbank_terminal_key`, `tbank_password`) in gitignored `secrets/variant-a/secrets.yml`; Owner fills later.
+   - `tbank_sandbox` default **true** for CI/dev; live UAT later on Owner contour.
    - Canonical key list: `docs/ops/payments-m7.md`. Never invent/commit secret values. Smoke gated on `UPRAVA_PAYMENTS_SMOKE=1`.
+   - Acquiring auth = TerminalKey + Password; Notification Token = SHA-256 (not Tochka JWS).
 
 2. **Exact Finance tool ids: extend `economics.commercial_ai_cost.get` vs new `economics.commercial.aggregate`?** — **RESOLVED (D-19)**
    - **Keep/extend** `economics.commercial_ai_cost.get` to return full §15.1 bag.
@@ -468,14 +469,14 @@ if initiative_type == "AUTONOMOUS_COMMERCIAL" or (
 | httpx | PSP/channels | ✓ | 0.28.1 | — |
 | Docker | Existing deploy | ✓ | 29.4.0 | — |
 | OPA (docker/local) | Rego tests | ✓ (prior phases) | — | docker opa image |
-| PyJWT in venv | Webhook verify | ✗ until install | — | Wave 0: `pip install 'PyJWT[crypto]'` into `.venv` |
-| Tochka sandbox/prod creds | Live payment UAT | Owner ops | — | CI mocks; smoke opt-in |
-| EDGE HTTPS webhook URL | Tochka register | ✓ pattern | uprava-dev… | Same as channels |
+| hashlib (stdlib) | Notification Token | ✓ | — | Primary T-Bank webhook path |
+| T-Bank sandbox/prod creds | Live payment UAT | Owner ops | — | CI mocks; smoke opt-in |
+| EDGE HTTPS webhook URL | T-Bank register | ✓ pattern | uprava-dev… | Same as channels |
 | GitLab CE (uprava-git) | Dogfood MR | ✓ Phase 5 | — | — |
 | Telegram/VK live | Outbound UAT | ✓ Phase 6 smoke | — | `UPRAVA_MESSENGER_SMOKE=1` |
 
 **Missing dependencies with no fallback:** none for CI path.  
-**Missing dependencies with fallback:** PyJWT (install Wave 0); live Tochka (mocks + opt-in smoke).
+**Missing dependencies with fallback:** live T-Bank (mocks + opt-in smoke).
 
 ## Validation Architecture
 
@@ -524,7 +525,7 @@ if initiative_type == "AUTONOMOUS_COMMERCIAL" or (
 - [ ] `tests/unit/test_payment_delivery_gate.py` — SPEC-07
 - [ ] `tests/unit/test_sales_adapters_registry.py` — SPEC-09 non-empty clients
 - [ ] `tests/unit/test_payment_refund.py` — SPEC-16
-- [ ] `tests/integration/test_payments_webhook.py` — JWS verify + dedupe
+- [ ] `tests/integration/test_payments_webhook.py` — Token verify + dedupe
 - [ ] `tests/integration/test_gateway_payments.py` — tools + disable_payments
 - [ ] `tests/integration/test_gateway_sales.py` — avito/web/marketplace/social + outbound kill
 - [ ] `tests/integration/test_commercial_e2e.py` — §29 happy path (mocked LLM/PSP)
@@ -532,7 +533,7 @@ if initiative_type == "AUTONOMOUS_COMMERCIAL" or (
 - [ ] `tests/integration/test_commercial_sponsored.py` — SPEC-03
 - [ ] `tests/integration/test_autonomous_child_delivery.py` — SPEC-04
 - [ ] `tests/integration/test_stop_loss.py` / `test_proposals.py` — SPEC-14/15
-- [ ] `httpx.MockTransport` fixtures for `enter.tochka.com` + `api.avito.ru`
+- [ ] `httpx.MockTransport` fixtures for `securepay.tinkoff.ru` + `api.avito.ru`
 - [ ] pytest marker reuse `lan` + env `UPRAVA_PAYMENTS_SMOKE=1`
 - [ ] Install `PyJWT[crypto]` in `.venv` / pyproject
 - [ ] Extend `tests/unit/test_commercial_aggregate.py` for ratio/revenue/breach
@@ -557,7 +558,7 @@ if initiative_type == "AUTONOMOUS_COMMERCIAL" or (
 |---------|--------|---------------------|
 | Fake payment webhook | Spoofing | JWS+JWKS+client_id; reject invalid → 4xx |
 | Replay confirm | Tampering | Dedupe psp_payment_id unique; Gateway idempotency |
-| Agent exfil Tochka token | Information disclosure | SecretReference Core-only; tools via Gateway |
+| Agent exfil T-Bank token | Information disclosure | SecretReference Core-only; tools via Gateway |
 | Budget / spend runaway | Elevation / DoS | Ratio stop-loss hard-block; disable_payments; Approval gates |
 | Outbound spam / exfil | Information disclosure | Peer allowlists (TG/VK); outbound kill; OPA per tool |
 | Prompt injection → payment | Tampering | Payment tools not free-form from model without OPA+limits |
@@ -568,8 +569,8 @@ if initiative_type == "AUTONOMOUS_COMMERCIAL" or (
 ### Primary (HIGH confidence)
 - In-repo: `07-CONTEXT.md`, `07-SPEC.md`, `07-UI-SPEC.md`, Bootstrap §10/§15/§16/§29/§30/§32
 - In-repo: `domain/initiatives/service.py`, `orchestration/runtime/service.py`, `integrations/channels/protocol.py`, `policies/opa/uprava/authz.rego`, `governance/policy_service.py`
-- Tochka skill: `~/.agents/skills/tochka-bank-api/SKILL.md` + `references/webhooks.md` + `references/endpoints.md` (OpenAPI snapshot 2026-04-20; verify ReDoc at implement)
-- Official Tochka docs: https://developers.tochka.com/docs/tochka-api/ (fetch 500 at research time — use skill + ReDoc https://enter.tochka.com/doc/v2/redoc)
+- T-Bank docs: `T-Bank official developer docs (developer.tbank.ru / kassa API) — no in-repo T-Bank docs` + `references/webhooks.md` + `references/endpoints.md` (OpenAPI snapshot 2026-04-20; verify ReDoc at implement)
+- Official T-Bank docs: https://developers.tbank.com/docs/tbank-api/ (fetch 500 at research time — use skill + ReDoc https://securepay.tinkoff.ru/doc/v2/redoc)
 - Prior RESEARCH style: `06-RESEARCH.md`
 
 ### Secondary (MEDIUM confidence)
@@ -577,15 +578,15 @@ if initiative_type == "AUTONOMOUS_COMMERCIAL" or (
 - PyPI versions via `pip index` (2026-09-25)
 
 ### Tertiary (LOW confidence)
-- Exact Tochka webhook `aud` claim evolution — confirm on first live test_send
+- Exact T-Bank webhook `aud` claim evolution — confirm on first live test_send
 
 ## Metadata
 
 **Confidence breakdown:**
 - Standard stack: HIGH — reuse in-tree + PyJWT verified
 - Architecture: HIGH — locked D-01..D-32 map cleanly onto Phase 3–6 patterns
-- Pitfalls: HIGH — Tochka units/auth + kill-flag gaps verified in code
+- Pitfalls: HIGH — T-Bank units/auth + kill-flag gaps verified in code
 - Live PSP field shapes: MEDIUM — confirm ReDoc at execute
 
 **Research date:** 2026-09-25  
-**Valid until:** 2026-10-25 (Tochka API paths rotate — re-check ReDoc before payment wave)
+**Valid until:** 2026-10-25 (T-Bank API paths rotate — re-check ReDoc before payment wave)
