@@ -12,6 +12,7 @@ created: 2026-09-25
 > Per-phase validation contract for feedback sampling during execution.
 > Extracted from `07-RESEARCH.md` ## Validation Architecture.
 > Owner lock (plan-phase): Tochka **sandbox default**; secrets keys empty for Owner fill; continue chain without pauses.
+> Plan revision 2026-09-25: map 07-01..07-13 (07-09 Ratio vs 07-13 stop-loss/proposals split).
 
 ---
 
@@ -41,17 +42,20 @@ created: 2026-09-25
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
 | T-07-W0 | 01 | 0 | SPEC-01..18 stubs | — | N/A | unit stubs | Wave 0 skip-until-impl | ❌ W0 | ⬜ pending |
-| T-07-AGG | TBD | TBD | SPEC-13 | T-07-BUDGET | Ratio excludes Owner; numeric | unit | `pytest tests/unit/test_commercial_aggregate.py -q` | ✅ extend | ⬜ pending |
-| T-07-PAY | TBD | TBD | SPEC-06/08/16 | T-07-FAKE/REPLAY | JWS+idempotency; kill | unit+int | `pytest tests/integration/test_gateway_payments.py -q` | ❌ W0 | ⬜ pending |
-| T-07-GATE | TBD | TBD | SPEC-07 | T-07-TAMPER | AUTONOMOUS deny before paid | unit | `pytest tests/unit/test_payment_delivery_gate.py -q` | ❌ W0 | ⬜ pending |
-| T-07-SALES | TBD | TBD | SPEC-09/11/12 | T-07-EXFIL | Gateway-only; outbound kill | unit+int | `pytest tests/unit/test_sales_adapters_registry.py -q` | ❌ W0 | ⬜ pending |
-| T-07-STOP | TBD | TBD | SPEC-14/15 | T-07-BUDGET | hard-block + Approval | integration | `pytest tests/integration/test_stop_loss.py -q` | ❌ W0 | ⬜ pending |
-| T-07-E2E | TBD | TBD | SPEC-01..05 | — | §29 mocked path | integration | `pytest tests/integration/test_commercial_e2e.py -q` | ❌ W0 | ⬜ pending |
-| T-07-UI | TBD | TBD | SPEC-17 | — | finance.* i18n; null→0 | unit | `pytest tests/unit/test_i18n_dictionary.py -q` | ✅ extend | ⬜ pending |
-| T-07-DOG | TBD | TBD | SPEC-18 | — | dogfood MR traceable | manual+int | UAT checklist | manual | ⬜ pending |
+| T-07-SCHEMA | 02 | 1 | SPEC-01/03/08/13/16 | T-07-02-EXFIL | empty secrets; sandbox default | migration | alembic/rg settings | ❌ W0 | ⬜ pending |
+| T-07-PAY-DOM | 03 | 2 | SPEC-06/16 | T-07-03-REPLAY | ledger idempotency | unit | `pytest tests/unit/test_payments_ledger.py tests/unit/test_payment_refund.py -q` | ❌ W0 | ⬜ pending |
+| T-07-PAY-GW | 04 | 3 | SPEC-06/08/12 | T-07-04-ELEV | disable_payments hard_kill | integration | `pytest tests/integration/test_gateway_payments.py -q -m "not lan"` | ❌ W0 | ⬜ pending |
+| T-07-PAY-WH | 05 | 4 | SPEC-06/12 | T-07-05-FAKE | JWS+dedupe; dual smoke docs | integration | `pytest tests/integration/test_payments_webhook.py -q` | ❌ W0 | ⬜ pending |
+| T-07-SALES | 06 | 4 | SPEC-09/10/11/12 | T-07-06-SPAM | Gateway-only; outbound kill | unit+int | `pytest tests/unit/test_sales_adapters_registry.py tests/integration/test_gateway_sales.py -q -m "not lan"` | ❌ W0 | ⬜ pending |
+| T-07-ORCH | 07 | 5 | SPEC-01/02/03 | T-07-07-ELEV | Approval before investment | integration | `pytest tests/integration/test_commercial_research_debate.py tests/integration/test_commercial_sponsored.py -q` | ❌ W0 | ⬜ pending |
+| T-07-GATE | 08 | 6 | SPEC-04/05/07 | T-07-08-ELEV | AUTONOMOUS deny before paid | unit+int | `pytest tests/unit/test_payment_delivery_gate.py tests/integration/test_autonomous_child_delivery.py -q` | ❌ W0 | ⬜ pending |
+| T-07-AGG | 09 | 6 | SPEC-13 | T-07-09-TAMPER | Ratio server-side; economics.get | unit | `pytest tests/unit/test_commercial_aggregate.py -q` | ✅ extend | ⬜ pending |
+| T-07-STOP | 13 | 7 | SPEC-14/15 | T-07-13-BUDGET | hard-block + proposal.* | integration | `pytest tests/integration/test_stop_loss.py tests/integration/test_proposals.py -q` | ❌ W0 | ⬜ pending |
+| T-07-UI | 10 | 8 | SPEC-17 | T-07-10-SPOOF | finance.* i18n; null→0 | unit | `pytest tests/unit/test_i18n_dictionary.py -q` | ✅ extend | ⬜ pending |
+| T-07-DOG | 11 | 8 | SPEC-18 | T-07-11-ELEV | dogfood MR traceable | integration | `pytest tests/integration/test_commercial_dogfood.py -q` | ❌ W0 | ⬜ pending |
+| T-07-E2E | 12 | 9 | SPEC-01/06/18 | T-07-12-DOS | §29 mocked + dual smoke | integration | `pytest tests/integration/test_commercial_e2e.py -q`; suite `-m "not lan"` | ❌ W0 | ⬜ pending |
 
-*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*  
-*Planner must replace TBD Task/Plan/Wave IDs when writing PLAN.md files.*
+*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
 ---
 
@@ -62,13 +66,14 @@ created: 2026-09-25
 - [ ] `tests/unit/test_sales_adapters_registry.py` — SPEC-09
 - [ ] `tests/unit/test_payment_refund.py` — SPEC-16
 - [ ] `tests/integration/test_payments_webhook.py` — JWS verify + dedupe
-- [ ] `tests/integration/test_gateway_payments.py` — tools + disable_payments
+- [ ] `tests/integration/test_gateway_payments.py` — tools + disable_payments + dual `UPRAVA_PAYMENTS_SMOKE` stubs
 - [ ] `tests/integration/test_gateway_sales.py` — §16 adapters + outbound kill
 - [ ] `tests/integration/test_commercial_e2e.py` — §29 happy path (mocked LLM/PSP)
 - [ ] `tests/integration/test_commercial_research_debate.py` — SPEC-02
 - [ ] `tests/integration/test_commercial_sponsored.py` — SPEC-03
 - [ ] `tests/integration/test_autonomous_child_delivery.py` — SPEC-04
 - [ ] `tests/integration/test_stop_loss.py` / `test_proposals.py` — SPEC-14/15
+- [ ] `tests/integration/test_commercial_dogfood.py` — SPEC-18 (created in 07-11; Wave 0 may stub in 07-01 e2e)
 - [ ] `httpx.MockTransport` fixtures for Tochka + Avito
 - [ ] pytest marker `lan` + env `UPRAVA_PAYMENTS_SMOKE=1`
 - [ ] `PyJWT[crypto]` in pyproject / .venv
@@ -80,11 +85,12 @@ created: 2026-09-25
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Live Tochka payment (sandbox then Owner live) | SPEC-06 | Real money / PSP | Fill `tochka_*` secrets; `UPRAVA_PAYMENTS_SMOKE=1`; small amount; confirm Core paid |
+| Live Tochka payment AUTONOMOUS | SPEC-06 | Real money / PSP | Fill `tochka_*`; `UPRAVA_PAYMENTS_SMOKE=1`; small amount; confirm Core paid |
+| Live Tochka payment child CLIENT_DELIVERY | SPEC-06 | Real money / PSP | Same smoke on child path; separate UAT evidence |
 | Live outbound TG+VK from commercial | SPEC-10 | Messenger DC | Enable channel kills off; run commercial outbound; confirm receipt |
 | Outbound kill UAT | SPEC-11 | Live side effect | Flip `disable_outbound_network`; assert no send |
 | Payments kill UAT | SPEC-08 | Live side effect | Flip `disable_payments`; assert deny |
-| Dogfood Owner-accepted MR in uprava | SPEC-18 | Human gate | Commercial/coding loop → MR → Owner Approve |
+| Dogfood Owner-accepted MR in uprava | SPEC-18 | Human gate | Commercial/coding loop → MR → Owner Approve; record MR/Initiative/Approval ids in dogfood-m7.md |
 | Finance UI visual | SPEC-17 / UI-SPEC | Human | Open `/ui/finance.html`; metrics numbers; threshold save; deep-link Approvals |
 
 ---
@@ -107,3 +113,4 @@ created: 2026-09-25
 - Tochka **sandbox** default for CI/dev; live UAT later on Owner contour
 - Empty `tochka_*` keys in gitignored `secrets/variant-a/secrets.yml` — Owner fills
 - Ops doc: `docs/ops/payments-m7.md`
+- Dual live payment UAT required for **AUTONOMOUS** and child **CLIENT_DELIVERY** (opt-in smoke)

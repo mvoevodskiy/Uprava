@@ -2,7 +2,7 @@
 
 ## Current position
 
-**Phase 6 verified** (2026-09-25) — Channels & shop intake; 11/11 plans; Nyquist + human UAT passed. **Phase 7 planned** (2026-09-25) — 12 plans (07-01..07-12); SPEC+CONTEXT+UI-SPEC+RESEARCH+VALIDATION+PATTERNS. Next: **/gsd-execute-phase 7**.
+**Phase 6 verified** (2026-09-25) — Channels & shop intake; 11/11 plans; Nyquist + human UAT passed. **Phase 7 planned** (2026-09-25) — 13 plans (07-01..07-13; 07-09/07-13 split); SPEC+CONTEXT+UI-SPEC+RESEARCH+VALIDATION+PATTERNS. Next: **/gsd-execute-phase 7**.
 
 ## Phases
 
@@ -282,12 +282,12 @@ Plans:
 
 **Goal:** Opportunity → sales → DELIVERY via same coding kernel; AI Cost Ratio & stop-loss on commercial portfolio only.
 **Depends on:** Phase 6
-**Plans:** 12 plans (07-01..07-12)
+**Plans:** 13 plans (07-01..07-13)
 
 Plans:
 
 **Wave 0**
-- [ ] 07-01-PLAN.md — Nyquist Wave 0 stubs + PyJWT + VALIDATION map
+- [ ] 07-01-PLAN.md — Nyquist Wave 0 stubs + fixtures/smoke/hard_kill + PyJWT + VALIDATION map
 
 **Wave 1**
 - [ ] 07-02-PLAN.md — Alembic 0007 + commercial profiles + Settings/secrets wiring
@@ -297,24 +297,27 @@ Plans:
 
 **Wave 3**
 - [ ] 07-04-PLAN.md — Gateway payment.* + disable_payments OPA
-- [ ] 07-05-PLAN.md — Payment webhook Tochka (EDGE)
 
 **Wave 4**
+- [ ] 07-05-PLAN.md — Payment webhook Tochka (EDGE) + dual smoke scaffolding
 - [ ] 07-06-PLAN.md — §16 sales adapters + outbound kill
 
 **Wave 5**
-- [ ] 07-07-PLAN.md — Commercial orchestrator + research/debate + runtime unlock
+- [ ] 07-07-PLAN.md — Full §29 commercial orchestrator + sales.py + research/debate + runtime unlock
 
 **Wave 6**
-- [ ] 07-08-PLAN.md — Payment→DELIVERY gate + child CLIENT_DELIVERY
-- [ ] 07-09-PLAN.md — Ratio + stop-loss + proposals
+- [ ] 07-08-PLAN.md — Payment→DELIVERY gate + child CLIENT_DELIVERY + child smoke
+- [ ] 07-09-PLAN.md — Ratio aggregate + economics.* Gateway tools
 
 **Wave 7**
-- [ ] 07-10-PLAN.md — Finance UI (UI-SPEC)
-- [ ] 07-11-PLAN.md — Dogfood path (999.2 absorb)
+- [ ] 07-13-PLAN.md — Stop-loss hard-block + proposals + proposal.* tools
 
 **Wave 8**
-- [ ] 07-12-PLAN.md — Nyquist unskip + VALIDATION sign-off
+- [ ] 07-10-PLAN.md — Finance UI (UI-SPEC §15.1)
+- [ ] 07-11-PLAN.md — Runnable dogfood path (999.2 absorb)
+
+**Wave 9**
+- [ ] 07-12-PLAN.md — Nyquist unskip + VALIDATION sign-off + dual smoke finalize
 
 ## Backlog (999.x)
 

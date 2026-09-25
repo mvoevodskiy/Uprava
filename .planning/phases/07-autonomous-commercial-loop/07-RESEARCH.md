@@ -443,19 +443,21 @@ if initiative_type == "AUTONOMOUS_COMMERCIAL" or (
 
 **If empty table were required for verified-only research:** A1–A5 remain discretionary/config — not stack blockers.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Tochka production `client_id` + JWT already in Owner SOPS?**
-   - What we know: D-08 requires SecretReference; skill setup is Owner TTY wizard.
-   - What's unclear: whether Variant A secrets already hold Tochka credentials.
-   - Recommendation: Wave 0 ops checklist — document required SOPS keys; do not commit secrets; smoke gated on `UPRAVA_PAYMENTS_SMOKE=1`.
+1. **Tochka production `client_id` + JWT already in Owner SOPS?** — **RESOLVED (Owner lock 2026-09-25)**
+   - Empty `tochka_*` keys added in gitignored `secrets/variant-a/secrets.yml`; Owner fills values later.
+   - `tochka_sandbox` default **true** for CI/dev; live UAT later on Owner contour.
+   - Canonical key list: `docs/ops/payments-m7.md`. Never invent/commit secret values. Smoke gated on `UPRAVA_PAYMENTS_SMOKE=1`.
 
-2. **Exact Finance tool ids: extend `economics.commercial_ai_cost.get` vs new `economics.commercial.aggregate`?**
-   - What we know: UI-SPEC allows either; D-19 says same entrypoint family.
-   - Recommendation: **extend existing get** to return full §15.1 bag + add aliases in `tool-map.js` if needed — fewer OPA seed churns.
+2. **Exact Finance tool ids: extend `economics.commercial_ai_cost.get` vs new `economics.commercial.aggregate`?** — **RESOLVED (D-19)**
+   - **Keep/extend** `economics.commercial_ai_cost.get` to return full §15.1 bag.
+   - Do **not** invent a parallel client-side aggregate or competing SoT tool; `tool-map.js` may alias for UI only.
 
-3. **Hard-block storage:** Settings boolean vs Redis flag vs DB `commercial_spend_blocked`?
-   - Recommendation: Settings/DB flag `commercial_external_spend_blocked` flipped by stop-loss; OPA reads via kill_flags or input attribute; clear only after Owner Approval.
+3. **Hard-block storage:** Settings boolean vs Redis flag vs DB `commercial_spend_blocked`? — **RESOLVED (planner lock from researcher discretion)**
+   - **Settings** `commercial_external_spend_blocked` + **OPA kill_flags** for fail-closed Gateway denies.
+   - Domain soft-hold: Initiative/Project status pending Approval (not Redis-only).
+   - Clear hard-block only after Owner Approval.
 
 ## Environment Availability
 
