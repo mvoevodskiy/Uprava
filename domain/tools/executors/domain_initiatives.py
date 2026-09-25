@@ -259,17 +259,10 @@ async def execute_economics_commercial_ai_cost_get(
     ctx: Any, payload: dict[str, Any]
 ) -> GatewayResult:
     tool_id = "economics.commercial_ai_cost.get"
+    del payload  # no input — portfolio aggregate
     data = await commercial_ai_cost_aggregate(ctx.session)
-    return ok(
-        tool_id,
-        {
-            "currency": data["currency"],
-            "total_minor": data["total_minor"],
-            "by_kind": data["by_kind"],
-            "by_initiative_type": data["by_initiative_type"],
-            "ratio": None,
-        },
-    )
+    # Full §15.1 bag from aggregate — never recompute Ratio in JS (D-19/Q2).
+    return ok(tool_id, data)
 
 
 DOMAIN_INITIATIVE_EXECUTORS: dict[str, Any] = {

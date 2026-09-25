@@ -20,7 +20,11 @@ from domain.initiatives.enums import (
     validate_cost_kind,
     validate_initiative_type,
 )
-from domain.payments.models import ProjectPaymentStatus
+from domain.payments.models import (
+    LedgerEntryType,
+    PaymentLedgerEntry,
+    ProjectPaymentStatus,
+)
 from observability.audit.writer import write_audit
 from storage.db.models import CostAttribution, Initiative, Project
 from storage.outbox.service import enqueue_outbox
@@ -585,11 +589,61 @@ async def create_cost_attribution(
     return row
 
 
+async def _sum_commercial_ledger_minor(
+    session: AsyncSession, *, entry_type: str
+) -> int:
+    """LTD ledger sum for COMMERCIAL_TYPES only (D-17 / COST-02)."""
+    result = await session.execute(
+        select(func.coalesce(func.sum(PaymentLedgerEntry.amount_minor), 0))
+        .select_from(PaymentLedgerEntry)
+        .join(Project, Project.id == PaymentLedgerEntry.project_id)
+        .join(Initiative, Initiative.id == Project.initiative_id)
+        .where(
+            Initiative.initiative_type.in_(COMMERCIAL_TYPES),
+            PaymentLedgerEntry.entry_type == entry_type,
+        )
+    )
+    return int(result.scalar_one() or 0)
+
+
+async def _commercial_pipeline_minor(session: AsyncSession) -> int:
+    """Sum order_value_minor of unpaid/pending commercial Projects (plan / open pipeline)."""
+    result = await session.execute(
+        select(func.coalesce(func.sum(Project.order_value_minor), 0))
+        .select_from(Project)
+        .join(Initiative, Initiative.id == Project.initiative_id)
+        .where(
+            Initiative.initiative_type.in_(COMMERCIAL_TYPES),
+            Project.payment_status.in_(
+                (
+                    ProjectPaymentStatus.UNPAID.value,
+                    ProjectPaymentStatus.PENDING.value,
+                )
+            ),
+        )
+    )
+    return int(result.scalar_one() or 0)
+
+
+def _threshold_bps_from_settings() -> int:
+    """Settings SoT for Ratio threshold (D-18); default 2500; fail if unset/invalid."""
+    from apps.api.settings import get_settings
+
+    raw = get_settings().commercial_ai_cost_ratio_threshold_bps
+    if raw is None:
+        raise ValidationError("commercial_ai_cost_ratio_threshold_bps is required")
+    threshold_bps = int(raw)
+    if threshold_bps <= 0:
+        raise ValidationError("commercial_ai_cost_ratio_threshold_bps must be > 0")
+    return threshold_bps
+
+
 async def commercial_ai_cost_aggregate(session: AsyncSession) -> dict[str, Any]:
-    """Sum cost_attributions for commercial initiative types only (D-11–D-13).
+    """Sum cost_attributions for commercial initiative types only (D-11–D-13 / D-19).
 
     Membership via COMMERCIAL_TYPES frozenset — no per-row flag (D-12).
     Groups by attribution.initiative_id only — no parent rollup (INIT-04 / T-03-07).
+    Ratio = ai_cost / confirmed ledger revenue (D-17); OWNER_DIRECTED excluded (COST-02).
     """
     by_kind_rows = await session.execute(
         select(
@@ -618,12 +672,41 @@ async def commercial_ai_cost_aggregate(session: AsyncSession) -> dict[str, Any]:
     }
 
     total_minor = sum(by_kind.values())
+    revenue_minor = await _sum_commercial_ledger_minor(
+        session, entry_type=LedgerEntryType.CONFIRM.value
+    )
+    refunds_minor = await _sum_commercial_ledger_minor(
+        session, entry_type=LedgerEntryType.REFUND.value
+    )
+    threshold_bps = _threshold_bps_from_settings()
+    ratio: float | None = (
+        (total_minor / revenue_minor) if revenue_minor > 0 else None
+    )
+    breach = bool(ratio is not None and ratio > (threshold_bps / 10_000))
+    margin = int(revenue_minor - total_minor)
+    pipeline = await _commercial_pipeline_minor(session)
+
+    # §15.1 bag — always numbers (0 allowed); Finance maps null ratio → 0% (D-27).
     return {
         "currency": "RUB",
         "total_minor": total_minor,
         "by_kind": by_kind,
         "by_initiative_type": by_initiative_type,
-        "ratio": None,
+        "revenue_minor": revenue_minor,
+        "ratio": ratio,
+        "threshold_bps": threshold_bps,
+        "breach": breach,
+        # §15.1 metric inventory (UI-SPEC / Pattern 5)
+        "revenue": revenue_minor,
+        "margin": margin,
+        "ai_cost": total_minor,
+        "cac": 0,
+        "conversion": 0,
+        "pipeline": pipeline,
+        "refunds": refunds_minor,
+        "payback": 0,
+        "capital_efficiency": 0,
+        "development_cost_per_delivery": 0,
     }
 
 
