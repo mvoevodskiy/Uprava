@@ -82,7 +82,7 @@ completed: 2026-09-25
 1. **Task 1: §16 channel adapters (httpx)** - `9132a17` (feat)
 2. **Task 2: Gateway sales tools + outbound kill + unskip tests** - `65065e3` (feat)
 
-**Plan metadata:** (pending docs commit)
+**Plan metadata:** `00af986` (docs: complete plan)
 
 ## Files Created/Modified
 
