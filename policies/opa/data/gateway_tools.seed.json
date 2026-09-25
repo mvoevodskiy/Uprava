@@ -69,17 +69,17 @@
     "payment.create_invoice": {
       "risk_class": "R2",
       "owner_allow": true,
-      "_comment": "Phase 7 Wave 0 placeholder — executor in 07-04; kill via disable_payments"
+      "_comment": "Phase 7 D-09 — T-Bank Init via Gateway; kill via disable_payments"
     },
     "payment.confirm": {
       "risk_class": "R2",
       "owner_allow": true,
-      "_comment": "Phase 7 Wave 0 placeholder — webhook-driven confirm in 07-05"
+      "_comment": "Phase 7 D-09 — ledger confirm (webhook-driven path in 07-05)"
     },
-    "payment.refund": {
+    "payment.ledger.refund": {
       "risk_class": "R2",
       "owner_allow": true,
-      "_comment": "Phase 7 Wave 0 placeholder — refund authority in 07-03/07-04"
+      "_comment": "Phase 7 D-09/D-31 — ledger-only refund; Approval over authority"
     },
     "payment.status.get": {"risk_class": "R0", "owner_allow": true},
     "sales.outbound.send": {

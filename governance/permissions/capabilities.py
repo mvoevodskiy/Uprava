@@ -74,11 +74,15 @@ _OWNER_GATEWAY_CAPABILITIES: tuple[str, ...] = (
     "channel.allowlist.list",
     "channel.allowlist.bind_link",
     "channel.allowlist.revoke",
+    # Phase 7 payments (D-09) — Owner Gateway; Agent must NOT get payment.* by default
+    "payment.create_invoice",
+    "payment.confirm",
+    "payment.ledger.refund",
 )
 
 # D-22 Agent allowlist: runtime.* + external read + selected reads.
 # Explicitly EXCLUDES agent.credential.* and policy.* (Owner-only).
-# Pitfall 5 / A5: do NOT add telegram.send or vk.send here (exfil risk).
+# Pitfall 5 / A5: do NOT add telegram.send, vk.send, or payment.* here (exfil / money risk).
 _AGENT_GATEWAY_CAPABILITIES: tuple[str, ...] = (
     "runtime.inspect",
     "runtime.start",

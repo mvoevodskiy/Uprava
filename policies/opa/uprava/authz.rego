@@ -90,7 +90,7 @@ gateway_domain_tools := {
 	"ceo_chat.ensure_session",
 	"payment.create_invoice",
 	"payment.confirm",
-	"payment.refund",
+	"payment.ledger.refund",
 	"payment.status.get",
 	"sales.outbound.send",
 	"proposal.create",
@@ -116,6 +116,9 @@ external_write_tools := {
 	"standard_contract",
 	"telegram.send",
 	"vk.send",
+	"payment.create_invoice",
+	"payment.confirm",
+	"payment.ledger.refund",
 }
 
 financial_tools := {
@@ -142,7 +145,7 @@ self_mod_tools := {
 payment_tools := {
 	"payment.create_invoice",
 	"payment.confirm",
-	"payment.refund",
+	"payment.ledger.refund",
 	"payment.status.get",
 }
 

@@ -13,6 +13,7 @@ from domain.tools.executors.coding import CODING_EXECUTORS
 from domain.tools.executors.domain_initiatives import DOMAIN_INITIATIVE_EXECUTORS
 from domain.tools.executors.domain_projects_tasks import DOMAIN_PROJECT_TASK_EXECUTORS
 from domain.tools.executors.external_read import EXTERNAL_READ_EXECUTORS
+from domain.tools.executors.payments import PAYMENT_EXECUTORS
 from domain.tools.executors.runtime import RUNTIME_EXECUTORS
 from domain.tools.executors.section22 import SECTION22_EXECUTORS
 from domain.tools.executors.stubs import (
@@ -36,6 +37,7 @@ _LIVE_EXECUTORS: dict[str, Executor] = {
     **SECTION22_EXECUTORS,
     **CODING_EXECUTORS,
     **CHANNELS_EXECUTORS,
+    **PAYMENT_EXECUTORS,
 }
 
 # Domain / runtime / approval / policy / agent / cost / project / task /
@@ -96,6 +98,10 @@ _DOMAIN_WRITES: tuple[tuple[str, str], ...] = (
     ("channel.allowlist.bind_link", "R2"),
     ("channel.allowlist.revoke", "R2"),
     ("settings.brief.update", "R2"),
+    # Phase 7 payments (D-09 / SPEC-06) — financial R2
+    ("payment.create_invoice", "R2"),
+    ("payment.confirm", "R2"),
+    ("payment.ledger.refund", "R2"),
 )
 
 _EXTERNAL: tuple[tuple[str, str, bool], ...] = (
