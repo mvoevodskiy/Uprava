@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: Phase 6 verified — human UAT accepted; next Phase 7 plan
-last_updated: "2026-09-24T21:11:00Z"
+last_updated: "2026-09-25T06:32:27.661Z"
 progress:
   total_phases: 12
   completed_phases: 6
   total_plans: 54
   completed_plans: 54
-  percent: 100
+  percent: 50
 ---
 
 # STATE — Управа
