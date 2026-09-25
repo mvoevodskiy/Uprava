@@ -3,7 +3,7 @@ phase: 7
 slug: autonomous-commercial-loop
 status: draft
 nyquist_compliant: false
-wave_0_complete: false
+wave_0_complete: true
 created: 2026-09-25
 ---
 
@@ -13,6 +13,7 @@ created: 2026-09-25
 > Extracted from `07-RESEARCH.md` ## Validation Architecture.
 > Owner lock (plan-phase): T-Bank **sandbox default**; secrets keys empty for Owner fill; continue chain without pauses.
 > Plan revision 2026-09-25: map 07-01..07-13 (07-09 Ratio vs 07-13 stop-loss/proposals split).
+> Wave 0 complete (07-01): stubs + MockTransport + kill/i18n extend; `nyquist_compliant` stays false until final unskip.
 
 ---
 
@@ -41,43 +42,45 @@ created: 2026-09-25
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| T-07-W0 | 01 | 0 | SPEC-01..18 stubs | — | N/A | unit stubs | Wave 0 skip-until-impl | ❌ W0 | ⬜ pending |
-| T-07-SCHEMA | 02 | 1 | SPEC-01/03/08/13/16 | T-07-02-EXFIL | empty secrets; sandbox default | migration | alembic/rg settings | ❌ W0 | ⬜ pending |
-| T-07-PAY-DOM | 03 | 2 | SPEC-06/16 | T-07-03-REPLAY | ledger idempotency | unit | `pytest tests/unit/test_payments_ledger.py tests/unit/test_payment_refund.py -q` | ❌ W0 | ⬜ pending |
-| T-07-PAY-GW | 04 | 3 | SPEC-06/08/12 | T-07-04-ELEV | disable_payments hard_kill | integration | `pytest tests/integration/test_gateway_payments.py -q -m "not lan"` | ❌ W0 | ⬜ pending |
-| T-07-PAY-WH | 05 | 4 | SPEC-06/12 | T-07-05-FAKE | Notification Token+dedupe; dual smoke docs | integration | `pytest tests/integration/test_payments_webhook.py -q` | ❌ W0 | ⬜ pending |
-| T-07-SALES | 06 | 4 | SPEC-09/10/11/12 | T-07-06-SPAM | Gateway-only; outbound kill | unit+int | `pytest tests/unit/test_sales_adapters_registry.py tests/integration/test_gateway_sales.py -q -m "not lan"` | ❌ W0 | ⬜ pending |
-| T-07-ORCH | 07 | 5 | SPEC-01/02/03 | T-07-07-ELEV | Approval before investment | integration | `pytest tests/integration/test_commercial_research_debate.py tests/integration/test_commercial_sponsored.py -q` | ❌ W0 | ⬜ pending |
-| T-07-GATE | 08 | 6 | SPEC-04/05/07 | T-07-08-ELEV | AUTONOMOUS deny before paid | unit+int | `pytest tests/unit/test_payment_delivery_gate.py tests/integration/test_autonomous_child_delivery.py -q` | ❌ W0 | ⬜ pending |
-| T-07-AGG | 09 | 6 | SPEC-13 | T-07-09-TAMPER | Ratio server-side; economics.get | unit | `pytest tests/unit/test_commercial_aggregate.py -q` | ✅ extend | ⬜ pending |
-| T-07-STOP | 13 | 7 | SPEC-14/15 | T-07-13-BUDGET | hard-block + proposal.* | integration | `pytest tests/integration/test_stop_loss.py tests/integration/test_proposals.py -q` | ❌ W0 | ⬜ pending |
-| T-07-UI | 10 | 8 | SPEC-17 | T-07-10-SPOOF | finance.* i18n; null→0 | unit | `pytest tests/unit/test_i18n_dictionary.py -q` | ✅ extend | ⬜ pending |
-| T-07-DOG | 11 | 8 | SPEC-18 | T-07-11-ELEV | dogfood MR traceable | integration | `pytest tests/integration/test_commercial_dogfood.py -q` | ❌ W0 | ⬜ pending |
-| T-07-E2E | 12 | 9 | SPEC-01/06/18 | T-07-12-DOS | §29 mocked + dual smoke | integration | `pytest tests/integration/test_commercial_e2e.py -q`; suite `-m "not lan"` | ❌ W0 | ⬜ pending |
+| T-07-W0 | 07-01 | 0 | SPEC-01..18 stubs | — | N/A | unit stubs | Wave 0 skip-until-impl | ✅ W0 | ⬜ pending |
+| T-07-SCHEMA | 07-02 | 1 | SPEC-01/03/08/13/16 | T-07-02-EXFIL | empty secrets; sandbox default | migration | alembic/rg settings | ✅ W0 | ⬜ pending |
+| T-07-PAY-DOM | 07-03 | 2 | SPEC-06/16 | T-07-03-REPLAY | ledger idempotency | unit | `pytest tests/unit/test_payments_ledger.py tests/unit/test_payment_refund.py -q` | ✅ W0 | ⬜ pending |
+| T-07-PAY-GW | 07-04 | 3 | SPEC-06/08/12 | T-07-04-ELEV | disable_payments hard_kill | integration | `pytest tests/integration/test_gateway_payments.py -q -m "not lan"` | ✅ W0 | ⬜ pending |
+| T-07-PAY-WH | 07-05 | 4 | SPEC-06/12 | T-07-05-FAKE | Notification Token+dedupe; dual smoke docs | integration | `pytest tests/integration/test_payments_webhook.py -q` | ✅ W0 | ⬜ pending |
+| T-07-SALES | 07-06 | 4 | SPEC-09/10/11/12 | T-07-06-SPAM | Gateway-only; outbound kill | unit+int | `pytest tests/unit/test_sales_adapters_registry.py tests/integration/test_gateway_sales.py -q -m "not lan"` | ✅ W0 | ⬜ pending |
+| T-07-ORCH | 07-07 | 5 | SPEC-01/02/03 | T-07-07-ELEV | Approval before investment | integration | `pytest tests/integration/test_commercial_research_debate.py tests/integration/test_commercial_sponsored.py -q` | ✅ W0 | ⬜ pending |
+| T-07-GATE | 07-08 | 6 | SPEC-04/05/07 | T-07-08-ELEV | AUTONOMOUS deny before paid | unit+int | `pytest tests/unit/test_payment_delivery_gate.py tests/integration/test_autonomous_child_delivery.py -q` | ✅ W0 | ⬜ pending |
+| T-07-AGG | 07-09 | 6 | SPEC-13 | T-07-09-TAMPER | Ratio server-side; economics.get | unit | `pytest tests/unit/test_commercial_aggregate.py -q` | ✅ extend | ⬜ pending |
+| T-07-UI | 07-10 | 8 | SPEC-17 | T-07-10-SPOOF | finance.* i18n; null→0 | unit | `pytest tests/unit/test_i18n_dictionary.py -q` | ✅ extend | ⬜ pending |
+| T-07-DOG | 07-11 | 8 | SPEC-18 | T-07-11-ELEV | dogfood MR traceable | integration | `pytest tests/integration/test_commercial_dogfood.py -q` | ⬜ 07-11 | ⬜ pending |
+| T-07-E2E | 07-12 | 9 | SPEC-01/06/18 | T-07-12-DOS | §29 mocked + dual smoke | integration | `pytest tests/integration/test_commercial_e2e.py -q`; suite `-m "not lan"` | ✅ W0 | ⬜ pending |
+| T-07-STOP | 07-13 | 7 | SPEC-14/15 | T-07-13-BUDGET | hard-block + proposal.* | integration | `pytest tests/integration/test_stop_loss.py tests/integration/test_proposals.py -q` | ✅ W0 | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+
+*Wave 0 stubs created in plan 07-01; later plans unskip. Plan order: 01 stubs → 02 schema/SOPS → 03 payment domain → 04 gateway payments+kill → 05 webhook Token → 06 sales → 07 orchestrator → 08 delivery gate → 09 Ratio → 10 Finance UI → 11 dogfood → 12 E2E/smoke → 13 stop-loss/proposals.*
 
 ---
 
 ## Wave 0 Requirements
 
-- [ ] `tests/unit/test_payments_ledger.py` — invoice/confirm/refund idempotency
-- [ ] `tests/unit/test_payment_delivery_gate.py` — SPEC-07
-- [ ] `tests/unit/test_sales_adapters_registry.py` — SPEC-09
-- [ ] `tests/unit/test_payment_refund.py` — SPEC-16
-- [ ] `tests/integration/test_payments_webhook.py` — Notification Token verify + dedupe
-- [ ] `tests/integration/test_gateway_payments.py` — tools + disable_payments + dual `UPRAVA_PAYMENTS_SMOKE` stubs
-- [ ] `tests/integration/test_gateway_sales.py` — §16 adapters + outbound kill
-- [ ] `tests/integration/test_commercial_e2e.py` — §29 happy path (mocked LLM/PSP)
-- [ ] `tests/integration/test_commercial_research_debate.py` — SPEC-02
-- [ ] `tests/integration/test_commercial_sponsored.py` — SPEC-03
-- [ ] `tests/integration/test_autonomous_child_delivery.py` — SPEC-04
-- [ ] `tests/integration/test_stop_loss.py` / `test_proposals.py` — SPEC-14/15
-- [ ] `tests/integration/test_commercial_dogfood.py` — SPEC-18 (created in 07-11; Wave 0 may stub in 07-01 e2e)
-- [ ] `httpx.MockTransport` fixtures for T-Bank + Avito
-- [ ] pytest marker `lan` + env `UPRAVA_PAYMENTS_SMOKE=1`
-- [ ] Notification Token verify via hashlib (PyJWT optional)
-- [ ] Extend `test_commercial_aggregate.py`, `test_hard_kill.py`, Rego, `test_i18n_dictionary.py` for finance.*
+- [x] `tests/unit/test_payments_ledger.py` — invoice/confirm/refund idempotency
+- [x] `tests/unit/test_payment_delivery_gate.py` — SPEC-07
+- [x] `tests/unit/test_sales_adapters_registry.py` — SPEC-09
+- [x] `tests/unit/test_payment_refund.py` — SPEC-16
+- [x] `tests/integration/test_payments_webhook.py` — Notification Token verify + dedupe
+- [x] `tests/integration/test_gateway_payments.py` — tools + disable_payments + dual `UPRAVA_PAYMENTS_SMOKE` stubs
+- [x] `tests/integration/test_gateway_sales.py` — §16 adapters + outbound kill
+- [x] `tests/integration/test_commercial_e2e.py` — §29 happy path (mocked LLM/PSP)
+- [x] `tests/integration/test_commercial_research_debate.py` — SPEC-02
+- [x] `tests/integration/test_commercial_sponsored.py` — SPEC-03
+- [x] `tests/integration/test_autonomous_child_delivery.py` — SPEC-04
+- [x] `tests/integration/test_stop_loss.py` / `test_proposals.py` — SPEC-14/15
+- [x] `tests/integration/test_commercial_dogfood.py` — SPEC-18 (created in 07-11; Wave 0 stubbed via e2e dogfood case in 07-01)
+- [x] `httpx.MockTransport` fixtures for T-Bank + Avito (`tests/conftest.py`)
+- [x] pytest marker `lan` + env `UPRAVA_PAYMENTS_SMOKE=1`
+- [x] Notification Token verify via hashlib (PyJWT optional — not mandatory in pyproject)
+- [x] Extend `test_commercial_aggregate.py`, `test_hard_kill.py`, Rego, `test_i18n_dictionary.py` for finance.*
 
 ---
 
@@ -99,7 +102,7 @@ created: 2026-09-25
 
 - [ ] All tasks have `<automated>` verify or Wave 0 dependencies
 - [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
+- [x] Wave 0 covers all MISSING references
 - [ ] No watch-mode flags
 - [ ] Feedback latency < 180s
 - [ ] `nyquist_compliant: true` set in frontmatter after unskip+green
