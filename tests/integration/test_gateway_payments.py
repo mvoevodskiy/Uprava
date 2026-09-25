@@ -248,13 +248,40 @@ async def test_gateway_payments_smoke_autonomous_lan():
 async def test_gateway_payments_smoke_child_client_delivery_lan():
     """Opt-in live T-Bank charge on child CLIENT_DELIVERY when UPRAVA_PAYMENTS_SMOKE=1 (D-30).
 
-    Second dual-UAT path (SPEC-06). May also be extended from 07-08 delivery wiring;
-    keep named here so ops checklist and CI mark filtering stay aligned.
+    Dual-UAT path (SPEC-06 / 07-08): system-path ``create_autonomous_pipeline_child``
+    then invoice on the child Project. Full live charge+webhook completes in 07-12
+    once Owner fills tbank_* secrets and registers EDGE Notification URL.
     """
     from tests.conftest import require_payments_smoke
 
     require_payments_smoke()
+
+    # Prove system-path child CLIENT_DELIVERY (D-23) before live PSP charge.
+    factory = get_session_factory()
+    suffix = uuid.uuid4().hex[:8]
+    async with factory() as session:
+        await seed_profiles(session)
+        from domain.initiatives.service import create_autonomous_pipeline_child
+
+        child = await create_autonomous_pipeline_child(
+            session,
+            name=f"smoke-child-cd-{suffix}",
+            actor_id="smoke",
+            parent_initiative_id=None,  # D-24 best-effort — no parent hard-fail
+            mark_project_paid=False,
+        )
+        assert child.client_source == "autonomous_pipeline"
+        assert child.initiative_type == "CLIENT_DELIVERY"
+        project = (
+            await session.execute(
+                select(Project).where(Project.initiative_id == child.id)
+            )
+        ).scalar_one()
+        assert project.payment_status == "unpaid"
+        child_project_id = project.id
+
+    assert child_project_id
     pytest.skip(
-        "CLIENT_DELIVERY child live payment smoke scaffold — implement in 07-08/07-12 "
-        "(UPRAVA_PAYMENTS_SMOKE=1)"
+        "CLIENT_DELIVERY child live payment smoke — charge+webhook in 07-12 "
+        f"(child project {child_project_id}; UPRAVA_PAYMENTS_SMOKE=1)"
     )

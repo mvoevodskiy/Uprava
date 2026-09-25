@@ -1,6 +1,6 @@
 # Payments M7 — T-Bank (Т-Банк) secrets & kills (Phase 7 D-08..D-12)
 
-**Updated:** 2026-09-25 (PSP switched Tochka → **T-Bank**; 07-05 webhook + dual smoke scaffolding)  
+**Updated:** 2026-09-25 (PSP switched Tochka → **T-Bank**; 07-05 webhook + dual smoke; 07-08 child CLIENT_DELIVERY system path + delivery gate)  
 **Host:** Core (`uprava-core`) — PSP plaintext only in runtime env from SOPS, never in Git / Agent / workers.
 
 ## Owner decisions
@@ -82,12 +82,13 @@ Official docs (confirm at implement): [developer.tbank.ru](https://developer.tba
 | Opt-in LAN smoke | `UPRAVA_PAYMENTS_SMOKE=1` + `@pytest.mark.lan` | Sandbox TerminalKey+Password; small amount only |
 | Default sandbox | `tbank_sandbox: "true"` | Until Owner flips for live money UAT |
 
-**Both live UAT paths must be exercised before Phase 7 DoD** (SPEC-06):
+**Both live UAT paths must be exercised before Phase 7 DoD** (SPEC-06 / D-30):
 
 1. **AUTONOMOUS commercial** — invoice on `AUTONOMOUS_COMMERCIAL` Project → pay sandbox link → webhook confirm → Project `paid`  
    Stub: `tests/integration/test_gateway_payments.py::test_gateway_payments_smoke_autonomous_lan`
-2. **Child CLIENT_DELIVERY** — delivery child Project paid path (same PSP webhook)  
-   Stub: `tests/integration/test_gateway_payments.py::test_gateway_payments_smoke_child_client_delivery_lan` (full wiring may complete in 07-08 / 07-12)
+2. **Child CLIENT_DELIVERY** (`client_source=autonomous_pipeline`) — system-path `create_autonomous_pipeline_child` (07-08) → invoice on child Project → same T-Bank Notification webhook → Project `paid`  
+   Stub: `tests/integration/test_gateway_payments.py::test_gateway_payments_smoke_child_client_delivery_lan`  
+   Live charge+webhook completion: plan **07-12**. Shop wizard still rejects manual `autonomous_pipeline`.
 
 ```bash
 # CI (safe)
@@ -96,6 +97,12 @@ Official docs (confirm at implement): [developer.tbank.ru](https://developer.tba
 # Opt-in dual live smoke (Owner secrets + EDGE Notification URL registered)
 UPRAVA_PAYMENTS_SMOKE=1 .venv/bin/pytest tests/integration/test_gateway_payments.py -q -m lan
 ```
+
+### Delivery gate (07-08)
+
+- AUTONOMOUS + `CLIENT_DELIVERY`/`autonomous_pipeline` coding denied until Project `paid` (`delivery_gate` + `coding.execute`)
+- `OWNER_SPONSORED_COMMERCIAL` may start unpaid
+- Child spawn is **system/Gateway only** — not Owner wizard
 
 ## Owner checklist
 
