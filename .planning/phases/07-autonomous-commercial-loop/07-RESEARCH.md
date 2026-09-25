@@ -165,20 +165,18 @@ Graphify: **disabled** in this project (`graphify.enabled` false) — no graph q
 
 | Instead of | Could Use | Tradeoff |
 |------------|-----------|----------|
-| Acquiring payment link | OAuth Invoice API | Invoice needs OAuth app; JWT → 501 — harder for smoke UAT |
-| Acquiring payment link | SBP QR only | QR amount in kopecks; still need confirm webhook; link is simpler share URL |
-| PyJWT JWKS verify | Manual RSA | Not needed for Acquiring Token; only if JWT Business API added |
+| Acquiring `Init` payment URL | SBP QR only | QR still needs Notification confirm; Init URL is simpler share path |
+| Notification Token (hashlib) | Custom crypto / JWS | Follow T-Bank docs param order; no hand-rolled RSA |
 | Separate payments microservice | In-process Gateway | Violates D-11 / topology |
 | Client-side Ratio | Server aggregate | Violates D-19 / D-27 |
 | aiogram / Avito SDK | httpx | Extra deps; Phase 6 rejected SDKs |
 
-**Installation:**
+**Installation:** no new required deps for T-Bank Acquiring Token verify (stdlib `hashlib` + existing `httpx`). Optional later if Business API JWT is introduced:
 ```bash
 .venv/bin/pip install 'PyJWT[crypto]>=2.15.0'
-# pin in pyproject.toml / lockfile per repo convention
 ```
 
-**Version verification:** PyJWT 2.15.0, cryptography 50.0.1 via `pip index versions` on 2026-09-25. [VERIFIED: pip index]
+**Version verification:** httpx 0.28.1 in-tree; PyJWT optional.
 
 ## Package Legitimacy Audit
 
