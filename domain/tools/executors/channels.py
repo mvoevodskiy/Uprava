@@ -1,7 +1,8 @@
-"""Gateway executors for telegram.send / vk.send / channel.* (CHAT-03 / D-06/D-07).
+"""Gateway executors for telegram.send / vk.send / §16 sales / channel.* .
 
 Tokens stay on Core (Settings / from_settings); Agent never receives them.
-Peer allowlist enforced against core.channel_peers before HTTP (D-07).
+Peer allowlist enforced against core.channel_peers for TG/VK (D-07).
+Commercial §16 sends: disable_outbound_network fail-closed (SPEC-11).
 """
 
 from __future__ import annotations
@@ -15,13 +16,21 @@ from sqlalchemy import select
 
 from domain.tools.executors._errors import map_exc, require_uuid, validation_error
 from domain.tools.responses import GatewayResult, deny, ok
+from integrations.channels.avito import AvitoAdapter, AvitoAdapterError
+from integrations.channels.marketplace import MarketplaceAdapter, MarketplaceAdapterError
+from integrations.channels.social import SocialAdapter, SocialAdapterError
 from integrations.channels.telegram import TelegramAdapter, TelegramAdapterError
 from integrations.channels.types import SendRequest
 from integrations.channels.vk import VkAdapter, VkAdapterError
+from integrations.channels.web import WebAdapter, WebAdapterError
 from storage.db.models import ChannelPeer
 
 _telegram_client_override: Any | None = None
 _vk_client_override: Any | None = None
+_avito_client_override: Any | None = None
+_web_client_override: Any | None = None
+_marketplace_client_override: Any | None = None
+_social_client_override: Any | None = None
 
 
 def set_telegram_client_override(client: Any | None) -> None:
@@ -36,6 +45,30 @@ def set_vk_client_override(client: Any | None) -> None:
     _vk_client_override = client
 
 
+def set_avito_client_override(client: Any | None) -> None:
+    """Tests only — inject MockTransport-backed httpx.AsyncClient."""
+    global _avito_client_override
+    _avito_client_override = client
+
+
+def set_web_client_override(client: Any | None) -> None:
+    """Tests only — inject MockTransport-backed httpx.AsyncClient."""
+    global _web_client_override
+    _web_client_override = client
+
+
+def set_marketplace_client_override(client: Any | None) -> None:
+    """Tests only — inject MockTransport-backed httpx.AsyncClient."""
+    global _marketplace_client_override
+    _marketplace_client_override = client
+
+
+def set_social_client_override(client: Any | None) -> None:
+    """Tests only — inject MockTransport-backed httpx.AsyncClient."""
+    global _social_client_override
+    _social_client_override = client
+
+
 def _telegram_adapter(settings: Any) -> TelegramAdapter:
     return TelegramAdapter.from_settings(
         settings, client=_telegram_client_override
@@ -44,6 +77,24 @@ def _telegram_adapter(settings: Any) -> TelegramAdapter:
 
 def _vk_adapter(settings: Any) -> VkAdapter:
     return VkAdapter.from_settings(settings, client=_vk_client_override)
+
+
+def _avito_adapter(settings: Any) -> AvitoAdapter:
+    return AvitoAdapter.from_settings(settings, client=_avito_client_override)
+
+
+def _web_adapter(settings: Any) -> WebAdapter:
+    return WebAdapter.from_settings(settings, client=_web_client_override)
+
+
+def _marketplace_adapter(settings: Any) -> MarketplaceAdapter:
+    return MarketplaceAdapter.from_settings(
+        settings, client=_marketplace_client_override
+    )
+
+
+def _social_adapter(settings: Any) -> SocialAdapter:
+    return SocialAdapter.from_settings(settings, client=_social_client_override)
 
 
 def _telegram_disabled(ctx: Any, tool_id: str) -> GatewayResult | None:
@@ -70,6 +121,24 @@ def _vk_disabled(ctx: Any, tool_id: str) -> GatewayResult | None:
             tool_id,
             code="vk.disabled",
             message="vk disabled by kill switch",
+        )
+    if getattr(settings, "disable_all_external_writes", True):
+        return deny(
+            tool_id,
+            code="external_writes.disabled",
+            message="external writes disabled by kill switch",
+        )
+    return None
+
+
+def _sales_outbound_disabled(ctx: Any, tool_id: str) -> GatewayResult | None:
+    """Fail-closed commercial §16 sends (SPEC-11 / T-07-06-SPAM)."""
+    settings = ctx.settings
+    if getattr(settings, "disable_outbound_network", True):
+        return deny(
+            tool_id,
+            code="outbound.disabled",
+            message="outbound network disabled by kill switch",
         )
     if getattr(settings, "disable_all_external_writes", True):
         return deny(
@@ -199,6 +268,148 @@ async def execute_vk_send(ctx: Any, payload: dict[str, Any]) -> GatewayResult:
         receipt = await _vk_adapter(ctx.settings).send(req, idempotency_key=idem)
     except VkAdapterError as exc:
         return deny(tool_id, code="vk.send_failed", message=str(exc))
+    except Exception as exc:
+        mapped = map_exc(tool_id, exc)
+        if mapped is not None:
+            return mapped
+        raise
+    return _send_result(tool_id, receipt)
+
+
+async def execute_avito_send(ctx: Any, payload: dict[str, Any]) -> GatewayResult:
+    tool_id = "avito.send"
+    disabled = _sales_outbound_disabled(ctx, tool_id)
+    if disabled:
+        return disabled
+
+    peer_id = _peer_from_payload(payload)
+    if not peer_id:
+        return validation_error(tool_id, "peer_id or chat_id is required")
+    text = payload.get("text")
+    if text is None or not str(text).strip():
+        return validation_error(tool_id, "text is required")
+
+    token = getattr(ctx.settings, "avito_access_token", None) or ""
+    if not str(token).strip() and _avito_client_override is None:
+        return deny(
+            tool_id,
+            code="avito.token_missing",
+            message="avito access token missing on Core",
+        )
+
+    idem = str(payload.get("idempotency_key") or uuid4())
+    req = SendRequest(peer_id=peer_id, text=str(text), reply_markup=payload.get("reply_markup"))
+    try:
+        receipt = await _avito_adapter(ctx.settings).send(req, idempotency_key=idem)
+    except AvitoAdapterError as exc:
+        return deny(tool_id, code="avito.send_failed", message=str(exc))
+    except Exception as exc:
+        mapped = map_exc(tool_id, exc)
+        if mapped is not None:
+            return mapped
+        raise
+    return _send_result(tool_id, receipt)
+
+
+async def execute_web_publish(ctx: Any, payload: dict[str, Any]) -> GatewayResult:
+    tool_id = "web.publish"
+    disabled = _sales_outbound_disabled(ctx, tool_id)
+    if disabled:
+        return disabled
+
+    peer_id = _peer_from_payload(payload) or str(payload.get("slug") or "").strip() or None
+    if not peer_id:
+        return validation_error(tool_id, "peer_id, chat_id, or slug is required")
+    text = payload.get("text")
+    if text is None or not str(text).strip():
+        return validation_error(tool_id, "text is required")
+
+    url = getattr(ctx.settings, "web_publish_url", None) or ""
+    if not str(url).strip() and _web_client_override is None:
+        return deny(
+            tool_id,
+            code="web.url_missing",
+            message="web publish URL missing on Core",
+        )
+
+    idem = str(payload.get("idempotency_key") or uuid4())
+    req = SendRequest(peer_id=peer_id, text=str(text), reply_markup=payload.get("reply_markup"))
+    try:
+        receipt = await _web_adapter(ctx.settings).publish(req, idempotency_key=idem)
+    except WebAdapterError as exc:
+        return deny(tool_id, code="web.publish_failed", message=str(exc))
+    except Exception as exc:
+        mapped = map_exc(tool_id, exc)
+        if mapped is not None:
+            return mapped
+        raise
+    return _send_result(tool_id, receipt)
+
+
+async def execute_marketplace_send(ctx: Any, payload: dict[str, Any]) -> GatewayResult:
+    tool_id = "marketplace.send"
+    disabled = _sales_outbound_disabled(ctx, tool_id)
+    if disabled:
+        return disabled
+
+    peer_id = _peer_from_payload(payload)
+    if not peer_id:
+        return validation_error(tool_id, "peer_id or chat_id is required")
+    text = payload.get("text")
+    if text is None or not str(text).strip():
+        return validation_error(tool_id, "text is required")
+
+    api_url = getattr(ctx.settings, "marketplace_api_url", None) or ""
+    if not str(api_url).strip() and _marketplace_client_override is None:
+        return deny(
+            tool_id,
+            code="marketplace.url_missing",
+            message="marketplace API URL missing on Core",
+        )
+
+    idem = str(payload.get("idempotency_key") or uuid4())
+    req = SendRequest(peer_id=peer_id, text=str(text), reply_markup=payload.get("reply_markup"))
+    try:
+        receipt = await _marketplace_adapter(ctx.settings).send(
+            req, idempotency_key=idem
+        )
+    except MarketplaceAdapterError as exc:
+        return deny(tool_id, code="marketplace.send_failed", message=str(exc))
+    except Exception as exc:
+        mapped = map_exc(tool_id, exc)
+        if mapped is not None:
+            return mapped
+        raise
+    return _send_result(tool_id, receipt)
+
+
+async def execute_social_send(ctx: Any, payload: dict[str, Any]) -> GatewayResult:
+    tool_id = "social.send"
+    disabled = _sales_outbound_disabled(ctx, tool_id)
+    if disabled:
+        return disabled
+
+    peer_id = _peer_from_payload(payload)
+    if not peer_id:
+        return validation_error(tool_id, "peer_id or chat_id is required")
+    text = payload.get("text")
+    if text is None or not str(text).strip():
+        return validation_error(tool_id, "text is required")
+
+    api_url = getattr(ctx.settings, "social_api_url", None) or ""
+    if not str(api_url).strip() and _social_client_override is None:
+        return deny(
+            tool_id,
+            code="social.url_missing",
+            message="social API URL missing on Core",
+        )
+
+    idem = str(payload.get("idempotency_key") or uuid4())
+    req = SendRequest(peer_id=peer_id, text=str(text), reply_markup=payload.get("reply_markup"))
+    try:
+        receipt = await _social_adapter(ctx.settings).send(req, idempotency_key=idem)
+    except SocialAdapterError as exc:
+        return deny(tool_id, code="social.send_failed", message=str(exc))
     except Exception as exc:
         mapped = map_exc(tool_id, exc)
         if mapped is not None:
@@ -460,6 +671,10 @@ async def execute_ceo_chat_message_list(
 CHANNELS_EXECUTORS: dict[str, Any] = {
     "telegram.send": execute_telegram_send,
     "vk.send": execute_vk_send,
+    "avito.send": execute_avito_send,
+    "web.publish": execute_web_publish,
+    "marketplace.send": execute_marketplace_send,
+    "social.send": execute_social_send,
     "channel.status.get": execute_channel_status_get,
     "channel.allowlist.list": execute_channel_allowlist_list,
     "channel.allowlist.bind_link": execute_channel_allowlist_bind_link,

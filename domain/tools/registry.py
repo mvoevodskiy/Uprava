@@ -102,6 +102,11 @@ _DOMAIN_WRITES: tuple[tuple[str, str], ...] = (
     ("payment.create_invoice", "R2"),
     ("payment.confirm", "R2"),
     ("payment.ledger.refund", "R2"),
+    # Phase 7 §16 sales outbound (D-14 / SPEC-09..12)
+    ("avito.send", "R2"),
+    ("web.publish", "R2"),
+    ("marketplace.send", "R2"),
+    ("social.send", "R2"),
 )
 
 _EXTERNAL: tuple[tuple[str, str, bool], ...] = (

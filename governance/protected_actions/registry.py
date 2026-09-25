@@ -49,6 +49,22 @@ EXTERNAL_WRITE_TOOLS: frozenset[str] = frozenset(
         "payment.create_invoice",
         "payment.confirm",
         "payment.ledger.refund",
+        # Phase 7 §16 sales outbound (D-14 / SPEC-11 / Pitfall 5)
+        "avito.send",
+        "web.publish",
+        "marketplace.send",
+        "social.send",
+    }
+)
+
+# Commercial outbound tools blocked by disable_outbound_network (SPEC-11 / Pitfall 5)
+OUTBOUND_NETWORK_TOOLS: frozenset[str] = frozenset(
+    {
+        "outbound_inside_limit",
+        "avito.send",
+        "web.publish",
+        "marketplace.send",
+        "social.send",
     }
 )
 

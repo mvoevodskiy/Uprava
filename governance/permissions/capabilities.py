@@ -78,11 +78,16 @@ _OWNER_GATEWAY_CAPABILITIES: tuple[str, ...] = (
     "payment.create_invoice",
     "payment.confirm",
     "payment.ledger.refund",
+    # Phase 7 §16 sales (D-14) — Owner Gateway; Agent must NOT get send by default
+    "avito.send",
+    "web.publish",
+    "marketplace.send",
+    "social.send",
 )
 
 # D-22 Agent allowlist: runtime.* + external read + selected reads.
 # Explicitly EXCLUDES agent.credential.* and policy.* (Owner-only).
-# Pitfall 5 / A5: do NOT add telegram.send, vk.send, or payment.* here (exfil / money risk).
+# Pitfall 5 / A5: do NOT add telegram.send, vk.send, payment.*, or §16 sales here.
 _AGENT_GATEWAY_CAPABILITIES: tuple[str, ...] = (
     "runtime.inspect",
     "runtime.start",

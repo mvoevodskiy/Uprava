@@ -15,6 +15,7 @@ from governance.policy_client import Decision, OpaClient, deny
 from governance.protected_actions.registry import (
     EXTERNAL_WRITE_TOOLS,
     FINANCIAL_TOOLS,
+    OUTBOUND_NETWORK_TOOLS,
     PAYMENT_TOOLS,
     SELF_MOD_TOOLS,
     WORKER_TOOLS,
@@ -48,7 +49,7 @@ def hard_kill_applies(settings: Settings, action_type: str) -> bool:
         return True
     if settings.disable_financial_actions and action_type in FINANCIAL_TOOLS:
         return True
-    if settings.disable_outbound_network and action_type == "outbound_inside_limit":
+    if settings.disable_outbound_network and action_type in OUTBOUND_NETWORK_TOOLS:
         return True
     if settings.disable_production_deploy and action_type == "protected_deploy":
         return True

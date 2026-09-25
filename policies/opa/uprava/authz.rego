@@ -10,7 +10,7 @@
 # kill_flags → action class mapping (D-04 OPA defense-in-depth; mirrors Settings.disable_*):
 #   disable_all_external_writes → external-write / mutating §22 tools (see external_write_tools)
 #   disable_financial_actions   → financial spend/refund/discount/pricing/reallocate/launch
-#   disable_outbound_network    → outbound_inside_limit
+#   disable_outbound_network    → outbound_inside_limit + §16 sales tools (SPEC-11)
 #   disable_production_deploy   → protected_deploy
 #   disable_self_modification   → constitution_change, material_org_restructuring
 #   disable_workers             → create_temporary_subagent, replace_weak_subordinate
@@ -92,7 +92,10 @@ gateway_domain_tools := {
 	"payment.confirm",
 	"payment.ledger.refund",
 	"payment.status.get",
-	"sales.outbound.send",
+	"avito.send",
+	"web.publish",
+	"marketplace.send",
+	"social.send",
 	"proposal.create",
 	"proposal.apply",
 }
@@ -119,6 +122,10 @@ external_write_tools := {
 	"payment.create_invoice",
 	"payment.confirm",
 	"payment.ledger.refund",
+	"avito.send",
+	"web.publish",
+	"marketplace.send",
+	"social.send",
 }
 
 financial_tools := {
@@ -149,6 +156,15 @@ payment_tools := {
 	"payment.status.get",
 }
 
+# Phase 7 §16 commercial outbound (SPEC-11 / Pitfall 5) + legacy §22 outbound_inside_limit
+outbound_network_tools := {
+	"outbound_inside_limit",
+	"avito.send",
+	"web.publish",
+	"marketplace.send",
+	"social.send",
+}
+
 # True when a kill flag trips the relevant action class for input.action.tool.
 killed if {
 	input.kill_flags.disable_all_external_writes == true
@@ -162,7 +178,7 @@ killed if {
 
 killed if {
 	input.kill_flags.disable_outbound_network == true
-	input.action.tool == "outbound_inside_limit"
+	outbound_network_tools[input.action.tool]
 }
 
 killed if {

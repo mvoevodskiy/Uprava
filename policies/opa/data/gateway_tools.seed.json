@@ -82,10 +82,25 @@
       "_comment": "Phase 7 D-09/D-31 — ledger-only refund; Approval over authority"
     },
     "payment.status.get": {"risk_class": "R0", "owner_allow": true},
-    "sales.outbound.send": {
+    "avito.send": {
       "risk_class": "R2",
       "owner_allow": true,
-      "_comment": "Phase 7 Wave 0 placeholder — §16 adapters in 07-06"
+      "_comment": "Phase 7 D-14 — Avito Messenger via Gateway; kill disable_outbound_network"
+    },
+    "web.publish": {
+      "risk_class": "R2",
+      "owner_allow": true,
+      "_comment": "Phase 7 D-14/D-15 — website publish template via Gateway"
+    },
+    "marketplace.send": {
+      "risk_class": "R2",
+      "owner_allow": true,
+      "_comment": "Phase 7 D-14 — marketplace/freelance HTTP via Gateway"
+    },
+    "social.send": {
+      "risk_class": "R2",
+      "owner_allow": true,
+      "_comment": "Phase 7 D-14/D-16 — generic social HTTP profile via Gateway"
     },
     "proposal.create": {
       "risk_class": "R2",
