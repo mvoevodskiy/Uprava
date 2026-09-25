@@ -88,7 +88,7 @@ Each task was committed atomically:
 1. **Task 1: Full §29 commercial orchestrator + stage modules** - `386e2e6` (feat)
 2. **Task 2: Runtime unlock + unskip research/debate/sponsored** - `88d8f50` (feat)
 
-**Plan metadata:** (this commit)
+**Plan metadata:** `efbad3e` (docs: complete plan)
 
 ## Files Created/Modified
 
