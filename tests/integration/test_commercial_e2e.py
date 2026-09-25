@@ -66,7 +66,10 @@ async def test_commercial_e2e_approval_investment_mocked():
     )
     assert done["status"] == TaskStatus.SUCCEEDED.value
     assert done.get("investment_active") is True
-    assert done.get("child_delivery_handoff", {}).get("ready") is True
+    # Unpaid AUTONOMOUS: delivery_gate denies child spawn (SPEC-07); economics still runs
+    handoff = done.get("child_delivery_handoff") or {}
+    assert handoff.get("denied") is True
+    assert handoff.get("ready") is False
     assert done.get("scale_proposal", {}).get("requires_owner_approval") is True
 
 

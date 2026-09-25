@@ -30,7 +30,7 @@ async def run_payment_wait(
     if payment_already_confirmed:
         return {
             "stage": "PAYMENT",
-            "payment_status": "confirmed",
+            "payment_status": "paid",
             "payment_awaiting": False,
         }
 

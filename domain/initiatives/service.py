@@ -13,12 +13,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from domain.initiatives.enums import (
     COMMERCIAL_TYPES,
+    ClientSource,
     InitiativeType,
     validate_acceptance_status,
     validate_client_source_for_type,
     validate_cost_kind,
     validate_initiative_type,
 )
+from domain.payments.models import ProjectPaymentStatus
 from observability.audit.writer import write_audit
 from storage.db.models import CostAttribution, Initiative, Project
 from storage.outbox.service import enqueue_outbox
@@ -77,8 +79,17 @@ async def create_initiative(
     parent_initiative_id: uuid.UUID | str | None = None,
     pipeline_profile_id: uuid.UUID | str | None = None,
     approved_budget_minor: int | None = None,
+    allow_autonomous_pipeline: bool = False,
+    mark_project_paid: bool = False,
 ) -> Initiative:
-    """Create Initiative; commercial types auto-create Project 1:1 in same txn (D-04/D-15)."""
+    """Create Initiative; commercial types auto-create Project 1:1 in same txn (D-04/D-15).
+
+    ``client_source=autonomous_pipeline`` is system-path only (D-23): set
+    ``allow_autonomous_pipeline=True`` from Gateway/orchestrator child spawn —
+    Owner/wizard must not pass this flag. ``parent_initiative_id`` is best-effort
+    (D-24): omit without hard-fail when source is valid. ``mark_project_paid``
+    stamps the auto-linked Project paid after parent commercial confirm.
+    """
     if not name or not str(name).strip():
         raise ValidationError("name is required")
     itype = validate_initiative_type(initiative_type)
@@ -86,6 +97,14 @@ async def create_initiative(
         source = validate_client_source_for_type(itype, client_source)
     except ValueError as exc:
         raise ValidationError(str(exc)) from exc
+
+    if (
+        source == ClientSource.AUTONOMOUS_PIPELINE.value
+        and not allow_autonomous_pipeline
+    ):
+        raise ValidationError(
+            "client_source=autonomous_pipeline is system-path only (D-23)"
+        )
 
     parent_id: uuid.UUID | None = None
     if parent_initiative_id is not None:
@@ -128,6 +147,11 @@ async def create_initiative(
             order_value_minor=None,
             rework_cost_minor=None,
             acceptance_at=None,
+            payment_status=(
+                ProjectPaymentStatus.PAID.value
+                if mark_project_paid
+                else ProjectPaymentStatus.UNPAID.value
+            ),
         )
         session.add(linked_project)
         await session.flush()
@@ -193,6 +217,35 @@ async def create_initiative(
     return initiative
 
 
+async def create_autonomous_pipeline_child(
+    session: AsyncSession,
+    *,
+    name: str,
+    actor_id: str,
+    parent_initiative_id: uuid.UUID | str | None = None,
+    pipeline_profile_id: uuid.UUID | str | None = None,
+    approved_budget_minor: int | None = None,
+    mark_project_paid: bool = False,
+) -> Initiative:
+    """System/Gateway path: CLIENT_DELIVERY with client_source=autonomous_pipeline (D-23/D-24).
+
+    ``parent_initiative_id`` is best-effort — omit when unknown; verify does not
+    hard-fail without parent when source is correct.
+    """
+    return await create_initiative(
+        session,
+        name=name,
+        initiative_type=InitiativeType.CLIENT_DELIVERY.value,
+        actor_id=actor_id,
+        client_source=ClientSource.AUTONOMOUS_PIPELINE.value,
+        parent_initiative_id=parent_initiative_id,
+        pipeline_profile_id=pipeline_profile_id,
+        approved_budget_minor=approved_budget_minor,
+        allow_autonomous_pipeline=True,
+        mark_project_paid=mark_project_paid,
+    )
+
+
 async def _assign_pipeline_profile_flush(
     session: AsyncSession,
     *,
@@ -236,6 +289,10 @@ async def update_initiative(
             )
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
+        if source == ClientSource.AUTONOMOUS_PIPELINE.value:
+            raise ValidationError(
+                "client_source=autonomous_pipeline is system-path only (D-23)"
+            )
         initiative.client_source = source
     if "parent_initiative_id" in fields:
         parent_raw = fields["parent_initiative_id"]

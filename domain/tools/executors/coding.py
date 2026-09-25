@@ -356,6 +356,19 @@ async def _create_and_dispatch(
     if task is None:
         return not_found(tool_id, f"task {task_id} not found")
 
+    # SPEC-07 / D-10: AUTONOMOUS + autonomous_pipeline child require Project paid
+    from orchestration.langgraph.commercial.delivery_gate import (
+        evaluate_delivery_gate_for_task,
+    )
+
+    gate = await evaluate_delivery_gate_for_task(ctx.session, task_id=task_id)
+    if not gate.allowed:
+        return deny(
+            tool_id,
+            code=gate.code or "payment_required",
+            message=gate.message or "DELIVERY/coding denied until Project paid",
+        )
+
     callback_token = mint_job_token()
     meta: dict[str, Any] = {
         "callback_token_hash": hash_job_token(callback_token),

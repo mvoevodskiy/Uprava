@@ -1,6 +1,7 @@
 """AUTONOMOUS_COMMERCIAL / OWNER_SPONSORED_COMMERCIAL LangGraph package (D-01/D-02).
 
-Orchestrator-graph + stage modules; DELIVERY handoff wired in plan 07-08.
+Orchestrator-graph + stage modules; DELIVERY handoff uses payment gate +
+``create_autonomous_pipeline_child`` + ``run_client_delivery`` (07-08).
 """
 
 from __future__ import annotations

@@ -22,9 +22,13 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
 from apps.api.settings import Settings, get_settings
+from domain.initiatives.enums import ClientSource, InitiativeType
+from domain.payments.models import ProjectPaymentStatus
 from domain.tasks.state_machine import TaskStatus
 from orchestration.langgraph.checkpointer import get_checkpointer
+from orchestration.langgraph.client_delivery import run_client_delivery
 from orchestration.langgraph.commercial.debate import run_debate
+from orchestration.langgraph.commercial.delivery_gate import evaluate_delivery_gate
 from orchestration.langgraph.commercial.economics import (
     recommend_scale_pivot_close,
     run_economics,
@@ -34,6 +38,7 @@ from orchestration.langgraph.commercial.opportunity import run_cheap_filter, run
 from orchestration.langgraph.commercial.payment_wait import run_payment_wait
 from orchestration.langgraph.commercial.research import run_research
 from orchestration.langgraph.commercial.sales import run_sales
+from storage.db.session import get_session_factory
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +76,9 @@ class CommercialState(TypedDict, total=False):
     payment_status: str
     payment_awaiting: bool
     child_delivery_handoff: dict[str, Any]
+    child_initiative_id: str
+    child_delivery_result: dict[str, Any]
+    enable_coding: bool
     economics: dict[str, Any]
     scale_proposal: dict[str, Any]
     stage: str
@@ -260,17 +268,102 @@ def _build_graph(settings: Settings):
         )
 
     async def delivery_handoff_node(state: CommercialState) -> dict[str, Any]:
-        """Child CLIENT_DELIVERY handoff hook (wiring in 07-08)."""
+        """Child CLIENT_DELIVERY handoff: payment gate + system create + shared kernel."""
         if state.get("status") == TaskStatus.FAILED.value:
             return {}
+
+        skip_opportunity = bool(state.get("skip_opportunity"))
+        payment_status = state.get("payment_status") or ProjectPaymentStatus.UNPAID.value
+        # AUTONOMOUS requires paid; OWNER_SPONSORED (skip_opportunity) may proceed unpaid.
+        if skip_opportunity:
+            gate = evaluate_delivery_gate(
+                initiative_type=InitiativeType.OWNER_SPONSORED_COMMERCIAL.value,
+                payment_status=payment_status,
+            )
+        else:
+            gate = evaluate_delivery_gate(
+                initiative_type=InitiativeType.AUTONOMOUS_COMMERCIAL.value,
+                payment_status=payment_status,
+            )
+        if not gate.allowed:
+            return {
+                "stage": "DELIVERY",
+                "child_delivery_handoff": {
+                    "ready": False,
+                    "denied": True,
+                    "code": gate.code,
+                    "message": gate.message,
+                    "client_source": ClientSource.AUTONOMOUS_PIPELINE.value,
+                    "payment_status": payment_status,
+                },
+            }
+
+        child_id: str | None = None
+        try:
+            from domain.initiatives.service import create_autonomous_pipeline_child
+            from storage.db.models import Project
+
+            factory = get_session_factory()
+            async with factory() as session:
+                parent_id = None
+                project_id = state.get("project_id")
+                if project_id:
+                    project = await session.get(Project, uuid.UUID(str(project_id)))
+                    if project is not None and project.initiative_id is not None:
+                        parent_id = project.initiative_id
+                child = await create_autonomous_pipeline_child(
+                    session,
+                    name=f"delivery-{str(state.get('task_run_id', uuid.uuid4()))[:8]}",
+                    actor_id=state.get("agent_id") or "system",
+                    parent_initiative_id=parent_id,
+                    mark_project_paid=(
+                        payment_status
+                        in {ProjectPaymentStatus.PAID.value, "confirmed"}
+                        or skip_opportunity
+                    ),
+                )
+                child_id = str(child.id)
+        except Exception as exc:
+            logger.warning("child CLIENT_DELIVERY create failed: %s", exc)
+            return {
+                "stage": "DELIVERY",
+                "child_delivery_handoff": {
+                    "ready": False,
+                    "denied": False,
+                    "create_error": str(exc),
+                    "client_source": ClientSource.AUTONOMOUS_PIPELINE.value,
+                    "payment_status": payment_status,
+                },
+            }
+
+        delivery_result: dict[str, Any] | None = None
+        if bool(state.get("enable_coding")) and child_id:
+            try:
+                delivery_result = await run_client_delivery(
+                    task_id=uuid.UUID(str(state["task_id"])),
+                    task_run_id=uuid.UUID(str(state["task_run_id"])),
+                    agent_id=uuid.UUID(str(state["agent_id"])),
+                    enable_external_read=False,
+                    settings=settings,
+                    cancel_flag=asyncio.Event(),
+                    enable_coding=True,
+                )
+            except Exception as exc:
+                logger.warning("run_client_delivery failed: %s", exc)
+                delivery_result = {"status": TaskStatus.FAILED.value, "error": str(exc)}
+
         return {
             "stage": "DELIVERY",
+            "child_initiative_id": child_id,
+            "child_delivery_result": delivery_result,
             "child_delivery_handoff": {
                 "ready": True,
-                "client_source": "autonomous_pipeline",
-                "requires_payment_confirmed": not bool(state.get("skip_opportunity")),
-                "payment_status": state.get("payment_status"),
-                "note": "07-08 wires run_client_delivery / child initiative create",
+                "denied": False,
+                "client_source": ClientSource.AUTONOMOUS_PIPELINE.value,
+                "child_initiative_id": child_id,
+                "payment_status": payment_status,
+                "shared_kernel": "run_client_delivery",
+                "coding_invoked": bool(delivery_result),
             },
         }
 
@@ -391,9 +484,9 @@ async def run_commercial_orchestrator(
     """Execute commercial §29 graph; thread_id = str(task_run_id).
 
     ``enable_external_read`` / ``enable_coding`` / section22_* accepted for runtime
-    signature parity; coding DELIVERY reuse is plan 07-08.
+    signature parity; DELIVERY reuses ``run_client_delivery`` when coding enabled.
     """
-    _ = (enable_external_read, enable_coding, section22_tool_id, section22_payload)
+    _ = (enable_external_read, section22_tool_id, section22_payload)
     if cancel_flag.is_set():
         return {"status": TaskStatus.CANCELLED.value, "cancelled": True}
 
@@ -405,6 +498,7 @@ async def run_commercial_orchestrator(
         "task_run_id": str(task_run_id),
         "agent_id": str(agent_id),
         "skip_opportunity": bool(skip_opportunity),
+        "enable_coding": bool(enable_coding),
     }
     if thesis:
         initial["thesis"] = str(thesis)
@@ -464,6 +558,7 @@ async def run_commercial_orchestrator(
         "sales_results": out.get("sales_results"),
         "payment_status": out.get("payment_status"),
         "child_delivery_handoff": out.get("child_delivery_handoff"),
+        "child_initiative_id": out.get("child_initiative_id"),
         "economics": out.get("economics"),
         "scale_proposal": out.get("scale_proposal"),
         "stage": out.get("stage"),
