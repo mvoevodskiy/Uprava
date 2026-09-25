@@ -625,7 +625,7 @@ async def _commercial_pipeline_minor(session: AsyncSession) -> int:
     return int(result.scalar_one() or 0)
 
 
-def _threshold_bps_from_settings() -> int:
+def get_commercial_ai_cost_ratio_threshold_bps() -> int:
     """Settings SoT for Ratio threshold (D-18); default 2500; fail if unset/invalid."""
     from apps.api.settings import get_settings
 
@@ -636,6 +636,24 @@ def _threshold_bps_from_settings() -> int:
     if threshold_bps <= 0:
         raise ValidationError("commercial_ai_cost_ratio_threshold_bps must be > 0")
     return threshold_bps
+
+
+def set_commercial_ai_cost_ratio_threshold_bps(threshold_bps: int) -> int:
+    """Owner-editable threshold for Finance (D-18); process Settings cache until DB store."""
+    bps = int(threshold_bps)
+    if bps <= 0:
+        raise ValidationError("commercial_ai_cost_ratio_threshold_bps must be > 0")
+    if bps > 100_000:
+        raise ValidationError("commercial_ai_cost_ratio_threshold_bps must be <= 100000")
+    from apps.api.settings import get_settings
+
+    settings = get_settings()
+    settings.commercial_ai_cost_ratio_threshold_bps = bps
+    return bps
+
+
+# Alias used by aggregate path.
+_threshold_bps_from_settings = get_commercial_ai_cost_ratio_threshold_bps
 
 
 async def commercial_ai_cost_aggregate(session: AsyncSession) -> dict[str, Any]:

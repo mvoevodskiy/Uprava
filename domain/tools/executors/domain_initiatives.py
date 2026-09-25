@@ -25,6 +25,8 @@ from domain.initiatives.service import (
     compute_margin,
     create_cost_attribution,
     create_initiative,
+    get_commercial_ai_cost_ratio_threshold_bps,
+    set_commercial_ai_cost_ratio_threshold_bps,
     toggle_initiative_stage,
     update_initiative,
 )
@@ -265,6 +267,53 @@ async def execute_economics_commercial_ai_cost_get(
     return ok(tool_id, data)
 
 
+async def execute_settings_commercial_ai_cost_ratio_threshold_get(
+    ctx: Any, payload: dict[str, Any]
+) -> GatewayResult:
+    tool_id = "settings.commercial_ai_cost_ratio_threshold.get"
+    del payload
+    del ctx
+    bps = get_commercial_ai_cost_ratio_threshold_bps()
+    return ok(
+        tool_id,
+        {
+            "threshold_bps": bps,
+            "threshold_percent": bps / 100.0,
+        },
+    )
+
+
+async def execute_settings_commercial_ai_cost_ratio_threshold_update(
+    ctx: Any, payload: dict[str, Any]
+) -> GatewayResult:
+    """Owner Finance save — accept threshold_bps or percent (UI ↔ bps, D-18)."""
+    tool_id = "settings.commercial_ai_cost_ratio_threshold.update"
+    del ctx
+    try:
+        if "threshold_bps" in payload and payload.get("threshold_bps") is not None:
+            bps = int(payload["threshold_bps"])
+        elif "threshold_percent" in payload and payload.get("threshold_percent") is not None:
+            bps = int(round(float(payload["threshold_percent"]) * 100))
+        elif "percent" in payload and payload.get("percent") is not None:
+            bps = int(round(float(payload["percent"]) * 100))
+        else:
+            return validation_error(
+                tool_id, "threshold_bps or threshold_percent is required"
+            )
+        stored = set_commercial_ai_cost_ratio_threshold_bps(bps)
+    except (TypeError, ValueError) as exc:
+        return validation_error(tool_id, str(exc))
+    except ValidationError as exc:
+        return validation_error(tool_id, str(exc))
+    return ok(
+        tool_id,
+        {
+            "threshold_bps": stored,
+            "threshold_percent": stored / 100.0,
+        },
+    )
+
+
 DOMAIN_INITIATIVE_EXECUTORS: dict[str, Any] = {
     "initiative.list": execute_initiative_list,
     "initiative.get": execute_initiative_get,
@@ -276,4 +325,10 @@ DOMAIN_INITIATIVE_EXECUTORS: dict[str, Any] = {
     "cost.create": execute_cost_create,
     "pipeline_profile.list": execute_pipeline_profile_list,
     "economics.commercial_ai_cost.get": execute_economics_commercial_ai_cost_get,
+    "settings.commercial_ai_cost_ratio_threshold.get": (
+        execute_settings_commercial_ai_cost_ratio_threshold_get
+    ),
+    "settings.commercial_ai_cost_ratio_threshold.update": (
+        execute_settings_commercial_ai_cost_ratio_threshold_update
+    ),
 }

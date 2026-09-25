@@ -19,6 +19,16 @@
     "task.transition": {"risk_class": "R2", "owner_allow": true},
     "pipeline_profile.list": {"risk_class": "R0", "owner_allow": true},
     "economics.commercial_ai_cost.get": {"risk_class": "R0", "owner_allow": true},
+    "settings.commercial_ai_cost_ratio_threshold.get": {
+      "risk_class": "R0",
+      "owner_allow": true,
+      "_comment": "Phase 7 D-18 — Finance Ratio threshold read"
+    },
+    "settings.commercial_ai_cost_ratio_threshold.update": {
+      "risk_class": "R2",
+      "owner_allow": true,
+      "_comment": "Phase 7 D-18 — Finance Ratio threshold save"
+    },
     "runtime.inspect": {"risk_class": "R0", "owner_allow": true},
     "runtime.start": {"risk_class": "R2", "owner_allow": true},
     "runtime.resume": {"risk_class": "R2", "owner_allow": true},

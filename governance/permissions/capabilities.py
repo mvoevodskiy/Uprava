@@ -39,6 +39,8 @@ _OWNER_GATEWAY_CAPABILITIES: tuple[str, ...] = (
     "task.transition",
     "pipeline_profile.list",
     "economics.commercial_ai_cost.get",
+    "settings.commercial_ai_cost_ratio_threshold.get",
+    "settings.commercial_ai_cost_ratio_threshold.update",
     "runtime.inspect",
     "runtime.start",
     "runtime.resume",

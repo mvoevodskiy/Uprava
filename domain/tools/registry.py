@@ -51,6 +51,7 @@ _DOMAIN_READS: tuple[tuple[str, str], ...] = (
     ("task.get", "R0"),
     ("pipeline_profile.list", "R0"),
     ("economics.commercial_ai_cost.get", "R0"),
+    ("settings.commercial_ai_cost_ratio_threshold.get", "R0"),
     ("runtime.inspect", "R0"),
     ("approval.list", "R0"),
     ("approval.get", "R0"),
@@ -98,6 +99,7 @@ _DOMAIN_WRITES: tuple[tuple[str, str], ...] = (
     ("channel.allowlist.bind_link", "R2"),
     ("channel.allowlist.revoke", "R2"),
     ("settings.brief.update", "R2"),
+    ("settings.commercial_ai_cost_ratio_threshold.update", "R2"),
     # Phase 7 payments (D-09 / SPEC-06) — financial R2
     ("payment.create_invoice", "R2"),
     ("payment.confirm", "R2"),

@@ -38,6 +38,14 @@
     CHANNEL_ALLOWLIST_REVOKE: "channel.allowlist.revoke",
     SETTINGS_BRIEF_GET: "settings.brief.get",
     SETTINGS_BRIEF_UPDATE: "settings.brief.update",
+    // Finance (D-19/D-26) — Ratio SoT is server aggregate; no client Ratio math.
+    ECONOMICS_COMMERCIAL_AI_COST_GET: "economics.commercial_ai_cost.get",
+    // UI-SPEC alias name → same Gateway tool id (Q2 / no parallel aggregate SoT)
+    ECONOMICS_COMMERCIAL_AGGREGATE: "economics.commercial_ai_cost.get",
+    SETTINGS_COMMERCIAL_AI_COST_RATIO_THRESHOLD_GET:
+      "settings.commercial_ai_cost_ratio_threshold.get",
+    SETTINGS_COMMERCIAL_AI_COST_RATIO_THRESHOLD_UPDATE:
+      "settings.commercial_ai_cost_ratio_threshold.update",
     CEO_CHAT_ENSURE_SESSION: "ceo_chat.ensure_session",
     CEO_CHAT_MESSAGE_LIST: "ceo_chat.message.list",
     RUNTIME_START: "runtime.start",
