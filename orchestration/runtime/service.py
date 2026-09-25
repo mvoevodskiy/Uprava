@@ -62,7 +62,14 @@ _ACTIVE_RUN_STATUSES = frozenset(
 )
 
 
-_SUPPORTED_INITIATIVE_TYPES = frozenset({"OWNER_DIRECTED", "CLIENT_DELIVERY"})
+_SUPPORTED_INITIATIVE_TYPES = frozenset(
+    {
+        "OWNER_DIRECTED",
+        "CLIENT_DELIVERY",
+        "AUTONOMOUS_COMMERCIAL",
+        "OWNER_SPONSORED_COMMERCIAL",
+    }
+)
 
 
 class AgentRuntimeService:
@@ -324,7 +331,7 @@ class AgentRuntimeService:
         enable_coding: bool = False,
         initiative_type: str = "OWNER_DIRECTED",
     ) -> None:
-        """Background LangGraph for OWNER_DIRECTED / CLIENT_DELIVERY (D-24)."""
+        """Background LangGraph for OWNER_DIRECTED / CLIENT_DELIVERY / commercial (D-24/D-01)."""
         self._inspect[task_run_id] = {
             **self._inspect.get(task_run_id, {}),
             "status": TaskStatus.RUNNING.value,
@@ -381,6 +388,28 @@ class AgentRuntimeService:
                 from orchestration.langgraph.client_delivery import run_client_delivery
 
                 result = await run_client_delivery(**run_kwargs)
+            elif initiative_type in {
+                "AUTONOMOUS_COMMERCIAL",
+                "OWNER_SPONSORED_COMMERCIAL",
+            }:
+                from orchestration.langgraph.commercial import run_commercial_orchestrator
+
+                factory_meta = get_session_factory()
+                async with factory_meta() as session:
+                    run_row = await session.get(TaskRun, task_run_id)
+                    rm = dict(run_row.metadata_json or {}) if run_row is not None else {}
+                # D-02: sponsored skips opportunity; metadata may override explicitly.
+                if "skip_opportunity" in rm:
+                    skip_opportunity = bool(rm.get("skip_opportunity"))
+                else:
+                    skip_opportunity = (
+                        initiative_type == "OWNER_SPONSORED_COMMERCIAL"
+                    )
+                run_kwargs["skip_opportunity"] = skip_opportunity
+                thesis = rm.get("thesis") or rm.get("message")
+                if thesis is not None and str(thesis).strip():
+                    run_kwargs["thesis"] = str(thesis).strip()
+                result = await run_commercial_orchestrator(**run_kwargs)
             else:
                 from orchestration.langgraph.owner_directed import run_owner_directed
 

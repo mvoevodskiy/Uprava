@@ -37,6 +37,10 @@ from orchestration.langgraph.commercial.sales import run_sales
 
 logger = logging.getLogger(__name__)
 
+# Shared MemorySaver so interrupt/resume works across run_commercial_orchestrator
+# calls when Postgres checkpointer is unavailable (CI / unit paths).
+_MEMORY_SAVER: MemorySaver | None = None
+
 
 class CommercialState(TypedDict, total=False):
     task_id: str
@@ -351,12 +355,16 @@ def _build_graph(settings: Settings):
     graph.add_edge("economics", "scale_review")
     graph.add_edge("scale_review", END)
 
+    global _MEMORY_SAVER
     checkpointer = get_checkpointer()
     if checkpointer is None:
-        checkpointer = MemorySaver()
-        logger.warning(
-            "commercial orchestrator using MemorySaver (Postgres checkpointer unavailable)"
-        )
+        if _MEMORY_SAVER is None:
+            _MEMORY_SAVER = MemorySaver()
+            logger.warning(
+                "commercial orchestrator using MemorySaver "
+                "(Postgres checkpointer unavailable)"
+            )
+        checkpointer = _MEMORY_SAVER
     return graph.compile(checkpointer=checkpointer)
 
 

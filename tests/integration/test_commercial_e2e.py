@@ -1,26 +1,83 @@
-"""Commercial §29 E2E Wave 0 stubs (SPEC-01 / SPEC-06 / SPEC-18).
+"""Commercial §29 E2E (SPEC-01 / SPEC-06 / SPEC-18).
 
-Happy path with mocked LLM + T-Bank MockTransport (no live money in CI).
-Dogfood MR traceability covered more fully in plan 07-11.
-Unskip when commercial loop + payments integrate (plan 07-12).
-Skip reason locked: `M7 Wave 0 stub — unskip in later plan`
+Happy path with mocked LLM through Approval+investment (07-07).
+Full payment/delivery/dogfood unskip remains plan 07-11/07-12.
 """
 
 from __future__ import annotations
 
+import asyncio
+import os
+import uuid
+
 import pytest
 
-_SKIP = pytest.mark.skip(reason="M7 Wave 0 stub — unskip in later plan")
+os.environ.setdefault("OWNER_API_TOKEN", "dev-owner-token")
+os.environ.setdefault(
+    "DATABASE_URL", "postgresql+asyncpg://uprava:uprava@127.0.0.1:5434/uprava"
+)
+os.environ.setdefault(
+    "DATABASE_URL_SYNC",
+    "postgresql+psycopg://uprava:uprava@127.0.0.1:5434/uprava",
+)
+os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:6381/0")
+
+from apps.api.settings import get_settings
+from domain.tasks.state_machine import TaskStatus
+from orchestration.langgraph.commercial.orchestrator import run_commercial_orchestrator
+from orchestration.langgraph.commercial.sales import SALES_TOOL_BY_CHANNEL
+
+_SKIP_FULL = pytest.mark.skip(reason="M7 Wave 0 stub — unskip in later plan")
 
 
-@_SKIP
+@pytest.mark.asyncio
+async def test_commercial_e2e_approval_investment_mocked():
+    """§29 path through research→debate→Approval→investment (mocked LLM)."""
+    assert "telegram.send" in SALES_TOOL_BY_CHANNEL.values()
+    assert "avito.send" in SALES_TOOL_BY_CHANNEL.values()
+
+    settings = get_settings()
+    cancel = asyncio.Event()
+    task_id = uuid.uuid4()
+    task_run_id = uuid.uuid4()
+    agent_id = uuid.uuid4()
+
+    waiting = await run_commercial_orchestrator(
+        task_id=task_id,
+        task_run_id=task_run_id,
+        agent_id=agent_id,
+        enable_external_read=False,
+        settings=settings,
+        cancel_flag=cancel,
+        skip_opportunity=False,
+        thesis="§29 e2e mocked commercial loop",
+    )
+    assert waiting["status"] == TaskStatus.WAITING_APPROVAL.value
+    assert waiting.get("proposal_hash")
+
+    done = await run_commercial_orchestrator(
+        task_id=task_id,
+        task_run_id=task_run_id,
+        agent_id=agent_id,
+        enable_external_read=False,
+        settings=settings,
+        cancel_flag=cancel,
+        resume_value=True,
+    )
+    assert done["status"] == TaskStatus.SUCCEEDED.value
+    assert done.get("investment_active") is True
+    assert done.get("child_delivery_handoff", {}).get("ready") is True
+    assert done.get("scale_proposal", {}).get("requires_owner_approval") is True
+
+
+@_SKIP_FULL
 @pytest.mark.asyncio
 async def test_commercial_e2e_section29_happy_path_mocked():
     """§29 autonomous commercial happy path with mocked LLM/PSP (SPEC-01/06)."""
     assert False, "unskip in plan 07-12"
 
 
-@_SKIP
+@_SKIP_FULL
 @pytest.mark.asyncio
 async def test_commercial_e2e_dogfood_trace_stub():
     """Dogfood MR / Initiative / Approval ids traceable (SPEC-18 stub until 07-11)."""
