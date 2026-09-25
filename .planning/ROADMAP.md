@@ -2,7 +2,7 @@
 
 ## Current position
 
-**Phase 6 verified** (2026-09-25) — Channels & shop intake; 11/11 plans; Nyquist + human UAT passed (`06-VERIFICATION.md` / `06-HUMAN-UAT.md`). EDGE `uprava-dev.mp.aaa0.ru`. Next: **/gsd-plan-phase 7** (Autonomous commercial loop).
+**Phase 6 verified** (2026-09-25) — Channels & shop intake; 11/11 plans; Nyquist + human UAT passed. **Phase 7 planned** (2026-09-25) — 12 plans (07-01..07-12); SPEC+CONTEXT+UI-SPEC+RESEARCH. Next: **/gsd-execute-phase 7**.
 
 ## Phases
 
@@ -282,7 +282,39 @@ Plans:
 
 **Goal:** Opportunity → sales → DELIVERY via same coding kernel; AI Cost Ratio & stop-loss on commercial portfolio only.
 **Depends on:** Phase 6
-**Plans:** TBD
+**Plans:** 12 plans (07-01..07-12)
+
+Plans:
+
+**Wave 0**
+- [ ] 07-01-PLAN.md — Nyquist Wave 0 stubs + PyJWT + VALIDATION map
+
+**Wave 1**
+- [ ] 07-02-PLAN.md — Alembic 0007 + commercial profiles + Settings/secrets wiring
+
+**Wave 2**
+- [ ] 07-03-PLAN.md — Tochka adapter + payments ledger domain
+
+**Wave 3**
+- [ ] 07-04-PLAN.md — Gateway payment.* + disable_payments OPA
+- [ ] 07-05-PLAN.md — Payment webhook Tochka (EDGE)
+
+**Wave 4**
+- [ ] 07-06-PLAN.md — §16 sales adapters + outbound kill
+
+**Wave 5**
+- [ ] 07-07-PLAN.md — Commercial orchestrator + research/debate + runtime unlock
+
+**Wave 6**
+- [ ] 07-08-PLAN.md — Payment→DELIVERY gate + child CLIENT_DELIVERY
+- [ ] 07-09-PLAN.md — Ratio + stop-loss + proposals
+
+**Wave 7**
+- [ ] 07-10-PLAN.md — Finance UI (UI-SPEC)
+- [ ] 07-11-PLAN.md — Dogfood path (999.2 absorb)
+
+**Wave 8**
+- [ ] 07-12-PLAN.md — Nyquist unskip + VALIDATION sign-off
 
 ## Backlog (999.x)
 

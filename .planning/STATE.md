@@ -2,8 +2,8 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Phase 7 UI-SPEC approved — ready to plan
-last_updated: "2026-09-25T06:37:20Z"
+status: Phase 7 planned — ready to execute
+last_updated: "2026-09-25T07:00:41Z"
 progress:
   total_phases: 12
   completed_phases: 6
@@ -40,8 +40,8 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 ## Now
 
-- Next: **/gsd-plan-phase 7** (Autonomous commercial loop) — SPEC + CONTEXT + UI-SPEC approved
-- Phase 7 UI-SPEC approved (2026-09-25): `/ui/finance.html`; 6/6 dimensions PASS/FLAG
+- Next: **/gsd-execute-phase 7** — 12 plans (07-01..07-12)
+- Phase 7 planned (2026-09-25): RESEARCH+VALIDATION+PATTERNS+12 PLANs; Tochka sandbox default; secrets keys for Owner fill
 - Phase 7 discuss complete (2026-09-25): `07-SPEC.md` + `07-CONTEXT.md` (all recommended batch answers)
 - Phase 6 closed: 11/11 plans; Nyquist + human UAT passed; `docs/ops/channels-m5.md`
 - Ops follow-up (non-blocking): Telegram→EDGE inbound timeout — long-poll bridge on core until network fixed; then restore setWebhook
@@ -55,6 +55,7 @@ Phase 1 Variant A **deployed including EDGE** (2026-09-11; renamed 2026-09-17): 
 
 | Date | Decision |
 |------|----------|
+| 2026-09-25 | Phase 7 planned: 12 plans / 8 waves; Tochka sandbox; payments-m7 secrets keys |
 | 2026-09-25 | Phase 7 UI-SPEC approved: finance.html; checker 6/6 (1 non-blocking copy FLAG fixed) |
 | 2026-09-25 | Phase 7 discuss: D-01..D-32 — Tochka payments; commercial orch+subgraphs; §16 Protocol extend; Ratio from confirmed payments; hard-block stop-loss; Finance UI-SPEC; dogfood via commercial loop |
 | 2026-09-25 | Phase 6 human UAT accepted (Принял); VERIFICATION passed; next Phase 7 plan |
