@@ -1,10 +1,11 @@
 ---
 phase: 7
 slug: autonomous-commercial-loop
-status: draft
+status: approved
 shadcn_initialized: false
 preset: none
 created: 2026-09-25
+reviewed_at: 2026-09-25T06:40:00Z
 ---
 
 # Phase 7 — UI Design Contract
@@ -169,7 +170,7 @@ Stacked sections (not master–detail initiative browser). **Focal point on load
 | Ratio + threshold | Show current Ratio (percent), threshold (editable), breach badge; primary save |
 | Owner portfolio (optional strip) | If Owner spend shown: **explicit** RU label that it is **не коммерция** / excluded from kill Ratio (COST-02 / SPEC constraint) |
 | Proposals | List scale \| pivot \| close \| pause (pending/recent) with type RU + status + deep-link `Открыть согласование` → `/ui/approvals.html?id=` |
-| Reload | Secondary outline «Обновить» |
+| Reload | Secondary outline «Обновить финансы» |
 
 **§15.1 metric inventory (normative — each row required):**
 
@@ -371,7 +372,7 @@ Reuse existing `gateway.*` keys from Phase 4 unchanged.
 | Proposals heading | `finance.proposals.heading` | Предложения scale / pivot / close |
 | Proposals empty heading | `finance.proposals.empty.heading` | Нет предложений |
 | Proposals empty body | `finance.proposals.empty.body` | Когда CEO или stop-loss создаст proposal, оно появится здесь со ссылкой на согласование. |
-| Reload | `finance.reload` | Обновить |
+| Reload | `finance.reload` | Обновить финансы |
 | Error load | `finance.errorLoad` | Не удалось загрузить финансы. Проверьте токен и сеть, затем обновите. |
 | Error save threshold | `finance.errorSaveThreshold` | Не удалось сохранить порог. Повторите попытку или проверьте журнал аудита. |
 
