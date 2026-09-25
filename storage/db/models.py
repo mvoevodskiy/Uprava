@@ -155,6 +155,13 @@ class Project(Base):
     )
     acceptance_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     rework_cost_minor: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # Phase 7 D-10 — order payment SoT alongside ledger (Alembic 0007)
+    payment_status: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        server_default=text("'unpaid'"),
+        default="unpaid",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
