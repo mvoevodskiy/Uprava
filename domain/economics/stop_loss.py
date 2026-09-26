@@ -3,6 +3,8 @@
 On Ratio > threshold or spend > hard budget: hard-block Settings flag + OPA kill_flags,
 soft-hold commercial Initiatives, create pause Proposal + PENDING Approval.
 Scale is never auto — always Approval-gated via Proposal domain.
+
+Hard-block persists across Core restart via Redis + open stop-loss Proposal hydrate (WR-02).
 """
 
 from __future__ import annotations
@@ -23,6 +25,8 @@ logger = logging.getLogger(__name__)
 
 STOP_LOSS_TICK_POLL_SECONDS = 60
 STOP_LOSS_ACTION = "proposal.execute"
+# Durable kill flag — Settings singleton alone resets on process restart (WR-02)
+HARD_BLOCK_REDIS_KEY = "uprava:kill:commercial_external_spend_blocked"
 
 
 def _hard_budget_minor(settings: Any) -> int | None:
@@ -49,6 +53,75 @@ def _is_breached(aggregate: dict[str, Any], settings: Any) -> tuple[bool, str | 
     return False, None
 
 
+def persist_commercial_hard_block(settings: Any, blocked: bool) -> None:
+    """Persist hard-block to Redis so multi-worker / restart keep OPA kill in sync."""
+    try:
+        import redis as redis_sync
+
+        url = getattr(settings, "redis_url", None) or "redis://127.0.0.1:6381/0"
+        client = redis_sync.from_url(url, decode_responses=True)
+        try:
+            if blocked:
+                client.set(HARD_BLOCK_REDIS_KEY, "1")
+            else:
+                client.delete(HARD_BLOCK_REDIS_KEY)
+        finally:
+            client.close()
+    except Exception:
+        logger.warning("commercial hard-block redis persist soft-fail", exc_info=True)
+
+
+def read_commercial_hard_block_redis(settings: Any) -> bool | None:
+    """Return True/False from Redis, or None if Redis unavailable."""
+    try:
+        import redis as redis_sync
+
+        url = getattr(settings, "redis_url", None) or "redis://127.0.0.1:6381/0"
+        client = redis_sync.from_url(url, decode_responses=True)
+        try:
+            val = client.get(HARD_BLOCK_REDIS_KEY)
+            return val == "1"
+        finally:
+            client.close()
+    except Exception:
+        logger.warning("commercial hard-block redis read soft-fail", exc_info=True)
+        return None
+
+
+def set_commercial_hard_block(settings: Any, blocked: bool) -> None:
+    """Flip in-memory Settings flag and durable Redis key together."""
+    settings.commercial_external_spend_blocked = bool(blocked)
+    persist_commercial_hard_block(settings, bool(blocked))
+
+
+async def hydrate_commercial_hard_block(
+    session: AsyncSession,
+    *,
+    settings: Any | None = None,
+) -> bool:
+    """Restore Settings.commercial_external_spend_blocked from DB Proposal / Redis.
+
+    Call at Core lifespan before kill_flags are served (WR-02).
+    """
+    from apps.api.settings import get_settings
+    from domain.proposals.service import find_open_stop_loss_proposal
+
+    cfg = settings or get_settings()
+    blocked = False
+    open_prop = await find_open_stop_loss_proposal(session)
+    if open_prop is not None:
+        blocked = True
+    else:
+        redis_flag = read_commercial_hard_block_redis(cfg)
+        if redis_flag is True:
+            blocked = True
+    cfg.commercial_external_spend_blocked = blocked
+    # Re-sync Redis when Proposal is the SoT so multi-worker sees the same flag
+    if blocked:
+        persist_commercial_hard_block(cfg, True)
+    return blocked
+
+
 async def evaluate_commercial_stop_loss(
     session: AsyncSession,
     *,
@@ -73,6 +146,14 @@ async def evaluate_commercial_stop_loss(
     aggregate = await commercial_ai_cost_aggregate(session)
     breached, reason = _is_breached(aggregate, cfg)
 
+    # Durable restore before in-memory check (Core restart / multi-worker)
+    open_prop_early = await find_open_stop_loss_proposal(session)
+    redis_flag = read_commercial_hard_block_redis(cfg)
+    if not bool(getattr(cfg, "commercial_external_spend_blocked", False)) and (
+        open_prop_early is not None or redis_flag is True
+    ):
+        set_commercial_hard_block(cfg, True)
+
     already_blocked = bool(getattr(cfg, "commercial_external_spend_blocked", False))
     result: dict[str, Any] = {
         "breached": breached,
@@ -89,10 +170,16 @@ async def evaluate_commercial_stop_loss(
     }
 
     if not breached and not force:
+        if already_blocked and open_prop_early is not None:
+            result["proposal_id"] = str(open_prop_early.id)
+            result["approval_id"] = (
+                str(open_prop_early.approval_id) if open_prop_early.approval_id else None
+            )
+            result["commercial_external_spend_blocked"] = True
         return result
 
     if already_blocked and not force:
-        open_prop = await find_open_stop_loss_proposal(session)
+        open_prop = open_prop_early or await find_open_stop_loss_proposal(session)
         if open_prop is not None:
             result["proposal_id"] = str(open_prop.id)
             result["approval_id"] = (
@@ -101,8 +188,8 @@ async def evaluate_commercial_stop_loss(
             result["commercial_external_spend_blocked"] = True
             return result
 
-    # Flip hard-block (Q3: Settings + OPA kill_flags via kill_flags_from_settings)
-    cfg.commercial_external_spend_blocked = True
+    # Flip hard-block (Q3: Settings + Redis + OPA kill_flags via kill_flags_from_settings)
+    set_commercial_hard_block(cfg, True)
     result["commercial_external_spend_blocked"] = True
 
     soft_held = await soft_hold_commercial_portfolio(session)

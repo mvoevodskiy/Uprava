@@ -151,6 +151,10 @@ async def test_stop_loss_clears_after_owner_override():
                     approval.status = ApprovalStatus.REJECTED.value
             await session.flush()
 
+        from domain.economics.stop_loss import set_commercial_hard_block
+
+        set_commercial_hard_block(settings, False)
+
         await seed_profiles(session)
         initiative = await create_initiative(
             session,
@@ -172,7 +176,9 @@ async def test_stop_loss_clears_after_owner_override():
         session.add(task)
         await session.flush()
         # Avoid write-hook evaluate creating a proposal before we reset blocked flag
-        settings.commercial_external_spend_blocked = False
+        from domain.economics.stop_loss import set_commercial_hard_block
+
+        set_commercial_hard_block(settings, False)
         await create_cost_attribution(
             session,
             initiative_id=initiative.id,
@@ -183,7 +189,7 @@ async def test_stop_loss_clears_after_owner_override():
             commit=False,
         )
         # Reset if write-hook already tripped against dirty aggregate
-        settings.commercial_external_spend_blocked = False
+        set_commercial_hard_block(settings, False)
         trip = await evaluate_commercial_stop_loss(
             session,
             settings=settings,

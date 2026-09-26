@@ -319,9 +319,10 @@ async def execute_proposal(
 def _clear_hard_block() -> None:
     """Clear Settings.commercial_external_spend_blocked after Owner Approval only."""
     from apps.api.settings import get_settings
+    from domain.economics.stop_loss import set_commercial_hard_block
 
     settings = get_settings()
-    settings.commercial_external_spend_blocked = False
+    set_commercial_hard_block(settings, False)
 
 
 async def clear_hard_block_after_approval(

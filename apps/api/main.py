@@ -129,8 +129,16 @@ async def lifespan(_app: FastAPI):
     except Exception:
         logger.warning("brief tick startup soft-fail (continuing)", exc_info=True)
     try:
-        from domain.economics.stop_loss import start_stop_loss_tick_task
+        from domain.economics.stop_loss import (
+            hydrate_commercial_hard_block,
+            start_stop_loss_tick_task,
+        )
+        from storage.db.session import get_session_factory
 
+        factory = get_session_factory()
+        async with factory() as session:
+            await hydrate_commercial_hard_block(session)
+            await session.commit()
         stop_loss_task = await start_stop_loss_tick_task()
     except Exception:
         logger.warning("stop-loss tick startup soft-fail (continuing)", exc_info=True)
