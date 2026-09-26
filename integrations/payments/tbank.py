@@ -49,6 +49,13 @@ class InitPaymentResult:
 TBANK_CONFIRM_STATUSES = frozenset({"CONFIRMED", "AUTHORIZED"})
 
 
+def _scalar_str(value: Any) -> str:
+    """Stringify root scalars for Token — bools as lowercase per eacq Notification."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
 def compute_token(params: dict[str, Any], password: str) -> str:
     """Build T-Bank request/notification Token (SHA-256 hex) per eacq docs.
 
@@ -63,7 +70,7 @@ def compute_token(params: dict[str, Any], password: str) -> str:
             continue
         if value is None:
             continue
-        pairs[str(key)] = str(value)
+        pairs[str(key)] = _scalar_str(value)
     pairs["Password"] = password
     concat = "".join(pairs[k] for k in sorted(pairs.keys()))
     return hashlib.sha256(concat.encode("utf-8")).hexdigest()
