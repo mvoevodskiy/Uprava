@@ -178,22 +178,25 @@ async def evaluate_commercial_stop_loss(
             result["commercial_external_spend_blocked"] = True
         return result
 
-    if already_blocked and not force:
-        open_prop = open_prop_early or await find_open_stop_loss_proposal(session)
-        if open_prop is not None:
-            result["proposal_id"] = str(open_prop.id)
-            result["approval_id"] = (
-                str(open_prop.approval_id) if open_prop.approval_id else None
-            )
-            result["commercial_external_spend_blocked"] = True
-            return result
-
-    # Flip hard-block (Q3: Settings + Redis + OPA kill_flags via kill_flags_from_settings)
+    # Flip / keep hard-block (Q3: Settings + Redis + OPA kill_flags via kill_flags_from_settings)
     set_commercial_hard_block(cfg, True)
     result["commercial_external_spend_blocked"] = True
 
+    # Always soft-hold active commercial portfolio on breach (idempotent; covers Redis
+    # hydrate / already_blocked early path that previously skipped soft_hold — WR-02).
     soft_held = await soft_hold_commercial_portfolio(session)
     result["soft_held"] = soft_held
+
+    if already_blocked and not force:
+        open_prop = open_prop_early or await find_open_stop_loss_proposal(session)
+        if open_prop is not None:
+            # Reuse only when it already targets the requested initiative (or none requested)
+            if initiative_id is None or str(open_prop.initiative_id) == str(initiative_id):
+                result["proposal_id"] = str(open_prop.id)
+                result["approval_id"] = (
+                    str(open_prop.approval_id) if open_prop.approval_id else None
+                )
+                return result
 
     open_prop = await find_open_stop_loss_proposal(session)
     if open_prop is not None:

@@ -23,7 +23,7 @@ os.environ.setdefault(
 
 from apps.api.settings import Settings, get_settings
 from domain.approvals.service import resolve_approve
-from domain.economics.stop_loss import evaluate_commercial_stop_loss
+from domain.economics.stop_loss import evaluate_commercial_stop_loss, set_commercial_hard_block
 from domain.initiatives.seed_profiles import seed_profiles
 from domain.initiatives.service import create_cost_attribution, create_initiative
 from domain.proposals.models import Proposal
@@ -57,6 +57,8 @@ def _settings(**overrides: object) -> Settings:
     import apps.api.settings as settings_mod
 
     settings_mod.get_settings = lambda: s  # type: ignore[assignment]
+    # Clear durable Redis kill left by prior runs / WR-02 persist (test isolation)
+    set_commercial_hard_block(s, bool(base.get("commercial_external_spend_blocked", False)))
     return s
 
 
