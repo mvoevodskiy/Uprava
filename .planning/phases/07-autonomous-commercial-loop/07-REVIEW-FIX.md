@@ -76,3 +76,9 @@ None — all in-scope findings were fixed.
 _Fixed: 2026-09-26T12:28:00Z_  
 _Fixer: Claude (gsd-code-fixer)_  
 _Iteration: 1_
+
+## Follow-up (orchestrator)
+
+After WR-02, Redis leftover hard-block caused `test_stop_loss_hard_blocks_on_breach` to skip soft_hold.
+Fixed in follow-up commit: soft_hold always on breach + test `_settings` clears Redis via `set_commercial_hard_block`.
+
