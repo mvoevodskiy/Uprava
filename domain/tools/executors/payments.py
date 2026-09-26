@@ -218,15 +218,13 @@ async def execute_payment_ledger_refund(
         return validation_error(tool_id, "amount_minor must be an integer")
 
     approval_id = None
-    if payload.get("approved_approval_id") is not None:
+    # Prefer approved_approval_id (D-37); raw approval_id still accepted but verified in domain
+    raw_approved = payload.get("approved_approval_id")
+    if raw_approved is None:
+        raw_approved = payload.get("approval_id")
+    if raw_approved is not None:
         approval_id, aerr = require_uuid(
-            tool_id, payload.get("approved_approval_id"), field="approved_approval_id"
-        )
-        if aerr:
-            return aerr
-    elif payload.get("approval_id") is not None:
-        approval_id, aerr = require_uuid(
-            tool_id, payload.get("approval_id"), field="approval_id"
+            tool_id, raw_approved, field="approved_approval_id"
         )
         if aerr:
             return aerr

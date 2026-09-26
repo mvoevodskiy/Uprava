@@ -133,3 +133,31 @@ async def test_payment_refund_above_authority_requires_approval():
         assert approval is not None
 
     await http_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_payment_refund_forged_approval_id_rejected():
+    """Over-authority refund must not accept a raw UUID without APPROVED gate (CR-03)."""
+    from domain.payments.service import ConflictError, NotFoundError
+
+    factory = get_session_factory()
+    suffix = uuid.uuid4().hex[:8]
+    async with factory() as session:
+        invoice, http_client = await _paid_invoice(
+            session,
+            name=f"auth-forge-{suffix}",
+            payment_id=f"auth-forge-{suffix}",
+            amount_minor=250_000,
+        )
+        with pytest.raises((NotFoundError, ConflictError)):
+            await ledger_refund(
+                session,
+                psp_payment_id=invoice.psp_payment_id or "",
+                amount_minor=150_000,
+                idempotency_key=f"ref-forge-{suffix}",
+                settings=_settings(),
+                approval_id=uuid.uuid4(),  # forged — not APPROVED for this refund
+            )
+        await session.rollback()
+
+    await http_client.aclose()

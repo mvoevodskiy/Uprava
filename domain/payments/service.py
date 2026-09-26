@@ -271,6 +271,38 @@ async def confirm_payment(
     return entry
 
 
+async def _verify_refund_approval(
+    session: AsyncSession,
+    *,
+    approval_id: uuid.UUID | str,
+    psp_payment_id: str,
+    amount_minor: int,
+) -> uuid.UUID:
+    """Require APPROVED approval bound to this refund (action_type + resource match)."""
+    from domain.approvals.states import ApprovalStatus
+    from storage.repositories import approvals as approvals_repo
+
+    aid = uuid.UUID(str(approval_id))
+    approval = await approvals_repo.get_approval(session, aid)
+    if approval is None:
+        raise NotFoundError(f"approval not found: {aid}")
+    if approval.status != ApprovalStatus.APPROVED.value:
+        raise ConflictError("refund over authority requires APPROVED approval")
+    ar = await approvals_repo.get_action_request(session, approval.action_request_id)
+    if ar is None or ar.action_type != REFUND_ACTION_TYPE:
+        raise ConflictError("approval action_type does not match payment.ledger.refund")
+    resource = ar.resource or {}
+    if str(resource.get("psp_payment_id") or "").strip() != psp_payment_id:
+        raise ConflictError("approval psp_payment_id does not match refund")
+    try:
+        approved_amount = int(resource.get("amount_minor"))
+    except (TypeError, ValueError):
+        raise ConflictError("approval amount_minor missing or invalid") from None
+    if approved_amount != int(amount_minor):
+        raise ConflictError("approval amount_minor does not match refund")
+    return approval.id
+
+
 async def ledger_refund(
     session: AsyncSession,
     *,
@@ -283,7 +315,8 @@ async def ledger_refund(
 ) -> RefundResult:
     """Ledger-only refund; ≤ payment_refund_authority_minor without Approval (D-31).
 
-    No PSP money-back call. Over-authority → create Approval unless approval_id given.
+    No PSP money-back call. Over-authority → create Approval unless a verified
+    APPROVED approval_id is provided (status + action_type + resource match).
     """
     if not psp_payment_id or not str(psp_payment_id).strip():
         raise ValidationError("psp_payment_id is required")
@@ -322,26 +355,34 @@ async def ledger_refund(
         )
 
     authority = int(getattr(settings, "payment_refund_authority_minor", 100_000))
-    if amount_minor > authority and approval_id is None:
-        _ar, approval = await create_action_request_with_approval(
+    verified_approval_id: uuid.UUID | None = None
+    if amount_minor > authority:
+        if approval_id is None:
+            _ar, approval = await create_action_request_with_approval(
+                session,
+                action_type=REFUND_ACTION_TYPE,
+                actor_id=actor_id,
+                resource={
+                    "psp_payment_id": pid,
+                    "amount_minor": amount_minor,
+                    "idempotency_key": key,
+                    "invoice_id": str(invoice.id),
+                },
+                constraints={"authority_minor": authority},
+                transition_task=False,
+                settings=settings,
+            )
+            await session.flush()
+            return RefundResult(
+                entry=None,
+                approval_id=approval.id,
+                requires_approval=True,
+            )
+        verified_approval_id = await _verify_refund_approval(
             session,
-            action_type=REFUND_ACTION_TYPE,
-            actor_id=actor_id,
-            resource={
-                "psp_payment_id": pid,
-                "amount_minor": amount_minor,
-                "idempotency_key": key,
-                "invoice_id": str(invoice.id),
-            },
-            constraints={"authority_minor": authority},
-            transition_task=False,
-            settings=settings,
-        )
-        await session.flush()
-        return RefundResult(
-            entry=None,
-            approval_id=approval.id,
-            requires_approval=True,
+            approval_id=approval_id,
+            psp_payment_id=pid,
+            amount_minor=amount_minor,
         )
 
     entry = PaymentLedgerEntry(
@@ -354,7 +395,7 @@ async def ledger_refund(
         psp_payment_id=pid,
         idempotency_key=key,
         metadata_json={
-            "approval_id": str(approval_id) if approval_id else None,
+            "approval_id": str(verified_approval_id) if verified_approval_id else None,
             "ledger_only": True,
         },
     )
@@ -379,7 +420,7 @@ async def ledger_refund(
         payload={
             "psp_payment_id": pid,
             "amount_minor": amount_minor,
-            "approval_id": str(approval_id) if approval_id else None,
+            "approval_id": str(verified_approval_id) if verified_approval_id else None,
         },
     )
     return RefundResult(entry=entry, approval_id=None, requires_approval=False)
