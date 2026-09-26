@@ -53,6 +53,8 @@ async def run_payment_wait(
                 "project_id": project_id,
                 "amount_minor": int(amount_minor),
                 "currency": "RUB",
+                # D-32: executor requires idempotency_key in payload (not only Gateway top-level)
+                "idempotency_key": f"commercial-pay-{task_run_id}",
             },
             settings=settings,
             idempotency_key=f"commercial-pay-{task_run_id}",
