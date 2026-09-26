@@ -81,7 +81,10 @@ async def test_commercial_sponsored_still_requires_investment_approval():
         enable_external_read=False,
         settings=settings,
         cancel_flag=cancel,
-        resume_value=True,
+        resume_value={
+            "approved": True,
+            "proposal_hash": waiting.get("proposal_hash"),
+        },
     )
     assert approved["status"] == TaskStatus.SUCCEEDED.value
     assert approved.get("proposal_approved") is True

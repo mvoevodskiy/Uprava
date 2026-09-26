@@ -336,7 +336,10 @@ async def test_commercial_dogfood_sponsored_mr_approval_gate():
             enable_external_read=False,
             settings=settings,
             cancel_flag=cancel,
-            resume_value=True,
+            resume_value={
+                "approved": True,
+                "proposal_hash": waiting.get("proposal_hash"),
+            },
             enable_coding=True,
             dogfood_gitlab_project_id=_UPRAVA_GITLAB_PROJECT_ID,
         )

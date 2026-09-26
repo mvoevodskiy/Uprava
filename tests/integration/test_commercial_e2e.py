@@ -60,7 +60,10 @@ async def test_commercial_e2e_approval_investment_mocked():
         enable_external_read=False,
         settings=settings,
         cancel_flag=cancel,
-        resume_value=True,
+        resume_value={
+            "approved": True,
+            "proposal_hash": waiting["proposal_hash"],
+        },
     )
     assert done["status"] == TaskStatus.SUCCEEDED.value
     assert done.get("investment_active") is True
@@ -107,7 +110,10 @@ async def test_commercial_e2e_section29_happy_path_mocked():
         enable_external_read=False,
         settings=settings,
         cancel_flag=cancel,
-        resume_value=True,
+        resume_value={
+            "approved": True,
+            "proposal_hash": waiting["proposal_hash"],
+        },
     )
     assert done["status"] == TaskStatus.SUCCEEDED.value
     assert done.get("investment_active") is True

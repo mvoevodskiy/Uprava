@@ -205,24 +205,37 @@ def _build_graph(settings: Settings):
         }
 
     async def approval_gate_node(state: CommercialState) -> dict[str, Any]:
-        """Owner Approval interrupt before investment (D-07 / Pitfall 6)."""
+        """Owner Approval interrupt before investment (D-07 / Pitfall 6).
+
+        Resume must supply ``{approved, proposal_hash}`` matching
+        ``state["proposal_hash"]`` — bare truthy values are rejected (IN-02).
+        """
         if state.get("status") == TaskStatus.FAILED.value:
             return {}
-        approved = interrupt(
+        expected_hash = state.get("proposal_hash")
+        resume = interrupt(
             {
                 "kind": "ceo_proposal",
                 "tool_id": "commercial.investment",
-                "proposal_hash": state.get("proposal_hash"),
+                "proposal_hash": expected_hash,
                 "ceo_proposal": state.get("ceo_proposal"),
             }
         )
-        if not approved:
+        deny: dict[str, Any] = {
+            "status": TaskStatus.FAILED.value,
+            "proposal_approved": False,
+            "investment_denied": True,
+            "stage": "OWNER_APPROVAL",
+        }
+        if not isinstance(resume, dict):
+            return {**deny, "error": "approval rejected: resume must be {approved, proposal_hash}"}
+        if not resume.get("approved"):
+            return {**deny, "error": "approval rejected"}
+        resume_hash = resume.get("proposal_hash")
+        if not expected_hash or resume_hash != expected_hash:
             return {
-                "status": TaskStatus.FAILED.value,
-                "error": "approval rejected",
-                "proposal_approved": False,
-                "investment_denied": True,
-                "stage": "OWNER_APPROVAL",
+                **deny,
+                "error": "approval rejected: proposal_hash mismatch",
             }
         return {
             "proposal_approved": True,

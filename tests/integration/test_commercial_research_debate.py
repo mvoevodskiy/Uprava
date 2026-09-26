@@ -90,7 +90,10 @@ async def test_commercial_debate_before_investment_approval():
         enable_external_read=False,
         settings=settings,
         cancel_flag=cancel,
-        resume_value=False,
+        resume_value={
+            "approved": False,
+            "proposal_hash": waiting.get("proposal_hash"),
+        },
     )
     assert rejected["status"] == TaskStatus.FAILED.value
     assert rejected.get("investment_denied") is True or "approval" in (
