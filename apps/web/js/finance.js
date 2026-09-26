@@ -321,10 +321,18 @@
     root.textContent = "";
     var agg = state.aggregate || {};
     var statuses = [];
+    var hardBlocked = !!(
+      agg.commercial_external_spend_blocked ||
+      agg.hard_budget_breached ||
+      agg.breach
+    );
     if (agg.breach) {
       statuses.push({ key: "finance.stopLoss.breach", warn: true });
+    }
+    if (hardBlocked) {
       statuses.push({ key: "finance.stopLoss.hardBlock", warn: true, destructive: true });
-    } else {
+    }
+    if (!statuses.length) {
       statuses.push({ key: "finance.stopLoss.ok", warn: false });
     }
 

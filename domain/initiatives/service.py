@@ -717,6 +717,15 @@ async def commercial_ai_cost_aggregate(session: AsyncSession) -> dict[str, Any]:
     margin = int(revenue_minor - total_minor)
     pipeline = await _commercial_pipeline_minor(session)
 
+    from apps.api.settings import get_settings
+
+    cfg = get_settings()
+    hard_budget = int(getattr(cfg, "commercial_hard_budget_minor", 0) or 0)
+    hard_budget_breached = bool(hard_budget > 0 and total_minor > hard_budget)
+    commercial_blocked = bool(
+        getattr(cfg, "commercial_external_spend_blocked", False)
+    )
+
     # §15.1 bag — always numbers (0 allowed); Finance maps null ratio → 0% (D-27).
     return {
         "currency": "RUB",
@@ -727,6 +736,8 @@ async def commercial_ai_cost_aggregate(session: AsyncSession) -> dict[str, Any]:
         "ratio": ratio,
         "threshold_bps": threshold_bps,
         "breach": breach,
+        "hard_budget_breached": hard_budget_breached,
+        "commercial_external_spend_blocked": commercial_blocked,
         # §15.1 metric inventory (UI-SPEC / Pattern 5)
         "revenue": revenue_minor,
         "margin": margin,
