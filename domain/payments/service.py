@@ -231,6 +231,12 @@ async def confirm_payment(
     confirm_amount = int(amount_minor) if amount_minor is not None else int(invoice.amount_minor)
     if confirm_amount < 0:
         raise ValidationError("amount_minor must be >= 0")
+    # Reject under/over-paid Notification amounts — no silent PAID at wrong sum (WR-01)
+    if amount_minor is not None and confirm_amount != int(invoice.amount_minor):
+        raise ValidationError(
+            f"confirm amount_minor {confirm_amount} does not match invoice "
+            f"{invoice.amount_minor}"
+        )
 
     entry = PaymentLedgerEntry(
         invoice_id=invoice.id,
