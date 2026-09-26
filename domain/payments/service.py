@@ -6,6 +6,7 @@ Amount_minor → T-Bank Amount (kopecks) only at adapter boundary.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -24,6 +25,8 @@ from domain.payments.models import (
 from integrations.payments.tbank import TBankClient
 from observability.audit.writer import write_audit
 from storage.db.models import Project
+
+logger = logging.getLogger(__name__)
 
 PSP_TBANK = "tbank"
 REFUND_ACTION_TYPE = "payment.ledger.refund"
@@ -267,13 +270,17 @@ async def confirm_payment(
             "amount_minor": confirm_amount,
         },
     )
-    # D-20: evaluate stop-loss after payment confirm write (soft-fail)
+    # D-20: evaluate stop-loss after payment confirm write (soft-fail, never silent)
     try:
         from domain.economics.stop_loss import evaluate_commercial_stop_loss
 
         await evaluate_commercial_stop_loss(session)
     except Exception:
-        pass
+        logger.warning(
+            "stop-loss evaluate after payment confirm soft-fail",
+            exc_info=True,
+            extra={"psp_payment_id": pid, "invoice_id": str(invoice.id)},
+        )
     return entry
 
 
