@@ -152,12 +152,13 @@ self_mod_tools := {
 	"material_org_restructuring",
 }
 
-# Phase 7 payment Gateway tools (D-12) — keep in sync with gateway_tools.seed.json
+# Phase 7 payment Gateway money-path tools (D-12) — keep in sync with
+# gateway_tools.seed.json PAYMENT_TOOLS. R0 `payment.status.get` excluded so
+# status reads stay allowed under disable_payments / commercial_external_spend_blocked.
 payment_tools := {
 	"payment.create_invoice",
 	"payment.confirm",
 	"payment.ledger.refund",
-	"payment.status.get",
 }
 
 # Phase 7 §16 commercial outbound (SPEC-11 / Pitfall 5) + legacy §22 outbound_inside_limit

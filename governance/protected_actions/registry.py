@@ -80,13 +80,14 @@ FINANCIAL_TOOLS: frozenset[str] = frozenset(
     }
 )
 
-# Phase 7 dedicated payments kill class (D-12) — not merged into FINANCIAL_TOOLS
+# Phase 7 dedicated payments kill class (D-12) — not merged into FINANCIAL_TOOLS.
+# R0 read `payment.status.get` intentionally excluded so status remains visible
+# under disable_payments / commercial_external_spend_blocked (IN-01).
 PAYMENT_TOOLS: frozenset[str] = frozenset(
     {
         "payment.create_invoice",
         "payment.confirm",
         "payment.ledger.refund",
-        "payment.status.get",
     }
 )
 
