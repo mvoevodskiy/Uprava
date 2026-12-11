@@ -1,0 +1,11 @@
+{
+  "nav.waiting_for_you": "Ждёт вас",
+  "nav.monitor": "Монитор",
+  "nav.settings": "Настройки системы",
+  "cards.pending": "{count, plural, one {# карточка ждёт решения} few {# карточки ждут решения} many {# карточек ждут решения} other {# карточки ждут решения}}",
+  "confirm.second_tap": "Нажмите ещё раз в течение {seconds, number} с, чтобы подтвердить",
+  "autonomy.l3.by_rule": "доступно по правилу",
+  "autonomy.demoted": "Класс «{actionClass}» понижен до L1 после {count, number} отказов подряд",
+  "rules.reminder": "Правило «Всегда разрешать» для «{actionType}» истекает через {days, plural, one {# день} few {# дня} many {# дней} other {# дня}}",
+  "money.totp_required": "Сумма больше {threshold} — нужен код TOTP"
+}

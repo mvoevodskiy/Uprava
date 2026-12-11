@@ -1,0 +1,10 @@
+{
+  "nav.waiting_for_you": "Waiting for you",
+  "nav.monitor": "Monitor",
+  "nav.settings": "System settings",
+  "cards.pending": "{count, plural, one {# card awaits a decision} other {# cards await a decision}}",
+  "confirm.second_tap": "Tap again within {seconds, number} s to confirm",
+  "autonomy.l3.by_rule": "available by rule",
+  "autonomy.demoted": "Class “{actionClass}” demoted to L1 after {count, number} rejections in a row",
+  "rules.reminder": "The “Always allow” rule for “{actionType}” expires in {days, plural, one {# day} other {# days}}"
+}
