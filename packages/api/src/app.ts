@@ -1,0 +1,78 @@
+import { Hono, type Context } from 'hono';
+import { DomainError, findSession, getAgent, getPerson, readableCompanyIds } from '@uprava/db';
+import type { Actor, Deps, Env } from './context';
+import { registerRoutes } from './routes';
+
+const PUBLIC = [/^\/health$/, /^\/ready$/, /^\/api\/v1\/auth\/(login|telegram)$/, /^\/api\/v1\/treasury\/webhooks\/tbank$/];
+
+function pickLocale(c: Context, deps: Deps): string {
+  const h = c.req.header('accept-language')?.split(',')[0]?.split('-')[0]?.trim();
+  return deps.i18n.localeFor(h || undefined);
+}
+
+export function errorBody(deps: Deps, locale: string, code: string, details: Record<string, unknown> = {}) {
+  const t = deps.i18n.translator(locale);
+  let message = t.t(`errors.${code}`);
+  if (message === `errors.${code}`) message = t.t('errors.generic', { code });
+  return { error: { code, message, details } };
+}
+
+export function createApp(deps: Deps) {
+  const app = new Hono<Env>();
+  const now = () => (deps.clock ? deps.clock() : new Date());
+
+  app.onError((err, c) => {
+    const locale = c.get('locale') ?? pickLocale(c, deps);
+    if (err instanceof DomainError) return c.json(errorBody(deps, locale, err.code, err.details), err.status);
+    if (err instanceof SyntaxError) return c.json(errorBody(deps, locale, 'validation', { message: 'invalid JSON' }), 400);
+    console.error(err);
+    return c.json(errorBody(deps, locale, 'internal'), 500);
+  });
+  app.notFound((c) => c.json(errorBody(deps, pickLocale(c, deps), 'not_found'), 404));
+
+  // ── authentication: bearer session → actor (owner / observer / agent) ──
+  app.use('*', async (c, next) => {
+    c.set('locale', pickLocale(c, deps));
+    if (PUBLIC.some((r) => r.test(c.req.path))) return next();
+    const auth = c.req.header('authorization') ?? '';
+    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    const s = token ? await findSession(deps.db, token, now()) : undefined;
+    if (!s) throw new DomainError('auth.unauthenticated', 401);
+    let actor: Actor;
+    if (s.subject_kind === 'agent') {
+      const a = await getAgent(deps.db, s.agent_id!);
+      if (a.status !== 'active') throw new DomainError('auth.unauthenticated', 401);
+      actor = { kind: 'agent', id: a.id, agentId: a.id, companyId: a.company_id, channel: 'system', locale: c.get('locale'), token };
+    } else {
+      const p = await getPerson(deps.db, s.person_id!);
+      const isOwner = p.is_owner && p.id === deps.ownerId;
+      const locale = deps.i18n.localeFor(p.locale ?? (c.req.header('accept-language') ? c.get('locale') : undefined));
+      actor = {
+        kind: isOwner ? 'owner' : 'observer', id: p.id, personId: p.id, channel: s.channel, locale, token,
+        readable: isOwner ? undefined : await readableCompanyIds(deps.db, p.id),
+      };
+      c.set('locale', locale);
+    }
+    c.set('actor', actor);
+    // RBAC: observers are read-only everywhere except their own personal settings / language / logout.
+    const personal = /^\/api\/v1\/(settings\/me\/|i18n\/me\/|auth\/logout$|auth\/totp\/verify$)/.test(c.req.path);
+    if (actor.kind === 'observer' && c.req.method !== 'GET' && !personal) throw new DomainError('auth.read_only', 403);
+    return next();
+  });
+
+  app.get('/health', async (c) => c.json({ ok: true, service: 'uprava-api', version: deps.version ?? '0.5.0', time: now().toISOString() }));
+
+  app.get('/ready', async (c) => {
+    const checks: Record<string, boolean> = {};
+    try { await deps.db.query('SELECT 1'); checks.db = true; } catch { checks.db = false; }
+    // OPA must actually answer: an empty input must come back as a policy deny, not as "unavailable".
+    const d = await deps.opa.evaluate('uprava/authz/decision', {});
+    checks.opa = d.backend !== 'none' && !d.reasons.includes('opa_unavailable') && !d.reasons.includes('opa_timeout');
+    checks.execution = (await deps.exec.health().catch(() => ({ ok: false }))).ok;
+    const ok = Object.values(checks).every(Boolean);
+    return c.json({ ok, checks }, ok ? 200 : 503);
+  });
+
+  registerRoutes(app, deps, now);
+  return app;
+}

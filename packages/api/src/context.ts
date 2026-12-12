@@ -1,0 +1,42 @@
+import type { ExecutionPort } from '@uprava/execution-port';
+import type { I18n, PaymentProvider, DecisionChannel } from '@uprava/core';
+import type { Db } from '@uprava/db';
+import type { OpaEvaluator } from '@uprava/opa';
+
+/** Secret store port: TOTP secrets etc. are referenced, never stored in tables. */
+export interface SecretStore { get(ref: string): Buffer | undefined }
+export class InMemorySecretStore implements SecretStore {
+  constructor(private readonly m: Map<string, Buffer> = new Map()) {}
+  set(ref: string, v: Buffer) { this.m.set(ref, v); }
+  get(ref: string) { return this.m.get(ref); }
+}
+
+export interface Deps {
+  db: Db;
+  opa: OpaEvaluator;
+  exec: ExecutionPort;
+  payments: PaymentProvider;
+  secrets: SecretStore;
+  i18n: I18n;
+  telegramBotToken: string;
+  holdingId: string;
+  ownerId: string;
+  clock?: () => Date;
+  version?: string;
+}
+
+export interface Actor {
+  kind: 'owner' | 'observer' | 'agent';
+  /** person id or agent id */
+  id: string;
+  personId?: string;
+  agentId?: string;
+  companyId?: string;
+  channel: DecisionChannel;
+  locale: string;
+  /** observers: companies they may read; undefined = all */
+  readable?: string[];
+  token: string;
+}
+
+export type Env = { Variables: { actor: Actor; locale: string } };

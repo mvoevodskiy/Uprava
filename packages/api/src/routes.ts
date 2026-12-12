@@ -1,0 +1,585 @@
+import { randomUUID } from 'node:crypto';
+import type { Context, Hono } from 'hono';
+import { getDefinition, paramsHash, verifyTelegramInitData, verifyTotp, evaluateRatio, type SettingValue } from '@uprava/core';
+import * as D from '@uprava/db';
+import { DomainError, type Queryable } from '@uprava/db';
+import type { Actor, Deps, Env } from './context';
+
+type C = Context<Env>;
+
+async function body(c: C): Promise<Record<string, unknown>> {
+  const raw = await c.req.text();
+  if (!raw) return {};
+  const v = JSON.parse(raw);
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new DomainError('validation', 400, { message: 'JSON object expected' });
+  return v as Record<string, unknown>;
+}
+const str = (v: unknown, f: string): string => { if (typeof v !== 'string' || !v) throw new DomainError('validation', 422, { field: f }); return v; };
+const optStr = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+const optInt = (v: unknown, f: string) => { if (v === undefined || v === null) return undefined; if (!Number.isSafeInteger(v)) throw new DomainError('validation', 422, { field: f }); return v as number; };
+
+function requireOwner(a: Actor): void { if (a.kind !== 'owner') throw new DomainError('auth.owner_only', 403); }
+function canRead(a: Actor, companyId: string | null | undefined): void {
+  if (a.kind === 'observer' && companyId && !a.readable?.includes(companyId)) throw new DomainError('not_found', 404);
+  if (a.kind === 'agent' && companyId && a.companyId !== companyId) throw new DomainError('not_found', 404);
+}
+const actorKind = (a: Actor) => (a.kind === 'agent' ? 'agent' : a.kind) as 'owner' | 'observer' | 'agent';
+const audit = (q: Queryable, a: Actor, action: string, objectType: string, objectId: string | null, extra: Partial<D.AuditInput> = {}) =>
+  D.appendAudit(q, { actorKind: actorKind(a), actorId: a.id, action, objectType, objectId, channel: a.channel, ...extra });
+
+const SWITCHES = ['finance', 'payments', 'external_writes'] as const;
+
+export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): void {
+  const { db } = deps;
+  const ns = () => now().getTime() * 1_000_000;
+
+  // ── OPA input for actions and card approvals ──
+  async function authzInput(q: Queryable, actor: { kind: string; id: string }, a: { class: string; companyId?: string | null; amountMinor?: number | null; extra?: Record<string, unknown> }, card?: Record<string, unknown>) {
+    const ctx = { companyId: a.companyId ?? null };
+    const g = (k: string) => D.getSetting<number>(q, k, ctx);
+    const level = a.companyId ? (await D.getAssignment(q, a.companyId, a.class)).level : 'L1';
+    const sw = await q.query<{ key: string; is_blocking: boolean }>('SELECT key, is_blocking FROM switches');
+    const switches = Object.fromEntries(SWITCHES.map((k) => [`${k}_blocked`, sw.find((s) => s.key === k)?.is_blocking ?? true]));
+    const rules = a.companyId ? (await D.listRules(q, { companyId: a.companyId, activeOnly: true })).map((r) => ({
+      company_id: r.company_id, action_type: r.action_type, max_amount_minor: r.max_amount_minor, expires_at_ns: new Date(r.expires_at).getTime() * 1_000_000, revoked: !!r.revoked_at,
+    })) : [];
+    return {
+      actor, now_ns: ns(),
+      action: { ...(a.extra ?? {}), class: a.class, level, company_id: a.companyId ?? null, ...(a.amountMinor != null ? { amount_minor: a.amountMinor } : {}) },
+      settings: {
+        spend_single_minor: await g('spend.single'), refund_limit_minor: await g('refund.limit'), invoice_autolimit_minor: await g('invoice.autolimit'),
+        hire_temp_max_minor: await g('hire.temp.max'), discount_limit_bps: await g('discount.limit'), totp_threshold_minor: await g('confirm.totp.threshold'),
+        merge_reviews: await g('merge.reviews'),
+      },
+      switches,
+      metrics: { ratio_state: a.companyId ? await ratioState(q, a.companyId) : 'no_data' },
+      rules,
+      ...(card ? { card } : {}),
+    };
+  }
+
+  async function ratioState(q: Queryable, companyId: string): Promise<string> {
+    const costs = (await D.one<{ s: number; first: Date | null }>(q, `SELECT coalesce(sum(ca.rub_minor),0)::bigint AS s, min(ca.created_at) AS first FROM cost_attributions ca
+      JOIN initiatives i ON i.id = ca.initiative_id WHERE ca.company_id = $1 AND i.type IN ('OWNER_SPONSORED_COMMERCIAL','AUTONOMOUS_COMMERCIAL','PARTNER_FUNDED')`, [companyId]))!;
+    const credits = (await D.one<{ s: number }>(q, `SELECT coalesce(sum(e.amount_minor),0)::bigint AS s FROM transactions t JOIN ledger_entries e ON e.transaction_id = t.id
+      JOIN treasury_accounts a ON a.id = e.account_id WHERE t.company_id = $1 AND t.kind = 'client_payment' AND a.kind = 'company_subaccount'`, [companyId]))!;
+    return evaluateRatio({
+      costsMinor: costs.s, confirmedCreditsMinor: credits.s, thresholdBps: await D.getSetting<number>(q, 'ratio.threshold', { companyId }),
+      firstCostAt: costs.first ? new Date(costs.first) : undefined, now: now(), graceSeconds: await D.getSetting<number>(q, 'stoploss.grace', { companyId }),
+    }).state;
+  }
+
+  // ── auth ──
+  app.post('/api/v1/auth/login', async (c) => {
+    const b = await body(c);
+    const p = await D.loginWithPassword(db, str(b.personId, 'personId'), str(b.password, 'password'));
+    const ttl = await D.getSetting<number>(db, 'session.web');
+    const s = await D.createSession(db, { personId: p.id, channel: 'web', ttlSeconds: ttl, now: now() });
+    await D.appendAudit(db, { actorKind: p.is_owner ? 'owner' : 'observer', actorId: p.id, action: 'auth.login', objectType: 'session', channel: 'web' });
+    return c.json({ token: s.token, expiresAt: s.expiresAt, channel: 'web' });
+  });
+
+  /** Telegram Mini App: initData signed with the bot token → 12 h session (`session.miniapp`). */
+  app.post('/api/v1/auth/telegram', async (c) => {
+    const b = await body(c);
+    const data = verifyTelegramInitData(str(b.initData, 'initData'), deps.telegramBotToken);
+    if (!data) throw new DomainError('auth.telegram_invalid', 401);
+    const ttl = await D.getSetting<number>(db, 'session.miniapp');
+    const authDate = Number(data.auth_date) * 1000;
+    if (!Number.isFinite(authDate) || now().getTime() - authDate > ttl * 1000) throw new DomainError('auth.telegram_invalid', 401, { reason: 'stale' });
+    let tgId: number;
+    try { tgId = Number(JSON.parse(data.user ?? '{}').id); } catch { throw new DomainError('auth.telegram_invalid', 401); }
+    const p = Number.isSafeInteger(tgId) ? await D.personByTelegram(db, tgId) : undefined;
+    if (!p) throw new DomainError('auth.invalid_credentials', 401);
+    const s = await D.createSession(db, { personId: p.id, channel: 'telegram_miniapp', ttlSeconds: ttl, now: now() });
+    await D.appendAudit(db, { actorKind: p.is_owner ? 'owner' : 'observer', actorId: p.id, action: 'auth.login', objectType: 'session', channel: 'telegram_miniapp' });
+    return c.json({ token: s.token, expiresAt: s.expiresAt, channel: 'telegram_miniapp' });
+  });
+
+  app.get('/api/v1/auth/me', (c) => { const a = c.get('actor'); return c.json({ kind: a.kind, id: a.id, channel: a.channel, locale: a.locale, readableCompanies: a.readable ?? null }); });
+  app.post('/api/v1/auth/logout', async (c) => { await D.revokeSession(db, c.get('actor').token); return c.json({ ok: true }); });
+
+  async function checkTotp(personId: string, code: unknown): Promise<boolean> {
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return false;
+    const p = await D.getPerson(db, personId);
+    const secret = p.totp_secret_ref ? deps.secrets.get(p.totp_secret_ref) : undefined;
+    return !!secret && verifyTotp(secret, code, now());
+  }
+  app.post('/api/v1/auth/totp/verify', async (c) => {
+    const a = c.get('actor');
+    if (!a.personId) throw new DomainError('auth.owner_only', 403);
+    return c.json({ valid: await checkTotp(a.personId, (await body(c)).code) });
+  });
+
+  // ── companies, repos, initiatives ──
+  app.get('/api/v1/companies', async (c) => {
+    const a = c.get('actor');
+    return c.json({ items: await D.listCompanies(db, a.kind === 'observer' ? a.readable : a.kind === 'agent' ? [a.companyId!] : undefined) });
+  });
+  app.post('/api/v1/companies', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    const co = await db.tx(async (q) => {
+      const r = await D.createCompany(q, { holdingId: deps.holdingId, slug: str(b.slug, 'slug'), name: str(b.name, 'name'), role: (b.role ?? 'operating') as 'operating', monthlyBudgetMinor: optInt(b.monthlyBudgetMinor, 'monthlyBudgetMinor') });
+      await audit(q, a, 'company.create', 'company', r.id, { companyId: r.id, payload: { slug: r.slug, monthlyBudgetMinor: r.monthly_budget_minor } });
+      return r;
+    });
+    return c.json(co, 201);
+  });
+  app.get('/api/v1/companies/:id', async (c) => { canRead(c.get('actor'), c.req.param('id')); return c.json(await D.getCompany(db, c.req.param('id'))); });
+  app.patch('/api/v1/companies/:id', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    const r = await db.tx(async (q) => { const x = await D.updateCompany(q, c.req.param('id'), { name: optStr(b.name) }); await audit(q, a, 'company.update', 'company', x.id, { companyId: x.id, payload: b }); return x; });
+    return c.json(r);
+  });
+
+  app.get('/api/v1/repos', async (c) => {
+    const a = c.get('actor'); const companyId = c.req.query('companyId');
+    if (companyId) canRead(a, companyId);
+    const items = await D.listRepositories(db, companyId);
+    return c.json({ items: a.kind === 'owner' ? items : items.filter((r) => (a.readable ?? [a.companyId]).includes(r.company_id)) });
+  });
+  app.post('/api/v1/repos', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    const r = await db.tx(async (q) => {
+      const x = await D.createRepository(q, { companyId: str(b.companyId, 'companyId'), name: str(b.name, 'name'), hosting: optStr(b.hosting), sshUrl: str(b.sshUrl, 'sshUrl') });
+      await audit(q, a, 'repo.create', 'repository', x.id, { companyId: x.company_id, payload: { hosting: x.hosting, sshUrl: x.ssh_url } });
+      return x;
+    });
+    return c.json(r, 201);
+  });
+  app.patch('/api/v1/repos/:id', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    const r = await db.tx(async (q) => { const x = await D.updateRepository(q, c.req.param('id'), { hosting: optStr(b.hosting), sshUrl: optStr(b.sshUrl) }); await audit(q, a, 'repo.update', 'repository', x.id, { companyId: x.company_id, payload: b }); return x; });
+    return c.json(r);
+  });
+
+  app.get('/api/v1/initiatives', async (c) => {
+    const companyId = c.req.query('companyId'); if (companyId) canRead(c.get('actor'), companyId);
+    return c.json({ items: await db.query('SELECT * FROM initiatives WHERE ($1::uuid IS NULL OR company_id = $1) ORDER BY created_at', [companyId ?? null]) });
+  });
+  app.post('/api/v1/initiatives', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    const r = await db.tx(async (q) => {
+      await D.getCompany(q, str(b.companyId, 'companyId'));
+      const x = await D.guarded(D.one<{ id: string; company_id: string }>(q, 'INSERT INTO initiatives(company_id, type, title, budget_minor) VALUES ($1,$2,$3,$4) RETURNING *',
+        [b.companyId, str(b.type, 'type'), str(b.title, 'title'), optInt(b.budgetMinor, 'budgetMinor') ?? null]));
+      await audit(q, a, 'initiative.create', 'initiative', x!.id, { companyId: x!.company_id, payload: { type: b.type } });
+      return x;
+    });
+    return c.json(r, 201);
+  });
+
+  // ── agents & autonomy ──
+  app.get('/api/v1/agents', async (c) => {
+    const a = c.get('actor'); const companyId = c.req.query('companyId'); if (companyId) canRead(a, companyId);
+    const items = await D.listAgents(db, companyId);
+    return c.json({ items: a.kind === 'owner' ? items : items.filter((x) => (a.readable ?? [a.companyId]).includes(x.company_id)) });
+  });
+  app.post('/api/v1/agents', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    const r = await db.tx(async (q) => {
+      const x = await D.createAgent(q, { companyId: str(b.companyId, 'companyId'), roleKey: str(b.roleKey, 'roleKey'), displayName: str(b.displayName, 'displayName'), isTemporary: b.isTemporary === true });
+      await audit(q, a, 'agent.create', 'agent', x.id, { companyId: x.company_id, payload: { roleKey: x.role_key } });
+      return x;
+    });
+    return c.json(r, 201);
+  });
+  app.get('/api/v1/agents/:id', async (c) => { const x = await D.getAgent(db, c.req.param('id')); canRead(c.get('actor'), x.company_id); return c.json(x); });
+  app.patch('/api/v1/agents/:id', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    const status = optStr(b.status) as 'active' | 'paused' | 'terminated' | undefined;
+    if (status && !['active', 'paused', 'terminated'].includes(status)) throw new DomainError('validation', 422, { field: 'status' });
+    const r = await db.tx(async (q) => { const x = await D.updateAgent(q, c.req.param('id'), { status }); await audit(q, a, 'agent.update', 'agent', x.id, { companyId: x.company_id, payload: { status } }); return x; });
+    if (status && r.exec_agent_id) await deps.exec.agent.setStatus({ idempotencyKey: `agent-status:${r.id}:${status}:${now().getTime()}`, agentId: r.exec_agent_id as never, status });
+    return c.json(r);
+  });
+  /** Agent token for the Tool Gateway / actions API. */
+  app.post('/api/v1/agents/:id/token', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const ag = await D.getAgent(db, c.req.param('id'));
+    const s = await D.createSession(db, { agentId: ag.id, channel: 'system', ttlSeconds: await D.getSetting<number>(db, 'session.web'), now: now() });
+    await audit(db, a, 'agent.token_issued', 'agent', ag.id, { companyId: ag.company_id });
+    return c.json({ token: s.token, expiresAt: s.expiresAt }, 201);
+  });
+
+  app.get('/api/v1/autonomy', async (c) => {
+    const companyId = c.req.query('companyId'); if (companyId) canRead(c.get('actor'), companyId);
+    const l3 = await D.getSetting<string>(db, 'autonomy.l3.visible');
+    return c.json({ items: await D.listAssignments(db, companyId), l3Display: l3 === 'by_rule' ? 'available_by_rule' : 'hidden' });
+  });
+  /** Lowering applies now; raising (incl. L3) creates an owner card. */
+  app.post('/api/v1/autonomy/level', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    const companyId = str(b.companyId, 'companyId'); const actionClass = str(b.actionClass, 'actionClass'); const level = str(b.level, 'level') as 'L1' | 'L2' | 'L3';
+    if (!['L1', 'L2', 'L3'].includes(level)) throw new DomainError('validation', 422, { field: 'level' });
+    return db.tx(async (q) => {
+      const cur = await D.getAssignment(q, companyId, actionClass);
+      const rank = { L1: 1, L2: 2, L3: 3 };
+      if (rank[level] <= rank[cur.level]) {
+        const r = await D.setAutonomyLevel(q, companyId, actionClass, level, deps.ownerId);
+        await audit(q, a, 'autonomy.lower', 'autonomy', r.id, { companyId, payload: { actionClass, from: cur.level, to: level } });
+        return c.json({ status: 'applied', assignment: r });
+      }
+      const { card } = await D.createCard(q, { cardType: 'autonomy.promote', actionClass: 'authority.expand', companyId, params: { actionClass, from: cur.level, to: level }, createdBy: { kind: 'owner', id: a.id }, now: now() });
+      await audit(q, a, 'card.create', 'decision_card', card.id, { companyId, decision: 'card', payload: { type: card.card_type, code: card.code } });
+      return c.json({ status: 'card_required', card }, 202);
+    });
+  });
+
+  // ── actions (agents / owner-as-system) → OPA → allow | card | deny ──
+  app.post('/api/v1/actions', async (c) => {
+    const a = c.get('actor');
+    const b = await body(c);
+    const cls = str(b.class, 'class');
+    const companyId = a.kind === 'agent' ? a.companyId! : str(b.companyId, 'companyId');
+    if (a.kind === 'agent' && b.companyId && b.companyId !== a.companyId) throw new DomainError('not_found', 404);
+    const amountMinor = optInt(b.amountMinor, 'amountMinor');
+    const extra = { portfolio: optStr(b.portfolio) ?? 'commercial', within_budget: b.withinBudget === true, external: b.external === true };
+    return db.tx(async (q) => {
+      const input = await authzInput(q, { kind: a.kind === 'owner' ? 'system' : a.kind, id: a.id }, { class: cls, companyId, amountMinor, extra });
+      const d = await deps.opa.evaluate('uprava/authz/decision', input);
+      if (d.allow) {
+        await audit(q, a, `action.${cls}`, 'action', null, { companyId, decision: 'allow', opaDecisionId: d.decisionId, payload: { amountMinor, params: b.params ?? {} } });
+        return c.json({ decision: 'allow', opaDecisionId: d.decisionId });
+      }
+      if (d.require_card) {
+        const params = { class: cls, companyId, amountMinor: amountMinor ?? null, portfolio: extra.portfolio, initiativeId: optStr(b.initiativeId) ?? null, details: b.params ?? {} };
+        const { card, token } = await D.createCard(q, { cardType: 'action', actionClass: cls, companyId, initiativeId: optStr(b.initiativeId), amountMinor, params, createdBy: { kind: a.kind === 'agent' ? 'agent' : 'owner', id: a.id }, now: now() });
+        await audit(q, a, 'card.create', 'decision_card', card.id, { companyId, decision: 'card', opaDecisionId: d.decisionId, payload: { code: card.code, class: cls, amountMinor } });
+        return c.json({ decision: 'card', card, buttonToken: token }, 202);
+      }
+      await audit(q, a, `action.${cls}`, 'action', null, { companyId, decision: 'deny', opaDecisionId: d.decisionId, payload: { reasons: d.reasons } });
+      throw new DomainError('opa.denied', 403, { reasons: d.reasons, opaDecisionId: d.decisionId });
+    });
+  });
+
+  // ── switches (default blocking; unlocking only by card) ──
+  app.get('/api/v1/switches', async (c) => {
+    const rows = await db.query<{ key: string; is_blocking: boolean }>('SELECT key, is_blocking FROM switches');
+    return c.json({ items: SWITCHES.map((k) => ({ key: k, blocking: rows.find((r) => r.key === k)?.is_blocking ?? true })) });
+  });
+  app.put('/api/v1/switches/:key', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const key = c.req.param('key');
+    if (!(SWITCHES as readonly string[]).includes(key)) throw new DomainError('not_found', 404);
+    const blocking = (await body(c)).blocking !== false;
+    return db.tx(async (q) => {
+      if (blocking) {
+        await q.query(`INSERT INTO switches(key, is_blocking, changed_by) VALUES ($1, true, $2) ON CONFLICT (key) DO UPDATE SET is_blocking = true, changed_by = $2, changed_at = now(), card_id = NULL`, [key, a.id]);
+        await audit(q, a, 'switch.block', 'switch', key, { decision: 'executed' });
+        return c.json({ status: 'applied', key, blocking: true });
+      }
+      const { card } = await D.createCard(q, { cardType: 'switch.unlock', actionClass: 'switch.unlock', params: { key }, createdBy: { kind: 'owner', id: a.id }, now: now() });
+      await audit(q, a, 'card.create', 'decision_card', card.id, { decision: 'card', payload: { code: card.code, key } });
+      return c.json({ status: 'card_required', card }, 202);
+    });
+  });
+
+  // ── cards ──
+  app.get('/api/v1/cards', async (c) => {
+    const a = c.get('actor');
+    const items = await D.listCards(db, { status: c.req.query('status'), companyId: c.req.query('companyId') });
+    return c.json({ items: a.kind === 'owner' ? items : items.filter((x) => !x.company_id || (a.readable ?? [a.companyId]).includes(x.company_id)) });
+  });
+  app.get('/api/v1/cards/:id', async (c) => { const x = await D.getCard(db, c.req.param('id')); canRead(c.get('actor'), x.company_id); return c.json(x); });
+
+  /** Two-tap step 1. */
+  app.post('/api/v1/cards/:id/confirm', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const r = await db.tx(async (q) => {
+      const x = await D.confirmFirstTap(q, c.req.param('id'), now());
+      await audit(q, a, 'card.first_tap', 'decision_card', x.id, { companyId: x.company_id, payload: { code: x.code, deadline: x.second_tap_deadline } });
+      return x;
+    });
+    return c.json({ card: r, secondTapDeadline: r.second_tap_deadline, paramsHash: r.params_hash });
+  });
+
+  async function execute(q: Queryable, card: D.CardRow, a: Actor): Promise<Record<string, unknown>> {
+    const p = card.params as Record<string, unknown>;
+    switch (card.card_type) {
+      case 'action':
+        if ((card.action_class === 'spend' || card.action_class === 'spend.over_limit') && card.company_id && card.amount_minor) {
+          const sub = await D.accountOf(q, deps.holdingId, 'company_subaccount', card.company_id);
+          const ext = await D.accountOf(q, deps.holdingId, 'external_expense');
+          await D.assertCovers(q, sub.id, card.amount_minor);
+          const { tx } = await D.post(q, { idempotencyKey: `card:${card.id}`, kind: 'spend', companyId: card.company_id, initiativeId: card.initiative_id, cardId: card.id,
+            memo: `Карточка ${card.code}`, entries: [{ accountId: sub.id, amountMinor: -card.amount_minor }, { accountId: ext.id, amountMinor: card.amount_minor }] });
+          return { transactionId: tx.id };
+        }
+        return {};
+      case 'setting.change': {
+        const t = p.target as D.Target;
+        const plan = await D.planChange(q, { kind: 'owner', id: deps.ownerId }, deps.ownerId, t, (p.reset ? undefined : p.newValue) as SettingValue | undefined, (p.rollbackOf as number | undefined) ?? undefined);
+        const h = await D.applyChange(q, plan, deps.ownerId, a.channel, card.id);
+        return { historyId: h.id };
+      }
+      case 'autonomy.promote': {
+        const r = await D.setAutonomyLevel(q, card.company_id!, String(p.actionClass), p.to as 'L2' | 'L3', deps.ownerId, card.id);
+        return { assignmentId: r.id, level: r.level };
+      }
+      case 'switch.unlock':
+        await q.query(`INSERT INTO switches(key, is_blocking, changed_by, card_id) VALUES ($1, false, $2, $3) ON CONFLICT (key) DO UPDATE SET is_blocking = false, changed_by = $2, card_id = $3, changed_at = now()`, [p.key, deps.ownerId, card.id]);
+        return { key: p.key, blocking: false };
+      default:
+        return {};
+    }
+  }
+
+  /** Two-tap step 2 / decision. Approval re-checks OPA (expiry, params, TOTP, switches) before the effect. */
+  app.post('/api/v1/cards/:id/decide', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    const decision = str(b.decision, 'decision') as D.Decide['decision'];
+    if (!['approve', 'reject', 'return'].includes(decision)) throw new DomainError('validation', 422, { field: 'decision' });
+    const pre = await D.getCard(db, c.req.param('id'));
+    const totpVerified = b.totp !== undefined ? await checkTotp(a.personId!, b.totp) : false;
+    if (b.totp !== undefined && !totpVerified) throw new DomainError('card.totp_required', 403, { reason: 'invalid_code' });
+    const result = await db.tx(async (q) => {
+      const card = await D.decideCard(q, pre.id, { decision, by: a.personId!, via: a.channel, shownParamsHash: optStr(b.paramsHash), totpVerified, now: now() });
+      let effect: Record<string, unknown> = {};
+      let opaDecisionId: string | undefined;
+      if (decision === 'approve') {
+        const input = await authzInput(q, { kind: 'owner', id: a.id }, { class: card.action_class, companyId: card.company_id, amountMinor: card.amount_minor, extra: { portfolio: (card.params as { portfolio?: string }).portfolio ?? 'commercial' } }, {
+          status: 'APPROVED', by_owner: true, channel: a.channel, totp_verified: totpVerified, expires_at_ns: new Date(card.expires_at).getTime() * 1_000_000,
+          params_hash_matches: b.paramsHash === card.params_hash && paramsHash(card.params) === card.params_hash,
+        });
+        const d = await deps.opa.evaluate('uprava/authz/decision', input);
+        opaDecisionId = d.decisionId;
+        if (!d.allow) {
+          if (d.reasons.includes('totp_required')) throw new DomainError('card.totp_required', 403, { reasons: d.reasons });
+          throw new DomainError('opa.denied', 403, { reasons: d.reasons, opaDecisionId: d.decisionId });
+        }
+        effect = await execute(q, card, a);
+        await D.markExecuted(q, card.id);
+      }
+      await audit(q, a, `card.${decision}`, 'decision_card', card.id, { companyId: card.company_id, decision: decision === 'approve' ? 'executed' : 'deny', opaDecisionId, payload: { code: card.code, effect, totpVerified } });
+      let events: unknown[] = [];
+      if (card.created_by_kind === 'agent' && card.company_id) {
+        const outcome = decision === 'approve' ? 'approved' : decision === 'reject' ? 'rejected' : 'returned';
+        const r = await D.recordCardOutcome(q, card.company_id, card.action_class, outcome);
+        events = r.events;
+        for (const ev of r.events) await audit(q, a, `autonomy.${ev.type}`, 'autonomy', r.assignment.id, { companyId: card.company_id, payload: { ...ev, actionClass: card.action_class } });
+      }
+      return { card: await D.getCard(q, card.id), effect, autonomyEvents: events };
+    });
+    return c.json(result);
+  });
+
+  /** «Всегда разрешать» from an owner-approved card: 90 days, reminder 7 days before. */
+  app.post('/api/v1/cards/:id/always-allow', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    const r = await db.tx(async (q) => {
+      const rule = await D.createAlwaysAllowRule(q, c.req.param('id'), deps.ownerId, { maxAmountMinor: optInt(b.maxAmountMinor, 'maxAmountMinor'), initiativeId: optStr(b.initiativeId), now: now() });
+      await audit(q, a, 'rule.create', 'always_allow_rule', rule.id, { companyId: rule.company_id, payload: { actionType: rule.action_type, expiresAt: rule.expires_at, remindAt: rule.remind_at } });
+      return rule;
+    });
+    return c.json(r, 201);
+  });
+  app.get('/api/v1/rules', async (c) => c.json({ items: await D.listRules(db, { companyId: c.req.query('companyId'), activeOnly: c.req.query('active') === 'true' }) }));
+  app.delete('/api/v1/rules/:id', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const r = await db.tx(async (q) => { const x = await D.revokeRule(q, c.req.param('id')); await audit(q, a, 'rule.revoke', 'always_allow_rule', x.id, { companyId: x.company_id }); return x; });
+    return c.json(r);
+  });
+
+  // ── treasury ──
+  app.get('/api/v1/treasury/balances', async (c) => {
+    const a = c.get('actor');
+    const items = await D.balances(db, deps.holdingId);
+    return c.json({ items: a.kind === 'owner' ? items : items.filter((x) => x.company_id && (a.readable ?? [a.companyId]).includes(x.company_id)), balanced: await D.bookIsBalanced(db) });
+  });
+  app.get('/api/v1/treasury/ledger', async (c) => {
+    const a = c.get('actor'); const companyId = c.req.query('companyId');
+    if (a.kind !== 'owner' && !companyId) throw new DomainError('validation', 422, { field: 'companyId' });
+    if (companyId) canRead(a, companyId);
+    return c.json({ items: await D.ledger(db, { companyId }) });
+  });
+  app.post('/api/v1/treasury/invoices', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    const amount = optInt(b.amountMinor, 'amountMinor');
+    if (!amount || amount <= 0) throw new DomainError('validation', 422, { field: 'amountMinor' });
+    const r = await db.tx(async (q) => {
+      const x = await D.createInvoice(q, deps.payments, { companyId: str(b.companyId, 'companyId'), initiativeId: str(b.initiativeId, 'initiativeId'), amountMinor: amount, description: str(b.description, 'description'), idempotencyKey: str(b.idempotencyKey, 'idempotencyKey') });
+      if (!x.duplicate) await audit(q, a, 'payment.create_invoice', 'payment_invoice', x.invoice.id, { companyId: x.invoice.company_id, payload: { amountMinor: amount, orderId: x.invoice.order_id } });
+      return x;
+    });
+    return c.json(r, r.duplicate ? 200 : 201);
+  });
+  /** T-Bank notification (no session; Token signature). Replies "OK" as the bank expects. */
+  app.post('/api/v1/treasury/webhooks/tbank', async (c) => {
+    const b = await body(c);
+    const r = await db.tx(async (q) => {
+      const x = await D.ingestTbankWebhook(q, deps.payments, deps.holdingId, b);
+      await D.appendAudit(q, { actorKind: 'system', actorId: 'tbank', action: 'payment.webhook', objectType: 'payment', objectId: String(b.PaymentId ?? ''),
+        companyId: x.effect === 'credited' ? x.companyId : null, decision: x.effect === 'rejected_signature' ? 'deny' : 'executed', channel: 'system', payload: { effect: x.effect, status: b.Status } });
+      return x;
+    });
+    if (r.effect === 'rejected_signature') return c.json({ error: { code: 'payment.signature_invalid', message: 'invalid signature', details: {} } }, 403);
+    return c.text('OK');
+  });
+  app.get('/api/v1/treasury/payouts/eligibility', async (c) => {
+    requireOwner(c.get('actor'));
+    return c.json(await D.ownerPayoutEligibility(db, deps.holdingId, str(c.req.query('transactionId'), 'transactionId')));
+  });
+
+  // ── settings ──
+  app.get('/api/v1/settings', async (c) => {
+    const a = c.get('actor'); const companyId = c.req.query('companyId'); if (companyId) canRead(a, companyId);
+    return c.json({ items: await D.resolveAll(db, { companyId, personId: a.personId }), editable: a.kind === 'owner' });
+  });
+  app.get('/api/v1/settings/overrides', async (c) => {
+    const a = c.get('actor'); const companyId = c.req.query('companyId'); if (companyId) canRead(a, companyId);
+    const items = await D.listOverrides(db, companyId);
+    return c.json({ items: a.kind === 'owner' ? items : items.filter((x) => (a.readable ?? []).includes(x.company_id)) });
+  });
+  app.get('/api/v1/settings/history', async (c) => { requireOwner(c.get('actor')); return c.json({ items: await D.settingHistory(db, { key: c.req.query('key'), companyId: c.req.query('companyId') }) }); });
+
+  async function changeSetting(c: C, plan: D.ChangePlan) {
+    const a = c.get('actor');
+    const d = getDefinition(plan.target.key);
+    const opa = await deps.opa.evaluate('uprava/settings/decision', {
+      actor: { kind: a.kind, id: a.id }, owner_id: deps.ownerId, target_scope: plan.target.scope, target_person_id: plan.target.personId ?? null,
+      setting: { key: d.key, scope: d.scope, risky: d.risky, risk_direction: d.riskDirection }, from: plan.from, to: plan.to,
+    });
+    if (opa.reasons.length) throw new DomainError('settings.forbidden', 403, { reasons: opa.reasons, opaDecisionId: opa.decisionId });
+    return db.tx(async (q) => {
+      if (plan.raisesRisk || opa.require_card || !opa.allow) {
+        const { card } = await D.createCard(q, { cardType: 'setting.change', actionClass: 'setting.change', companyId: plan.target.companyId ?? null,
+          params: { target: plan.target, newValue: plan.newValue ?? null, reset: plan.newValue === undefined, from: plan.from, to: plan.to, rollbackOf: plan.rollbackOf ?? null }, createdBy: { kind: 'owner', id: a.id }, now: now() });
+        await audit(q, a, 'setting.change_requested', 'setting', plan.target.key, { companyId: plan.target.companyId ?? null, decision: 'card', opaDecisionId: opa.decisionId, payload: { code: card.code, from: plan.from, to: plan.to } });
+        return c.json({ status: 'card_required', card }, 202);
+      }
+      const h = await D.applyChange(q, plan, a.id, a.channel);
+      await audit(q, a, plan.rollbackOf ? 'setting.rollback' : 'setting.change', 'setting', plan.target.key, { companyId: plan.target.companyId ?? null, decision: 'executed', opaDecisionId: opa.decisionId, payload: { historyId: h.id, from: plan.from, to: plan.to } });
+      return c.json({ status: 'applied', history: h });
+    });
+  }
+
+  app.put('/api/v1/settings/me/:key', async (c) => {
+    const a = c.get('actor');
+    if (!a.personId) throw new DomainError('settings.forbidden', 403);
+    const b = await body(c);
+    const plan = await D.planChange(db, a, deps.ownerId, { key: c.req.param('key'), scope: 'user', personId: a.personId }, b.reset ? undefined : (b.value as SettingValue));
+    return changeSetting(c, plan);
+  });
+  app.put('/api/v1/settings/:key', async (c) => {
+    const a = c.get('actor');
+    const b = await body(c);
+    const scope = (optStr(b.scope) ?? (b.companyId ? 'company' : 'global')) as 'global' | 'company';
+    if (scope !== 'global' && scope !== 'company') throw new DomainError('settings.scope', 422);
+    if (b.value === undefined && !b.reset) throw new DomainError('validation', 422, { field: 'value' });
+    const plan = await D.planChange(db, a, deps.ownerId, { key: c.req.param('key'), scope, companyId: optStr(b.companyId) }, b.reset ? undefined : (b.value as SettingValue));
+    return changeSetting(c, plan);
+  });
+  app.post('/api/v1/settings/history/:id/rollback', async (c) => {
+    const id = Number(c.req.param('id'));
+    if (!Number.isSafeInteger(id)) throw new DomainError('validation', 422);
+    return changeSetting(c, await D.planRollback(db, c.get('actor'), deps.ownerId, id));
+  });
+
+  // ── i18n ──
+  app.get('/api/v1/i18n/languages', async (c) => c.json({ items: await D.listLanguages(db), portalDefault: await D.portalDefault(db) }));
+  app.put('/api/v1/i18n/languages/:locale', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    const r = await db.tx(async (q) => {
+      const x = await D.upsertLanguage(q, { locale: c.req.param('locale'), name: optStr(b.name), enabled: typeof b.enabled === 'boolean' ? b.enabled : undefined, isDefault: b.isDefault === true ? true : undefined });
+      await audit(q, a, 'i18n.language', 'i18n_dictionary', x.locale, { payload: b });
+      return x;
+    });
+    return c.json(r);
+  });
+  app.put('/api/v1/i18n/me/language', async (c) => {
+    const a = c.get('actor'); if (!a.personId) throw new DomainError('auth.owner_only', 403);
+    const locale = (await body(c)).locale;
+    await D.setUserLanguage(db, a.personId, typeof locale === 'string' ? locale : null);
+    return c.json({ ok: true, locale: locale ?? null });
+  });
+  app.get('/api/v1/i18n/dictionaries/:locale', async (c) => c.json(await D.dictionary(db, c.req.param('locale'))));
+  app.get('/api/v1/i18n/entries', async (c) => c.json({ items: await D.listEntries(db, { locale: c.req.query('locale'), status: c.req.query('status') }) }));
+  app.put('/api/v1/i18n/entries/:locale/:key', async (c) => {
+    const a = c.get('actor');
+    if (a.kind !== 'owner' && a.kind !== 'agent') throw new DomainError('auth.read_only', 403);
+    const b = await body(c);
+    const draftedBy = a.kind === 'agent' ? `agent:${a.id}` : a.id;
+    const r = await D.draftEntry(db, { locale: c.req.param('locale'), key: c.req.param('key'), message: str(b.message, 'message'), draftedBy });
+    return c.json(r);
+  });
+  for (const verb of ['approve', 'reject'] as const) {
+    app.post(`/api/v1/i18n/entries/:locale/:key/${verb}`, async (c) => {
+      const a = c.get('actor'); requireOwner(a);
+      return c.json(await D.decideEntry(db, c.req.param('locale'), c.req.param('key'), verb === 'approve', a.id));
+    });
+  }
+  app.get('/api/v1/i18n/audit', async (c) => { requireOwner(c.get('actor')); return c.json({ items: await D.i18nAudit(db, { locale: c.req.query('locale'), key: c.req.query('key') }) }); });
+  const FORMATS = { json: 'application/json', csv: 'text/csv; charset=utf-8', xliff: 'application/xliff+xml; charset=utf-8' } as const;
+  app.get('/api/v1/i18n/export', async (c) => {
+    const format = (c.req.query('format') ?? 'json') as keyof typeof FORMATS;
+    if (!FORMATS[format]) throw new DomainError('validation', 422, { field: 'format' });
+    const locales = (c.req.query('locales') ?? 'ru,en').split(',').filter(Boolean);
+    const text = await D.exportDictionaries(db, format, locales, c.req.query('source') ?? 'ru');
+    return c.body(text, 200, { 'content-type': FORMATS[format] });
+  });
+  app.post('/api/v1/i18n/import', async (c) => {
+    const a = c.get('actor');
+    if (a.kind !== 'owner' && a.kind !== 'agent') throw new DomainError('auth.read_only', 403);
+    const format = (c.req.query('format') ?? 'json') as keyof typeof FORMATS;
+    if (!FORMATS[format]) throw new DomainError('validation', 422, { field: 'format' });
+    const r = await D.importDictionaries(db, format, await c.req.text(), a.kind === 'agent' ? `agent:${a.id}` : a.id);
+    return c.json(r);
+  });
+
+  // ── audit ──
+  app.get('/api/v1/audit', async (c) => {
+    requireOwner(c.get('actor'));
+    return c.json({ items: await D.listAudit(db, { limit: Number(c.req.query('limit') ?? 100) || 100, objectType: c.req.query('objectType'), objectId: c.req.query('objectId') }) });
+  });
+  app.get('/api/v1/audit/verify', async (c) => { requireOwner(c.get('actor')); return c.json(await D.verifyAuditChain(db)); });
+
+  // ── runs via ExecutionPort ──
+  app.post('/api/v1/runs', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    const agent = await D.getAgent(db, str(b.agentId, 'agentId'));
+    const initiativeId = str(b.initiativeId, 'initiativeId');
+    const ini = await D.one<{ company_id: string }>(db, 'SELECT company_id FROM initiatives WHERE id::text = $1', [initiativeId]);
+    if (!ini || ini.company_id !== agent.company_id) throw new DomainError('run.initiative_mismatch', 422);
+    const company = await D.getCompany(db, agent.company_id);
+    const companyRef = company.exec_company_id ?? await deps.exec.company.ensure({ idempotencyKey: `company:${company.id}`, slug: company.slug, name: company.name });
+    if (!company.exec_company_id) await D.updateCompany(db, company.id, { execCompanyId: companyRef });
+    const spec = {
+      companyRef: companyRef as never, roleKey: agent.role_key, displayName: agent.display_name, documentVersionId: 'unassigned', documentContentHash: '0'.repeat(64),
+      binding: { level: 'holding' as const, provider: 'claude_code' as const, login: { kind: 'cli_subscription' as const } }, isTemporary: agent.is_temporary,
+    };
+    const execAgentId = agent.exec_agent_id ?? await deps.exec.agent.hire({ idempotencyKey: `hire:${agent.id}`, spec });
+    if (!agent.exec_agent_id) await D.updateAgent(db, agent.id, { execAgentId });
+    const handle = await deps.exec.run.start({
+      idempotencyKey: optStr(b.idempotencyKey) ?? randomUUID(), agent: { ...spec, execAgentId: execAgentId as never }, initiativeId, prompt: str(b.prompt, 'prompt'),
+      toolPolicy: { allowedTools: [], deniedTools: ['payment.create_invoice', 'coding.merge.execute'], network: 'model_only', maxReviewRounds: await D.getSetting<number>(db, 'review.rounds'), databaseAccess: false },
+      wallClockLimitSeconds: await D.getSetting<number>(db, 'run.wallclock'),
+    });
+    await audit(db, a, 'run.start', 'run', handle.runId, { companyId: agent.company_id, payload: { agentId: agent.id, initiativeId, deduplicated: handle.deduplicated } });
+    return c.json(handle, handle.deduplicated ? 200 : 201);
+  });
+  app.get('/api/v1/runs/:id', async (c) => {
+    requireOwner(c.get('actor'));
+    const runId = c.req.param('id') as never;
+    try {
+      const h = await deps.exec.run.get(runId);
+      return c.json({ ...h, events: await deps.exec.run.events(runId) });
+    } catch (e) {
+      if ((e as { code?: string }).code === 'not_found') throw new DomainError('run.not_found', 404);
+      throw e;
+    }
+  });
+}

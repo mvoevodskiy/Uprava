@@ -1,4 +1,4 @@
-# Управа — монорепо (v0.5, каркас)
+# Управа — монорепо (v0.5, этап 1: бэкенд)
 
 Слой управления холдинга: конституция, карточки решений, OPA (default deny), казна, аудит, настройки, словари.
 Слой исполнения — за интерфейсом `ExecutionPort` (Paperclip-адаптер или свой движок; решение — после спайка).
@@ -21,6 +21,8 @@ db/
                                 i18n_dictionaries + i18n_entries + i18n_audit, role_documents (+ versions),
                                 constitution_versions
   migrations/002_settings_seed.sql  СГЕНЕРИРОВАН из реестра настроек (pnpm gen:seed)
+  migrations/003_sessions_and_hardening.sql  сессии (хранится только SHA-256 токена), номера карточек D-0001,
+                                утверждённый текст словаря, хэш аудита в UTC (проверяется с любого соединения)
   test/migrations.test.ts       применяет миграции в PGlite (PostgreSQL в WASM) и проверяет инварианты
 opa/policies/
   authz.rego                    действия: L1–L3, лимиты из настроек, ratio, рубильники, TOTP, «Всегда разрешать»
@@ -37,6 +39,13 @@ packages/core/
   src/decisions/                карточки (hash параметров, два нажатия, TOTP RFC 6238, initData Mini App, сессия),
                                 «Всегда разрешать», автономность (повышение/автопонижение), ratio
   locales/ru.json, en.json      словари-образцы
+packages/db/                    доступ к данным для pg и PGlite: миграции, аудит + verifyAuditChain, компании и репозитории,
+                                агенты и автономность, карточки и «Всегда разрешать», казна (двойная запись, webhooks Т-Банка,
+                                право на выплату владельцу), настройки (план → карточка/применение, история, откат), словари
+packages/opa/                   вычислитель OPA: CLI (OPA_BIN → ../tools/opa → PATH) или HTTP (OPA_URL);
+                                любая ошибка или таймаут = отказ
+packages/api/                   HTTP API на Hono: src/app.ts (ошибки, сессии, RBAC), src/routes.ts (все /api/v1),
+                                src/main.ts (dev-сервер), test/ (сквозные тесты: PGlite + настоящий OPA)
 scripts/opa-test.sh             opa fmt + check --strict + test
 ```
 
@@ -47,8 +56,10 @@ scripts/opa-test.sh             opa fmt + check --strict + test
 ```bash
 pnpm install
 pnpm typecheck        # tsc --noEmit, strict
-pnpm test             # vitest: core, execution-port, миграции в PGlite
-pnpm test:opa         # нужен `opa` в PATH или OPA_BIN=/path/to/opa
+pnpm test             # vitest: core, execution-port, db, opa, сквозные тесты API (PGlite + настоящий OPA)
+pnpm test:opa         # OPA_BIN, ../tools/opa или `opa` в PATH
+pnpm --filter @uprava/api dev   # API на 127.0.0.1:3100 (PORT, HOST); DATABASE_URL → PostgreSQL, иначе PGlite
+                                # (UPRAVA_PGLITE_DIR — каталог, без него в памяти); OPA_URL — OPA-сервер
 pnpm check            # всё вместе
 pnpm gen:seed         # перегенерировать db/migrations/002_settings_seed.sql после правки реестра
 ```
@@ -58,8 +69,32 @@ pnpm gen:seed         # перегенерировать db/migrations/002_setti
 ```bash
 psql -v ON_ERROR_STOP=1 -d postgres -f db/roles.sql          # суперпользователь/DBA
 createdb -O uprava_owner uprava                               # отдельная БД, не база Paperclip
-psql -v ON_ERROR_STOP=1 -d uprava -c 'SET ROLE uprava_owner' -f db/migrations/001_init.sql -f db/migrations/002_settings_seed.sql
+psql -v ON_ERROR_STOP=1 -d uprava -c 'SET ROLE uprava_owner' -f db/migrations/001_init.sql -f db/migrations/002_settings_seed.sql -f db/migrations/003_sessions_and_hardening.sql
 ```
+
+(или `migrate(db)` из `@uprava/db` — ведёт учёт в `public.uprava_migrations`).
+
+## API (этап 1)
+
+Все ответы с ошибкой: `{"error":{"code","message","details"}}`; `message` — из словаря `errors.<code>` на языке
+`Accept-Language`/пользователя. Сессии: `Authorization: Bearer <token>`, срок из `session.web` / `session.miniapp` (12 ч).
+Наблюдатель — только чтение (кроме своего языка и личных настроек).
+
+| Группа | Маршруты |
+|---|---|
+| служебные | `GET /health`, `GET /ready` (БД, OPA, слой исполнения) |
+| вход | `POST /api/v1/auth/login`, `POST /api/v1/auth/telegram` (initData Mini App), `GET /auth/me`, `POST /auth/logout`, `POST /auth/totp/verify` |
+| компании | `GET/POST /companies` (бюджет обязателен), `GET/PATCH /companies/:id`, `GET/POST /repos`, `PATCH /repos/:id` (только SSH), `GET/POST /initiatives` |
+| агенты | `GET/POST /agents`, `GET/PATCH /agents/:id`, `POST /agents/:id/token`, `GET /autonomy`, `POST /autonomy/level` (повышение → карточка) |
+| действия | `POST /actions` (OPA: 200 / 202 карточка / 403), `GET /switches`, `PUT /switches/:key` (снятие блокировки → карточка) |
+| карточки | `GET /cards`, `GET /cards/:id`, `POST /cards/:id/confirm` (1-е нажатие), `POST /cards/:id/decide` (2-е нажатие ≤ 60 с, TOTP > 500 000 ₽ в Mini App), `POST /cards/:id/always-allow`, `GET /rules`, `DELETE /rules/:id` |
+| казна | `GET /treasury/balances`, `GET /treasury/ledger`, `POST /treasury/invoices`, `POST /treasury/webhooks/tbank`, `GET /treasury/payouts/eligibility` |
+| настройки | `GET /settings`, `GET /settings/overrides`, `GET /settings/history`, `PUT /settings/:key`, `PUT /settings/me/:key`, `POST /settings/history/:id/rollback` |
+| словари | `GET/PUT /i18n/languages[/:locale]`, `PUT /i18n/me/language`, `GET /i18n/dictionaries/:locale`, `GET /i18n/entries`, `PUT /i18n/entries/:locale/:key`, `POST …/approve`, `POST …/reject`, `GET /i18n/audit`, `GET /i18n/export`, `POST /i18n/import` (json/csv/xliff) |
+| аудит | `GET /audit`, `GET /audit/verify` |
+| запуски | `POST /runs`, `GET /runs/:id` (через `ExecutionPort`; сейчас `MockExecutionAdapter`) |
+
+Пока моки: Т-Банк (`MockTBankAdapter`), слой исполнения (`MockExecutionAdapter`), хранилище секретов (в памяти).
 
 ## Правила, которые код держит
 
@@ -68,16 +103,10 @@ psql -v ON_ERROR_STOP=1 -d uprava -c 'SET ROLE uprava_owner' -f db/migrations/00
 - Отсутствующее значение (рубильник, флаг, `owner_id`) закрывает действие, а не открывает.
 - Секреты не лежат в репозитории; в таблицах — только ссылки (`*_secret_ref`).
 
-## Когда будет удалённый репозиторий на GitFlic
+## Удалённый репозиторий
 
-Удалённого репозитория сейчас нет, push не выполнялся. Когда владелец создаст репозиторий и добавит SSH-ключ:
+`origin` = `git@gitflic.ru:mvoevodskiy/uprava.git`, ветка `v0.5`. Push выполняется только с разрешения владельца.
 
-```bash
-git remote add origin git@gitflic.ru:<owner>/<repo>.git
-git push -u origin main
-```
-
-Дальше по плану (после подтверждения владельцем вопросов Δ12): `apps/api` (Fastify + zod), `apps/worker`
-(graphile-worker: истечение карточек, напоминания правил, курс ЦБ, сводки), Tool Gateway, Postgres-реализации
-хранилищ (`SettingsStore` и др.), web на Astryx по утверждённым макетам, Telegram-бот и Mini App,
+Дальше: worker (истечение карточек, напоминания правил за 7 дней, курс ЦБ, сводки), Tool Gateway, настоящий адаптер
+Т-Банка и хранилище секретов, web на Astryx по утверждённым макетам, Telegram-бот и Mini App,
 адаптер Paperclip — только после «да» на спайк.
