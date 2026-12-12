@@ -23,6 +23,8 @@ export interface Deps {
   ownerId: string;
   clock?: () => Date;
   version?: string;
+  /** Local development only (UPRAVA_DEV_SEED=1): demo accounts, Mini App sign-in without Telegram, TOTP helper. Never set in production. */
+  dev?: { accounts: Array<{ personId: string; displayName: string; role: 'owner' | 'observer'; password: string }>; totpRef?: string };
 }
 
 export interface Actor {

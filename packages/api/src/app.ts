@@ -1,9 +1,12 @@
 import { Hono, type Context } from 'hono';
 import { DomainError, findSession, getAgent, getPerson, readableCompanyIds } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
-import { registerRoutes } from './routes';
+import { registerRoutes, registerUiRoutes } from './routes';
 
 const PUBLIC = [/^\/health$/, /^\/ready$/, /^\/api\/v1\/auth\/(login|telegram)$/, /^\/api\/v1\/treasury\/webhooks\/tbank$/];
+/** Public reads: approved UI dictionaries (needed before sign-in) and dev-only helpers (404 unless deps.dev). */
+const PUBLIC_GET = [/^\/api\/v1\/i18n\/dictionaries\/[a-z]{2}(-[A-Z]{2})?$/, /^\/api\/v1\/i18n\/languages$/, /^\/api\/v1\/dev\/accounts$/];
+const PUBLIC_POST = [/^\/api\/v1\/dev\/miniapp-login$/];
 
 function pickLocale(c: Context, deps: Deps): string {
   const h = c.req.header('accept-language')?.split(',')[0]?.split('-')[0]?.trim();
@@ -34,6 +37,8 @@ export function createApp(deps: Deps) {
   app.use('*', async (c, next) => {
     c.set('locale', pickLocale(c, deps));
     if (PUBLIC.some((r) => r.test(c.req.path))) return next();
+    if (c.req.method === 'GET' && PUBLIC_GET.some((r) => r.test(c.req.path)) && !c.req.header('authorization')) return next();
+    if (c.req.method === 'POST' && PUBLIC_POST.some((r) => r.test(c.req.path))) return next();
     const auth = c.req.header('authorization') ?? '';
     const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
     const s = token ? await findSession(deps.db, token, now()) : undefined;
@@ -74,5 +79,6 @@ export function createApp(deps: Deps) {
   });
 
   registerRoutes(app, deps, now);
+  registerUiRoutes(app, deps, now);
   return app;
 }

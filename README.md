@@ -1,4 +1,4 @@
-# Управа — монорепо (v0.5, этап 1: бэкенд)
+# Управа — монорепо (v0.5, этапы 1–2: бэкенд + кабинет)
 
 Слой управления холдинга: конституция, карточки решений, OPA (default deny), казна, аудит, настройки, словари.
 Слой исполнения — за интерфейсом `ExecutionPort` (Paperclip-адаптер или свой движок; решение — после спайка).
@@ -46,7 +46,12 @@ packages/opa/                   вычислитель OPA: CLI (OPA_BIN → ../
                                 любая ошибка или таймаут = отказ
 packages/api/                   HTTP API на Hono: src/app.ts (ошибки, сессии, RBAC), src/routes.ts (все /api/v1),
                                 src/main.ts (dev-сервер), test/ (сквозные тесты: PGlite + настоящий OPA)
+packages/web/                   кабинет и Telegram Mini App: React 19 + Vite + Astryx 0.7.22 (тема «Кабинет», светлая/тёмная),
+                                Lucide, ECharts; все данные — из /api/v1, весь текст — из утверждённых словарей /api/v1/i18n;
+                                public/ — логотип «Подпись», favicon, manifest; e2e/smoke.mjs — сквозной тест в Playwright
 scripts/opa-test.sh             opa fmt + check --strict + test
+scripts/ui-strings.py           тексты интерфейса (ui.*, ru/en) → packages/core/locales; при старте API попадают в словари
+scripts/dev.mjs                 pnpm dev: API + web вместе
 ```
 
 ## Команды
@@ -74,7 +79,32 @@ psql -v ON_ERROR_STOP=1 -d uprava -c 'SET ROLE uprava_owner' -f db/migrations/00
 
 (или `migrate(db)` из `@uprava/db` — ведёт учёт в `public.uprava_migrations`).
 
-## API (этап 1)
+## Запуск локально (API + кабинет)
+
+```bash
+pnpm install
+pnpm dev                  # API :3100 (PGlite в памяти + демо-данные) и кабинет http://127.0.0.1:5173
+```
+
+- Вход в кабинет: владелец «Михаил Воеводский» / `owner-dev`, наблюдатель «Анна Ким» (только «Лучина») / `observer-dev`.
+  Демо-учётки и пароли существуют только при `UPRAVA_DEV_SEED=1` (так запускает `pnpm dev`).
+- Mini App без Telegram: http://127.0.0.1:5173/?tg=1 — мобильный вид, сессия канала `telegram_miniapp`
+  (два нажатия за 60 с и TOTP для сумм выше порога). Кнопка «Демо-код» показывает текущий TOTP — только в dev.
+  В настоящем Telegram initData берётся из `tgWebAppData` и отправляется в `/api/v1/auth/telegram`.
+- Демо-данные: 3 компании, репозитории на GitFlic/GitHub/GitLab, агенты, оплаты через мок Т-Банка, карточки
+  в очереди (одна на 600 000 ₽ — для TOTP), правило «Всегда разрешать», изменения настроек, прогон, черновики словаря.
+- По отдельности: `UPRAVA_DEV_SEED=1 pnpm --filter @uprava/api dev` и `pnpm --filter @uprava/web dev`
+  (`UPRAVA_API_URL` — адрес API для прокси Vite).
+
+Проверки:
+
+```bash
+pnpm typecheck && pnpm build && pnpm test && pnpm test:opa
+pnpm e2e                  # после pnpm build: поднимает API и vite preview, гоняет Chrome без окна (CHROME_PATH),
+                          # кладёт снимки в .verify-shots/ (не в git)
+```
+
+## API (этапы 1–2)
 
 Все ответы с ошибкой: `{"error":{"code","message","details"}}`; `message` — из словаря `errors.<code>` на языке
 `Accept-Language`/пользователя. Сессии: `Authorization: Bearer <token>`, срок из `session.web` / `session.miniapp` (12 ч).
@@ -92,7 +122,11 @@ psql -v ON_ERROR_STOP=1 -d uprava -c 'SET ROLE uprava_owner' -f db/migrations/00
 | настройки | `GET /settings`, `GET /settings/overrides`, `GET /settings/history`, `PUT /settings/:key`, `PUT /settings/me/:key`, `POST /settings/history/:id/rollback` |
 | словари | `GET/PUT /i18n/languages[/:locale]`, `PUT /i18n/me/language`, `GET /i18n/dictionaries/:locale`, `GET /i18n/entries`, `PUT /i18n/entries/:locale/:key`, `POST …/approve`, `POST …/reject`, `GET /i18n/audit`, `GET /i18n/export`, `POST /i18n/import` (json/csv/xliff) |
 | аудит | `GET /audit`, `GET /audit/verify` |
-| запуски | `POST /runs`, `GET /runs/:id` (через `ExecutionPort`; сейчас `MockExecutionAdapter`) |
+| запуски | `GET /runs`, `POST /runs`, `GET /runs/:id` (через `ExecutionPort`; сейчас `MockExecutionAdapter`) |
+| для кабинета | `GET /settings/definitions`, `GET /treasury/invoices`, `POST /treasury/webhooks/tbank/simulate` (тестер, только мок), `GET /constitution` |
+| только dev | `GET /dev/accounts`, `POST /dev/miniapp-login`, `GET /dev/totp` — 404, если сервер запущен без `UPRAVA_DEV_SEED=1` |
+
+Без входа доступны только `GET /i18n/dictionaries/:locale` и `GET /i18n/languages` (утверждённые тексты для экрана входа).
 
 Пока моки: Т-Банк (`MockTBankAdapter`), слой исполнения (`MockExecutionAdapter`), хранилище секретов (в памяти).
 

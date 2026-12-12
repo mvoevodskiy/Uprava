@@ -114,3 +114,18 @@ export async function importDictionaries(q: Queryable, format: ExportFormat, tex
   }
   return { drafted };
 }
+
+/** Base UI dictionaries shipped with the code: drafted by `system:bootstrap`, approved by the owner at bootstrap. Only fills gaps. */
+export async function seedBaseDictionaries(q: Queryable, dicts: Record<string, Record<string, string>>, ownerId: string): Promise<number> {
+  let n = 0;
+  for (const [locale, dict] of Object.entries(dicts)) {
+    const have = new Set((await q.query<{ key: string }>(`SELECT key FROM i18n_entries WHERE locale = $1 AND approved_message IS NOT NULL`, [locale])).map((r) => r.key));
+    for (const [key, message] of Object.entries(dict)) {
+      if (have.has(key)) continue;
+      await draftEntry(q, { locale, key, message, draftedBy: 'system:bootstrap' });
+      await decideEntry(q, locale, key, true, ownerId);
+      n++;
+    }
+  }
+  return n;
+}

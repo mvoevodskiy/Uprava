@@ -1,0 +1,33 @@
+/* Layout helpers only; colours are theme tokens of «Кабинет». */
+body { font-family: var(--font-family-body); background: var(--color-background-body); -webkit-font-smoothing: antialiased; margin: 0; }
+.app { min-height: 100vh; color: var(--color-text-primary); }
+.grow { flex: 1; min-width: 0; }
+.boot { min-height: 100vh; }
+.nav-sub { color: var(--uprava-nav-muted) !important; }
+.nav-count { background: var(--uprava-nav-badge); color: var(--color-on-warning, #fff); border-radius: 99px; font-size: 11px; font-weight: 700; padding: 1px 7px; }
+.up-logo { display: block; width: auto; }
+.row-btn { all: unset; display: block; width: 100%; cursor: pointer; border-radius: var(--radius-md, 8px); padding: 6px 8px; box-sizing: border-box; }
+.row-btn:hover { background: var(--color-background-muted, rgba(0,0,0,.04)); }
+.row-btn:focus-visible { outline: 2px solid var(--color-accent); }
+.setting-link { color: var(--color-accent); font-size: var(--font-size-sm); text-decoration: none; white-space: nowrap; }
+.setting-link:hover { text-decoration: underline; }
+.params { margin: 0; padding: 12px; border-radius: var(--radius-md, 8px); background: var(--color-background-muted, rgba(0,0,0,.04)); font-family: var(--font-family-code, 'JetBrains Mono', monospace); font-size: var(--font-size-sm); white-space: pre-wrap; word-break: break-all; max-height: 260px; overflow: auto; }
+.chart { margin: 0; width: 100%; }
+.dcard.is-open { border-inline-start: 4px solid var(--color-warning, #C98200); }
+.scope-row { padding-block: 8px; border-bottom: 1px solid var(--color-border, rgba(0,0,0,.08)); }
+.login-wrap { min-height: 100vh; align-items: center; }
+.login-card { width: min(440px, calc(100vw - 32px)); margin-top: 6vh; }
+/* Mini App: own theme; only the header follows Telegram's safe area. */
+.mini { min-height: 100vh; }
+.mini-head { position: sticky; top: 0; z-index: 10; background: var(--uprava-nav-bg); padding: calc(var(--tg-safe-top, env(safe-area-inset-top, 0px)) + 8px) 12px 8px; }
+.mini-head .tools { background: var(--color-background-surface, var(--color-background-body)); border-radius: 999px; padding: 2px 4px; }
+.mini-body { padding: 12px 12px 84px; }
+.mini-tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 10; background: var(--color-background-surface, var(--color-background-body)); border-top: 1px solid var(--color-border, rgba(0,0,0,.08)); padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px)); }
+.mini-tab { all: unset; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--color-text-secondary); cursor: pointer; position: relative; }
+.mini-tab.is-sel { color: var(--color-accent); font-weight: 600; }
+.mini-tab .nav-count { position: absolute; top: -4px; right: 18%; }
+.is-mini .page-head { flex-wrap: wrap; }
+@media (max-width: 900px) {
+  .g-2, .g-3, .g-4 { grid-template-columns: 1fr !important; }
+  .page-head { flex-wrap: wrap; }
+}

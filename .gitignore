@@ -6,3 +6,4 @@ coverage/
 .env.*
 secrets/
 *.age
+.verify-shots/

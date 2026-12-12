@@ -1,0 +1,95 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { HStack, VStack } from '@astryxdesign/core/Layout';
+import { Heading, Text } from '@astryxdesign/core/Text';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Spinner } from '@astryxdesign/core/Spinner';
+import { ApiError, api } from './api';
+import { useI18n } from './i18n';
+
+export interface Me { kind: 'owner' | 'observer' | 'agent'; id: string; channel: string; locale: string; personalLocale: string | null; displayName: string | null }
+export interface AppCtx { me: Me; nav: (page: string, arg?: string) => void; page: string; arg: string; mini: boolean; isOwner: boolean; refreshCounts: () => void }
+export const App = createContext<AppCtx | null>(null);
+export function useApp(): AppCtx { const c = useContext(App); if (!c) throw new Error('App context missing'); return c; }
+
+/** Loads data from the API; `reload()` re-fetches. Errors are shown with the server's localized message. */
+export function useLoad<T = any>(path: string | null, deps: unknown[] = []) {
+  const [data, setData] = useState<T | undefined>();
+  const [error, setError] = useState<ApiError | null>(null);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!path) return;
+    let live = true;
+    api<T>('GET', path).then((d) => { if (live) { setData(d); setError(null); } }).catch((e) => { if (live) setError(e instanceof ApiError ? e : new ApiError(0, 'internal', String(e))); });
+    return () => { live = false; };
+  }, [path, n, ...deps]);
+  const reload = useCallback(() => setN((x) => x + 1), []);
+  return { data, error, reload, loading: !data && !error };
+}
+
+/** Runs a mutation and keeps its error/result for display. */
+export function useAction() {
+  const [error, setError] = useState<ApiError | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = useCallback(async <T,>(f: () => Promise<T>): Promise<T | undefined> => {
+    setBusy(true); setError(null);
+    try { return await f(); } catch (e) { setError(e instanceof ApiError ? e : new ApiError(0, 'internal', String(e))); return undefined; } finally { setBusy(false); }
+  }, []);
+  return { error, busy, run, clear: () => setError(null) };
+}
+
+export function ErrorBanner({ error }: { error: ApiError | null | undefined }) {
+  const { t } = useI18n();
+  if (!error) return null;
+  return <Banner status="error" title={error.message || t('ui.error.generic')} description={<Text type="code" color="secondary">{error.code}</Text>} />;
+}
+
+export function Loading() { return <HStack hAlign="center" padding={6}><Spinner size="sm" /></HStack>; }
+
+export function PageHead({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+  return <HStack hAlign="between" vAlign="center" gap={3} paddingBlockEnd={4} className="page-head">
+    <VStack gap={1}><Heading level={1}>{title}</Heading>{subtitle && <Text type="supporting">{subtitle}</Text>}</VStack>
+    {actions && <HStack gap={2} vAlign="center" className="page-actions">{actions}</HStack>}
+  </HStack>;
+}
+
+const STATUS: Record<string, 'neutral' | 'info' | 'success' | 'warning' | 'error'> = {
+  PENDING: 'warning', AWAITING_SECOND_TAP: 'info', APPROVED: 'success', EXECUTED: 'success', REJECTED: 'error', RETURNED: 'neutral', EXPIRED: 'neutral', CANCELLED: 'neutral', FAILED: 'error',
+  draft: 'warning', approved: 'success', rejected: 'error', finished: 'success', running: 'info', queued: 'neutral', failed: 'error', NEW: 'neutral', CONFIRMED: 'success',
+};
+export function StatusBadge({ status }: { status: string }) {
+  const { t } = useI18n();
+  const k = `ui.status.${status.toLowerCase()}`;
+  const label = t(k);
+  return <Badge label={label === k ? status : label} variant={STATUS[status] ?? 'neutral'} />;
+}
+
+/** «⇆ изменить в настройках» next to a threshold shown on another screen. */
+export function SettingLink({ k }: { k: string }) {
+  const { t } = useI18n(); const { nav } = useApp();
+  return <a className="setting-link" href={`#/settings/${k}`} onClick={(e) => { e.preventDefault(); nav('settings', k); }}>⇆ {t('ui.settings.change_link')}</a>;
+}
+
+export function fmtDate(v: string | Date | null | undefined, locale: string) {
+  if (!v) return '—';
+  return new Intl.DateTimeFormat(locale.startsWith('en') ? 'en-GB' : 'ru-RU', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Europe/Moscow' }).format(new Date(v));
+}
+
+/** Formats a setting value by its type (money, percent, duration…). */
+export function fmtSetting(v: unknown, type: string | undefined, i18n: { money: (n: number) => string; num: (n: number) => string; t: (k: string, v?: Record<string, unknown>) => string }) {
+  if (v === null || v === undefined) return '—';
+  switch (type) {
+    case 'money_minor': return i18n.money(Number(v));
+    case 'bps': return `${i18n.num(Number(v) / 100)} %`;
+    case 'duration_s': {
+      const s = Number(v);
+      if (s % 86400 === 0 && s >= 86400) return i18n.t('ui.unit.days', { n: s / 86400 });
+      if (s % 3600 === 0 && s >= 3600) return i18n.t('ui.unit.hours', { n: s / 3600 });
+      if (s % 60 === 0 && s >= 60) return i18n.t('ui.unit.minutes', { n: s / 60 });
+      return i18n.t('ui.unit.seconds', { n: s });
+    }
+    case 'bool': return v ? i18n.t('ui.common.yes') : i18n.t('ui.common.no');
+    case 'int': case 'decimal': return typeof v === 'number' ? i18n.num(v) : String(v);
+    default: return typeof v === 'string' ? v : JSON.stringify(v);
+  }
+}

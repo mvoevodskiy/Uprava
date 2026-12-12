@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Context, Hono } from 'hono';
-import { getDefinition, paramsHash, verifyTelegramInitData, verifyTotp, evaluateRatio, type SettingValue } from '@uprava/core';
+import { SETTINGS, getDefinition, paramsHash, verifyTelegramInitData, verifyTotp, evaluateRatio, totp, type SettingValue } from '@uprava/core';
 import * as D from '@uprava/db';
 import { DomainError, type Queryable } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
@@ -96,7 +96,11 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     return c.json({ token: s.token, expiresAt: s.expiresAt, channel: 'telegram_miniapp' });
   });
 
-  app.get('/api/v1/auth/me', (c) => { const a = c.get('actor'); return c.json({ kind: a.kind, id: a.id, channel: a.channel, locale: a.locale, readableCompanies: a.readable ?? null }); });
+  app.get('/api/v1/auth/me', async (c) => {
+    const a = c.get('actor');
+    const p = a.personId ? await D.getPerson(db, a.personId) : undefined;
+    return c.json({ kind: a.kind, id: a.id, channel: a.channel, locale: a.locale, personalLocale: p?.locale ?? null, displayName: p?.display_name ?? null, readableCompanies: a.readable ?? null });
+  });
   app.post('/api/v1/auth/logout', async (c) => { await D.revokeSession(db, c.get('actor').token); return c.json({ ok: true }); });
 
   async function checkTotp(personId: string, code: unknown): Promise<boolean> {
@@ -581,5 +585,78 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
       if ((e as { code?: string }).code === 'not_found') throw new DomainError('run.not_found', 404);
       throw e;
     }
+  });
+}
+
+/** Read models for the web cabinet and Mini App, plus dev-only helpers (active only when deps.dev is set). */
+export function registerUiRoutes(app: Hono<Env>, deps: Deps, now: () => Date): void {
+  const { db } = deps;
+  const requireDev = () => { if (!deps.dev) throw new DomainError('not_found', 404); return deps.dev; };
+
+  app.get('/api/v1/dev/accounts', (c) => c.json({ items: requireDev().accounts }));
+  app.post('/api/v1/dev/miniapp-login', async (c) => {
+    requireDev();
+    const b = await body(c);
+    const p = await D.loginWithPassword(db, str(b.personId, 'personId'), str(b.password, 'password'));
+    const ttl = await D.getSetting<number>(db, 'session.miniapp');
+    const s = await D.createSession(db, { personId: p.id, channel: 'telegram_miniapp', ttlSeconds: ttl, now: now() });
+    await D.appendAudit(db, { actorKind: p.is_owner ? 'owner' : 'observer', actorId: p.id, action: 'auth.login', objectType: 'session', channel: 'telegram_miniapp', payload: { dev: true } });
+    return c.json({ token: s.token, expiresAt: s.expiresAt, channel: 'telegram_miniapp' });
+  });
+  app.get('/api/v1/dev/totp', (c) => {
+    const dev = requireDev(); requireOwner(c.get('actor'));
+    const secret = dev.totpRef ? deps.secrets.get(dev.totpRef) : undefined;
+    if (!secret) throw new DomainError('not_found', 404);
+    return c.json({ code: totp(secret, now()) });
+  });
+
+  app.get('/api/v1/settings/definitions', (c) => c.json({ items: SETTINGS }));
+
+  app.get('/api/v1/runs', async (c) => {
+    requireOwner(c.get('actor'));
+    const rows = await D.listAudit(db, { objectType: 'run', limit: 100 });
+    const seen = new Set<string>();
+    const items = [];
+    for (const r of rows) {
+      if (r.action !== 'run.start' || !r.object_id || seen.has(r.object_id)) continue;
+      seen.add(r.object_id);
+      const h = await deps.exec.run.get(r.object_id as never).catch(() => undefined);
+      items.push({ runId: r.object_id, status: h?.status ?? 'unknown', companyId: r.company_id, agentId: (r.payload as { agentId?: string }).agentId ?? null, startedAt: r.occurred_at });
+    }
+    return c.json({ items });
+  });
+
+  app.get('/api/v1/treasury/invoices', async (c) => {
+    const a = c.get('actor');
+    const rows = await db.query<{ company_id: string }>('SELECT * FROM payment_invoices ORDER BY created_at DESC LIMIT 200');
+    return c.json({ items: rows.filter((r) => a.kind === 'owner' || (a.kind === 'observer' && a.readable?.includes(r.company_id))) });
+  });
+
+  /** Webhook tester (mock T-Bank only): builds a correctly signed notification and feeds it through the real webhook path. */
+  app.post('/api/v1/treasury/webhooks/tbank/simulate', async (c) => {
+    requireOwner(c.get('actor'));
+    const mock = deps.payments as unknown as { notification?: (id: string, status: string) => Record<string, unknown> };
+    if (typeof mock.notification !== 'function') throw new DomainError('not_found', 404);
+    const b = await body(c);
+    const inv = await D.one<{ provider_payment_id: string | null }>(db, 'SELECT provider_payment_id FROM payment_invoices WHERE id::text = $1', [str(b.invoiceId, 'invoiceId')]);
+    if (!inv?.provider_payment_id) throw new DomainError('not_found', 404);
+    const n = mock.notification(inv.provider_payment_id, optStr(b.status) ?? 'CONFIRMED');
+    const tampered = b.tamper === true ? { ...n, Amount: Number(n.Amount ?? 0) + 100 } : n;
+    const res = await app.request('/api/v1/treasury/webhooks/tbank', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(tampered) });
+    return c.json({ status: res.status, response: await res.text(), notification: { PaymentId: n.PaymentId, Status: n.Status, Amount: tampered.Amount } });
+  });
+
+  /** Constitution and company scope (read model for the cabinet and Mini App). */
+  app.get('/api/v1/constitution', async (c) => {
+    const a = c.get('actor');
+    const current = await D.one(db, `SELECT id, version, content, content_hash, status, decided_at FROM constitution_versions WHERE holding_id = $1 ORDER BY version DESC LIMIT 1`, [deps.holdingId]);
+    const companies = (await D.listCompanies(db)).filter((x) => a.kind === 'owner' || a.readable?.includes(x.id));
+    const scope = [];
+    for (const co of companies) {
+      scope.push({ id: co.id, name: co.name, slug: co.slug, role: co.role,
+        budgetMonthMinor: await D.resolveSetting(db, 'budget.month', { companyId: co.id }).then((r) => r.value).catch(() => null),
+        autonomy: await D.listAssignments(db, co.id) });
+    }
+    return c.json({ current: current ?? null, scope });
   });
 }
