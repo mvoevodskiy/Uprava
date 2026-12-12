@@ -26,6 +26,7 @@ import { Settings } from './pages/Settings';
 import { Dictionaries } from './pages/Dictionaries';
 import { AuditRuns } from './pages/AuditRuns';
 import { Constitution } from './pages/Constitution';
+import { TimezoneSelect } from './components/TimezoneSelect';
 
 const ruAstryx = Object.fromEntries(Object.entries(ruRaw).map(([k, v]) => [k, v.defaultMessage]));
 
@@ -74,16 +75,17 @@ export function Root() {
 
   const nav = useCallback((page: string, arg = '') => { location.hash = `/${page}${arg ? '/' + encodeURIComponent(arg) : ''}`; scrollTo(0, 0); }, []);
   const logout = async () => { await api('POST', 'auth/logout').catch(() => undefined); saveSession(null); setSession(null); setMe(null); };
-  const ctx = useMemo(() => me ? { me, nav, page: route.page, arg: route.arg, mini: MINI, isOwner: me.kind === 'owner', refreshCounts } : null, [me, nav, route, refreshCounts]);
+  const ctx = useMemo(() => me ? { me, setMe, nav, page: route.page, arg: route.arg, mini: MINI, isOwner: me.kind === 'owner', refreshCounts } : null, [me, nav, route, refreshCounts]);
 
-  const tools = <Tools mode={mode} setMode={setMode} onLogout={session ? logout : undefined} />;
+  const tools = <Tools mode={mode} setMode={setMode} onLogout={session ? logout : undefined} signedIn={!!(session && me)} />;
+  const miniTools = <Tools mode={mode} setMode={setMode} onLogout={session ? logout : undefined} tz={false} signedIn={!!(session && me)} />;
   let body: JSX.Element;
   if (!ready) body = <section className="boot" />;
   else if (!session || !ctx) body = <Login onSession={(s) => { saveSession(s); setSession(s); }} tools={tools} />;
   else {
     const Page = PAGES[route.page] ?? (route.page === 'menu' ? MobileMenu : Overview);
     body = <App.Provider value={ctx}>{MINI
-      ? <MiniShell pending={pending} tools={tools}><Page /></MiniShell>
+      ? <MiniShell pending={pending} tools={miniTools}><Page /></MiniShell>
       : <AppShell sideNav={<Nav pending={pending} />} contentPadding={8} variant="wash" height="auto"><VStack gap={0}><TopBar tools={tools} />{<Page key={route.page} />}</VStack></AppShell>}</App.Provider>;
   }
   return <InternationalizationProvider locale={locale === 'ru' ? 'ru-RU' : 'en-US'} messages={{ 'ru-RU': ruAstryx }}>
@@ -91,12 +93,13 @@ export function Root() {
   </InternationalizationProvider>;
 }
 
-function Tools({ mode, setMode, onLogout }: { mode: 'light' | 'dark'; setMode: (m: 'light' | 'dark') => void; onLogout?: () => void }) {
+function Tools({ mode, setMode, onLogout, tz = true, signedIn }: { mode: 'light' | 'dark'; setMode: (m: 'light' | 'dark') => void; onLogout?: () => void; tz?: boolean; signedIn?: boolean }) {
   const { t, locale, setLocale } = useI18n();
   return <HStack gap={2} vAlign="center" className="tools">
     <SegmentedControl value={locale} onChange={(v: string) => void setLocale(v, !!onLogout)} label={t('ui.top.language')} size="sm">
       <SegmentedControlItem value="ru" label="RU" /><SegmentedControlItem value="en" label="EN" />
     </SegmentedControl>
+    {tz && onLogout && !MINI && signedIn && <span className="tz-top"><TimezoneSelect compact /></span>}
     <Button label={mode === 'light' ? t('ui.top.dark') : t('ui.top.light')} isIconOnly variant="ghost" size="sm" data-testid="theme-toggle" icon={<Icon icon={mode === 'light' ? Moon : Sun} size="sm" />} onClick={() => setMode(mode === 'light' ? 'dark' : 'light')} />
     {onLogout && <Button label={t('ui.top.logout')} isIconOnly variant="ghost" size="sm" data-testid="logout" icon={<Icon icon={LogOut} size="sm" />} onClick={onLogout} />}
   </HStack>;
@@ -139,7 +142,8 @@ function MiniShell({ children, pending, tools }: { children: JSX.Element; pendin
 
 function MobileMenu() {
   const { t } = useI18n();
-  return <App.Consumer>{(c) => <VStack gap={2}>{NAV.slice(4).map((n) => <Card key={n.page} padding={4}><HStack gap={3} vAlign="center"><Icon icon={n.icon} size="md" color="accent" /><span className="grow"><Button label={t(n.key)} variant="ghost" onClick={() => c?.nav(n.page)} /></span></HStack></Card>)}</VStack>}</App.Consumer>;
+  return <App.Consumer>{(c) => <VStack gap={2}><Card padding={4}><TimezoneSelect /></Card>
+      {NAV.slice(4).map((n) => <Card key={n.page} padding={4}><HStack gap={3} vAlign="center"><Icon icon={n.icon} size="md" color="accent" /><span className="grow"><Button label={t(n.key)} variant="ghost" onClick={() => c?.nav(n.page)} /></span></HStack></Card>)}</VStack>}</App.Consumer>;
 }
 
 function Login({ onSession, tools }: { onSession: (s: Session) => void; tools: JSX.Element }) {

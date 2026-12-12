@@ -11,7 +11,7 @@ export type SettingScope = 'global' | 'company' | 'user';
 export type RiskDirection = 'increase' | 'decrease' | 'change' | 'none';
 export type SettingValueType =
   | 'int' | 'money_minor' | 'bps' | 'duration_s' | 'decimal' | 'bool' | 'enum'
-  | 'time_list' | 'time_range' | 'string' | 'locale' | 'locale_list';
+  | 'time_list' | 'time_range' | 'string' | 'locale' | 'locale_list' | 'timezone';
 
 export type TimeRange = { start: string; end: string };
 export type SettingValue = number | string | boolean | string[] | TimeRange | null;
@@ -125,6 +125,9 @@ export const SETTINGS: readonly SettingDefinition[] = [
   def('i18n', 'i18n.user_override', 'bool', true),
   def('i18n', 'i18n.locale', 'locale', null, { scope: 'user', nullable: true }),
   def('i18n', 'i18n.editors', 'enum', 'owner_only', { enumValues: ['owner_only'], ...riskyAny }),
+  // Time zone, parallel to language (Δ10.8): personal if set, else the portal default.
+  def('i18n', 'i18n.timezone', 'timezone', 'Europe/Moscow'),
+  def('i18n', 'i18n.user_timezone', 'timezone', null, { scope: 'user', nullable: true }),
   // Система
   def('system', 'settings.editors', 'enum', 'owner_only', { enumValues: ['owner_only'], ...riskyAny }),
   def('system', 'audit.retention', 'duration_s', 5 * 365 * D, { min: 365 * D, ...riskyDown }),

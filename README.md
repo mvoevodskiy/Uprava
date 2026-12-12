@@ -21,6 +21,8 @@ db/
                                 i18n_dictionaries + i18n_entries + i18n_audit, role_documents (+ versions),
                                 constitution_versions
   migrations/002_settings_seed.sql  СГЕНЕРИРОВАН из реестра настроек (pnpm gen:seed)
+  migrations/004_timezones.sql    часовой пояс: тип `timezone` в настройках, `i18n.timezone` (портал, Europe/Moscow),
+                                `i18n.user_timezone` (личный, пусто = портал)
   migrations/003_sessions_and_hardening.sql  сессии (хранится только SHA-256 токена), номера карточек D-0001,
                                 утверждённый текст словаря, хэш аудита в UTC (проверяется с любого соединения)
   test/migrations.test.ts       применяет миграции в PGlite (PostgreSQL в WASM) и проверяет инварианты
@@ -123,6 +125,7 @@ pnpm e2e                  # после pnpm build: поднимает API и vit
 | словари | `GET/PUT /i18n/languages[/:locale]`, `PUT /i18n/me/language`, `GET /i18n/dictionaries/:locale`, `GET /i18n/entries`, `PUT /i18n/entries/:locale/:key`, `POST …/approve`, `POST …/reject`, `GET /i18n/audit`, `GET /i18n/export`, `POST /i18n/import` (json/csv/xliff) |
 | аудит | `GET /audit`, `GET /audit/verify` |
 | запуски | `GET /runs`, `POST /runs`, `GET /runs/:id` (через `ExecutionPort`; сейчас `MockExecutionAdapter`) |
+| часовой пояс | `PUT /api/v1/i18n/me/timezone` `{timezone}` (владелец и наблюдатель; `null` — по умолчанию портала); `GET /auth/me` → `timezone`, `effectiveTimezone` |
 | для кабинета | `GET /settings/definitions`, `GET /treasury/invoices`, `POST /treasury/webhooks/tbank/simulate` (тестер, только мок), `GET /constitution` |
 | только dev | `GET /dev/accounts`, `POST /dev/miniapp-login`, `GET /dev/totp` — 404, если сервер запущен без `UPRAVA_DEV_SEED=1` |
 

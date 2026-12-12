@@ -383,7 +383,7 @@ CREATE TABLE owner_payouts (
 CREATE TABLE system_settings (
   key             text PRIMARY KEY CHECK (key ~ '^[a-z0-9_]+(\.[a-z0-9_]+)+$'),
   section         text NOT NULL,
-  value_type      text NOT NULL CHECK (value_type IN ('int','money_minor','bps','duration_s','decimal','bool','enum','time_list','time_range','string','locale','locale_list')),
+  value_type      text NOT NULL CHECK (value_type IN ('int','money_minor','bps','duration_s','decimal','bool','enum','time_list','time_range','string','locale','locale_list','timezone')),
   scope           setting_scope NOT NULL,
   risky           boolean NOT NULL DEFAULT false,
   risk_direction  risk_direction NOT NULL DEFAULT 'none',

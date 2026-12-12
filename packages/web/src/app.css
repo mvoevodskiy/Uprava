@@ -31,3 +31,5 @@ body { font-family: var(--font-family-body); background: var(--color-background-
   .g-2, .g-3, .g-4 { grid-template-columns: 1fr !important; }
   .page-head { flex-wrap: wrap; }
 }
+.tz-top { min-width: 220px; }
+.tz-compact .tz-select, .tz-compact { font-size: var(--font-size-sm); }

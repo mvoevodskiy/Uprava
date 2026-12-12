@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SETTINGS, SettingsService, SettingsError, getDefinition, raisesRisk, validateValue } from '../src/index';
+import { SETTINGS, SettingsService, SettingsError, getDefinition, raisesRisk, validateValue, isIanaTimeZone } from '../src/index';
 
 const owner = { kind: 'owner' as const, id: 'owner-1' };
 const observer = { kind: 'observer' as const, id: 'obs-1' };
@@ -115,5 +115,17 @@ describe('settings resolver', () => {
     expect(() => s.change(owner, { key: 'digest.times', scope: 'global' }, ['25:00'], 'web')).toThrow(/HH:MM/);
     expect(() => s.change(owner, { key: 'repo.hosting.default', scope: 'company', companyId: 'a' }, 'bitbucket', 'web')).toThrow(/one of/);
     expect(s.change(owner, { key: 'repo.hosting.default', scope: 'company', companyId: 'a' }, 'gitlab', 'web').status).toBe('applied');
+  });
+});
+
+describe('time zone settings (Δ10.8)', () => {
+  it('portal default and personal time zone accept only IANA names', () => {
+    const portal = getDefinition('i18n.timezone');
+    expect(portal).toMatchObject({ type: 'timezone', scope: 'global', default: 'Europe/Moscow' });
+    expect(getDefinition('i18n.user_timezone')).toMatchObject({ type: 'timezone', scope: 'user', nullable: true });
+    for (const ok of ['Europe/Moscow', 'UTC', 'Asia/Vladivostok', 'America/Argentina/Buenos_Aires']) expect(() => validateValue(portal, ok)).not.toThrow();
+    for (const bad of ['Mars/Olympus', '+03:00', 'MSK', '', 3 as unknown as string]) expect(() => validateValue(portal, bad)).toThrow();
+    expect(() => validateValue(getDefinition('i18n.user_timezone'), null)).not.toThrow(); // null = portal default
+    expect(isIanaTimeZone('Europe/Moscow')).toBe(true);
   });
 });

@@ -64,6 +64,8 @@ INSERT INTO system_settings (key, section, value_type, scope, risky, risk_direct
   ('i18n.user_override', 'i18n', 'bool', 'global', false, 'none', 'true'::jsonb, NULL, NULL, NULL),
   ('i18n.locale', 'i18n', 'locale', 'user', false, 'none', NULL, NULL, NULL, NULL),
   ('i18n.editors', 'i18n', 'enum', 'global', true, 'change', '"owner_only"'::jsonb, NULL, NULL, '["owner_only"]'::jsonb),
+  ('i18n.timezone', 'i18n', 'timezone', 'global', false, 'none', '"Europe/Moscow"'::jsonb, NULL, NULL, NULL),
+  ('i18n.user_timezone', 'i18n', 'timezone', 'user', false, 'none', NULL, NULL, NULL, NULL),
   ('settings.editors', 'system', 'enum', 'global', true, 'change', '"owner_only"'::jsonb, NULL, NULL, '["owner_only"]'::jsonb),
   ('audit.retention', 'system', 'duration_s', 'global', true, 'decrease', '157680000'::jsonb, '31536000'::jsonb, NULL, NULL)
 ON CONFLICT (key) DO UPDATE SET section = EXCLUDED.section, value_type = EXCLUDED.value_type, scope = EXCLUDED.scope,

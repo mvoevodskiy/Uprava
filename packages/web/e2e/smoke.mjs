@@ -90,6 +90,18 @@ try {
     await page.getByTestId('theme-toggle').click();
     await page.locator('section.app.mode-light').waitFor();
   });
+  await step('time zone: portal default, personal override, back to portal', async () => {
+    await page.goto(`${BASE}/#/audit`);
+    await page.locator('table').getByText(/GMT\+3/).first().waitFor();
+    const tz = () => page.locator('[data-testid="timezone-select"]').first();
+    await tz().click();
+    await page.getByRole('option', { name: /Asia\/Vladivostok/ }).first().click();
+    await page.locator('table').getByText(/GMT\+10/).first().waitFor();
+    await page.screenshot({ path: `${shots}/5-desktop-audit-vladivostok-tz.png`, fullPage: false });
+    await tz().click();
+    await page.getByRole('option', { name: /По умолчанию портала/ }).first().click();
+    await page.locator('table').getByText(/GMT\+3/).first().waitFor();
+  });
   await step('audit chain verify', async () => {
     await page.goto(`${BASE}/#/audit`);
     await page.getByTestId('verify').click();

@@ -11,9 +11,10 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { ErrorBanner, PageHead, StatusBadge, fmtDate, useAction, useApp, useLoad } from '../ui';
+import { ErrorBanner, PageHead, StatusBadge, useAction, useApp, useLoad , useFmtDate } from '../ui';
 
 export function Dictionaries() {
+  const fmtDate = useFmtDate();
   const { t, locale } = useI18n(); const { isOwner } = useApp();
   const langs = useLoad<{ items: any[]; portalDefault: string }>('i18n/languages');
   const [loc, setLoc] = useState('en');
@@ -67,7 +68,7 @@ export function Dictionaries() {
       </VStack></Card>
     </Grid>
     <Card padding={5}><VStack gap={2}><Heading level={3}>{t('ui.dict.audit')}</Heading>
-      {(log.data?.items ?? []).slice(0, 15).map((x: any, i: number) => <HStack key={i} gap={3} hAlign="between"><Text type="code">{x.key}</Text><Text type="supporting">{x.old_status ?? '∅'} → {x.new_status} · {x.actor ?? x.changed_by ?? ''} · {fmtDate(x.created_at ?? x.at, locale)}</Text></HStack>)}
+      {(log.data?.items ?? []).slice(0, 15).map((x: any, i: number) => <HStack key={i} gap={3} hAlign="between"><Text type="code">{x.key}</Text><Text type="supporting">{x.old_status ?? '∅'} → {x.new_status} · {x.actor ?? x.changed_by ?? ''} · {fmtDate(x.created_at ?? x.at)}</Text></HStack>)}
     </VStack></Card>
   </VStack>;
 }

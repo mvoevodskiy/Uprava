@@ -9,3 +9,4 @@ export * from './cards';
 export * from './treasury';
 export * from './i18n';
 export * from './people';
+export * from './timezone';

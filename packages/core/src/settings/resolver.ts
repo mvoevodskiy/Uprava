@@ -86,6 +86,9 @@ export function validateValue(d: SettingDefinition, v: SettingValue): void {
     case 'locale_list':
       if (!Array.isArray(v) || v.length === 0 || !v.every((x) => LOCALE.test(x))) bad('non-empty locale list expected');
       return;
+    case 'timezone':
+      if (typeof v !== 'string' || !isIanaTimeZone(v)) bad('IANA time zone expected');
+      return;
     case 'time_list':
       if (!Array.isArray(v) || v.length === 0 || !v.every((x) => TIME.test(x))) bad('HH:MM list expected');
       return;
@@ -270,4 +273,10 @@ export class SettingsService {
       oldValue, newValue: v, raisesRisk: raised, cardId, rollbackOf, actorId, via, at: this.clock().toISOString(),
     });
   }
+}
+
+/** A zone name accepted by Intl (e.g. Europe/Moscow, UTC); offsets like +03:00 are not names and are rejected. */
+export function isIanaTimeZone(v: unknown): boolean {
+  if (typeof v !== 'string' || !v || /^[+-]/.test(v)) return false;
+  try { new Intl.DateTimeFormat('en-US', { timeZone: v }); return true; } catch { return false; }
 }

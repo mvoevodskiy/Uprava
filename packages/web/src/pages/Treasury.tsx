@@ -11,9 +11,10 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { ErrorBanner, PageHead, StatusBadge, fmtDate, useAction, useApp, useLoad } from '../ui';
+import { ErrorBanner, PageHead, StatusBadge, useAction, useApp, useLoad , useFmtDate } from '../ui';
 
 export function Treasury() {
+  const fmtDate = useFmtDate();
   const { t, money, locale } = useI18n(); const { isOwner } = useApp();
   const bal = useLoad<{ items: any[]; balanced: boolean }>('treasury/balances');
   const ledger = useLoad<{ items: any[] }>(isOwner ? 'treasury/ledger' : null);
@@ -40,7 +41,7 @@ export function Treasury() {
     ]} /></Card>
     {isOwner && <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.treasury.ledger')}</Heading>
       <Table idKey="id" data={ledger.data?.items ?? []} columns={[
-        { key: 'k', header: t('ui.treasury.tx'), width: proportional(1), renderCell: (x: any) => <VStack gap={0}><Text type="label">{t(`ui.tx_kind.${x.kind}`)}</Text><Text type="supporting">{fmtDate(x.created_at, locale)}</Text></VStack> },
+        { key: 'k', header: t('ui.treasury.tx'), width: proportional(1), renderCell: (x: any) => <VStack gap={0}><Text type="label">{t(`ui.tx_kind.${x.kind}`)}</Text><Text type="supporting">{fmtDate(x.created_at)}</Text></VStack> },
         { key: 'e', header: t('ui.treasury.entries'), width: proportional(2), renderCell: (x: any) => <VStack gap={0}>{(x.entries ?? []).map((e: any, i: number) => <HStack key={i} hAlign="between" gap={3}><Text type="supporting">{accName(e.account_id)}</Text><Text type="code" color={e.amount_minor < 0 ? 'secondary' : 'primary'}>{e.amount_minor > 0 ? '+' : ''}{money(e.amount_minor)}</Text></HStack>)}</VStack> },
         { key: 'p', header: '', width: pixel(140), renderCell: (x: any) => <Button label={t('ui.treasury.check_payout')} size="sm" variant="ghost" onClick={() => void act.run(async () => setElig({ tx: x.id, ...(await api('GET', `treasury/payouts/eligibility?transactionId=${x.id}`)) }))} /> },
       ]} />

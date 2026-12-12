@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { Banner } from '@astryxdesign/core/Banner';
@@ -7,8 +7,8 @@ import { Spinner } from '@astryxdesign/core/Spinner';
 import { ApiError, api } from './api';
 import { useI18n } from './i18n';
 
-export interface Me { kind: 'owner' | 'observer' | 'agent'; id: string; channel: string; locale: string; personalLocale: string | null; displayName: string | null }
-export interface AppCtx { me: Me; nav: (page: string, arg?: string) => void; page: string; arg: string; mini: boolean; isOwner: boolean; refreshCounts: () => void }
+export interface Me { kind: 'owner' | 'observer' | 'agent'; id: string; channel: string; locale: string; personalLocale: string | null; displayName: string | null; timezone: string | null; effectiveTimezone: string }
+export interface AppCtx { me: Me; setMe: (m: Me) => void; nav: (page: string, arg?: string) => void; page: string; arg: string; mini: boolean; isOwner: boolean; refreshCounts: () => void }
 export const App = createContext<AppCtx | null>(null);
 export function useApp(): AppCtx { const c = useContext(App); if (!c) throw new Error('App context missing'); return c; }
 
@@ -70,9 +70,22 @@ export function SettingLink({ k }: { k: string }) {
   return <a className="setting-link" href={`#/settings/${k}`} onClick={(e) => { e.preventDefault(); nav('settings', k); }}>⇆ {t('ui.settings.change_link')}</a>;
 }
 
-export function fmtDate(v: string | Date | null | undefined, locale: string) {
-  if (!v) return '—';
-  return new Intl.DateTimeFormat(locale.startsWith('en') ? 'en-GB' : 'ru-RU', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Europe/Moscow' }).format(new Date(v));
+/** Short zone label in the user's language, e.g. «GMT+3» / «GMT+10». */
+export function zoneLabel(timeZone: string, locale: string, at: Date = new Date()): string {
+  try { return new Intl.DateTimeFormat(locale.startsWith('en') ? 'en-GB' : 'ru-RU', { timeZone, timeZoneName: 'short' }).formatToParts(at).find((p) => p.type === 'timeZoneName')?.value ?? timeZone; }
+  catch { return timeZone; }
+}
+
+/** Timestamps in the viewer's effective time zone (personal, else portal default) with the zone label. */
+export function useFmtDate(): (v: string | Date | null | undefined) => string {
+  const { locale } = useI18n();
+  const tz = useContext(App)?.me.effectiveTimezone ?? 'UTC';
+  return useCallback((v: string | Date | null | undefined) => {
+    if (!v) return '—';
+    const d = new Date(v);
+    try { return `${new Intl.DateTimeFormat(locale.startsWith('en') ? 'en-GB' : 'ru-RU', { dateStyle: 'short', timeStyle: 'medium', timeZone: tz }).format(d)} ${zoneLabel(tz, locale, d)}`; }
+    catch { return d.toISOString(); }
+  }, [locale, tz]);
 }
 
 /** Formats a setting value by its type (money, percent, duration…). */

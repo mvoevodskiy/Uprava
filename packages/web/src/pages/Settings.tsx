@@ -11,7 +11,7 @@ import { TabList, Tab } from '@astryxdesign/core/TabList';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { ErrorBanner, PageHead, fmtDate, fmtSetting, useAction, useApp, useLoad } from '../ui';
+import { ErrorBanner, PageHead, fmtSetting, useAction, useApp, useLoad , useFmtDate } from '../ui';
 
 /** Editable text ⇄ stored value: money in rubles, bps in percent, other numbers as-is. */
 function toInput(v: unknown, type?: string) {
@@ -95,6 +95,7 @@ function CompanyTab() {
 }
 
 function History() {
+  const fmtDate = useFmtDate();
   const { t, locale } = useI18n(); const { isOwner, nav, refreshCounts } = useApp();
   const h = useLoad<{ items: any[] }>(isOwner ? 'settings/history' : null);
   const act = useAction(); const [res, setRes] = useState<any>(null);
@@ -104,7 +105,7 @@ function History() {
     {res?.status === 'applied' && <Banner status="success" title={t('ui.settings.applied')} />}
     <ErrorBanner error={act.error ?? h.error} />
     <Card padding={0}><Table idKey="id" data={h.data?.items ?? []} columns={[
-      { key: 'k', header: t('ui.settings.key'), width: proportional(1.2), renderCell: (x: any) => <VStack gap={0}><Text type="code">{x.key}</Text><Text type="supporting">{fmtDate(x.created_at ?? x.changed_at, locale)}</Text></VStack> },
+      { key: 'k', header: t('ui.settings.key'), width: proportional(1.2), renderCell: (x: any) => <VStack gap={0}><Text type="code">{x.key}</Text><Text type="supporting">{fmtDate(x.created_at ?? x.changed_at)}</Text></VStack> },
       { key: 'v', header: t('ui.settings.change'), width: proportional(1.2), renderCell: (x: any) => <Text type="code">{JSON.stringify(x.old_value)} → {JSON.stringify(x.new_value)}</Text> },
       { key: 'r', header: t('ui.settings.risk'), width: pixel(140), renderCell: (x: any) => x.raises_risk ? <Badge label={t('ui.settings.raises')} variant="warning" /> : <Text type="supporting">—</Text> },
       { key: 'x', header: '', width: pixel(140), renderCell: (x: any) => <Button label={t('ui.settings.rollback')} size="sm" variant="secondary" onClick={() => void act.run(async () => { setRes(await api('POST', `settings/history/${x.id}/rollback`)); h.reload(); refreshCounts(); })} /> },

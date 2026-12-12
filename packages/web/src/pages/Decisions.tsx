@@ -11,7 +11,7 @@ import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList'
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { ErrorBanner, Loading, PageHead, SettingLink, StatusBadge, fmtDate, fmtSetting, useAction, useApp, useLoad } from '../ui';
+import { ErrorBanner, Loading, PageHead, SettingLink, StatusBadge, fmtSetting, useAction, useApp, useLoad , useFmtDate } from '../ui';
 
 export function Decisions() {
   const { arg } = useApp();
@@ -19,6 +19,7 @@ export function Decisions() {
 }
 
 function Queue() {
+  const fmtDate = useFmtDate();
   const { t, money, locale } = useI18n(); const { nav, isOwner } = useApp();
   const [status, setStatus] = useState('PENDING');
   const cards = useLoad<{ items: any[] }>(`cards${status === 'all' ? '' : `?status=${status}`}`, [status]);
@@ -31,7 +32,7 @@ function Queue() {
     <Card padding={0}>{cards.loading ? <Loading /> : <Table hasHover idKey="id" data={cards.data?.items ?? []} columns={[
       { key: 'code', header: t('ui.decisions.col_card'), width: proportional(1.6), renderCell: (c: any) => <button className="row-btn" onClick={() => nav('decisions', c.id)} data-testid="card-row"><VStack gap={0}><HStack gap={2}><Text type="code" color="secondary">{c.code}</Text><Text type="label">{t(`ui.card_type.${c.card_type}`)}</Text></HStack><Text type="supporting">{c.action_class}</Text></VStack></button> },
       { key: 'amount', header: t('ui.decisions.col_amount'), width: pixel(170), renderCell: (c: any) => <HStack gap={2}><Text type="label">{c.amount_minor != null ? money(c.amount_minor) : '—'}</Text>{c.requires_totp && <Badge label="TOTP" variant="warning" />}</HStack> },
-      { key: 'expires', header: t('ui.decisions.col_expires'), width: pixel(190), renderCell: (c: any) => <Text type="supporting">{fmtDate(c.expires_at, locale)}</Text> },
+      { key: 'expires', header: t('ui.decisions.col_expires'), width: pixel(190), renderCell: (c: any) => <Text type="supporting">{fmtDate(c.expires_at)}</Text> },
       { key: 'status', header: t('ui.decisions.col_status'), width: pixel(130), renderCell: (c: any) => <StatusBadge status={c.status} /> },
     ]} />}</Card>
     {cards.data?.items.length === 0 && <Text type="supporting">{t('ui.decisions.empty')}</Text>}
@@ -39,7 +40,7 @@ function Queue() {
       <HStack hAlign="between" vAlign="center"><Heading level={3}>{t('ui.rules.title')}</Heading><SettingLink k="rule.ttl" /></HStack>
       {rules.data?.items.length === 0 && <Text type="supporting">{t('ui.rules.empty')}</Text>}
       {rules.data?.items.map((r) => <HStack key={r.id} hAlign="between" vAlign="center" gap={3}>
-        <VStack gap={0}><Text type="label">{r.action_type} · {r.max_amount_minor != null ? money(r.max_amount_minor) : '—'}</Text><Text type="supporting">{t('ui.rules.until', { date: fmtDate(r.expires_at, locale) })}{r.revoked_at ? ` · ${t('ui.rules.revoked')}` : ''}</Text></VStack>
+        <VStack gap={0}><Text type="label">{r.action_type} · {r.max_amount_minor != null ? money(r.max_amount_minor) : '—'}</Text><Text type="supporting">{t('ui.rules.until', { date: fmtDate(r.expires_at) })}{r.revoked_at ? ` · ${t('ui.rules.revoked')}` : ''}</Text></VStack>
         {!r.revoked_at && isOwner && <Button label={t('ui.rules.revoke')} size="sm" variant="secondary" onClick={() => void act.run(async () => { await api('DELETE', `rules/${r.id}`); rules.reload(); })} />}
       </HStack>)}
       <ErrorBanner error={act.error ?? rules.error} />
@@ -54,6 +55,7 @@ function useCountdown(deadline: string | null) {
 }
 
 function CardDetail({ id }: { id: string }) {
+  const fmtDate = useFmtDate();
   const i18n = useI18n(); const { t, money, locale } = i18n; const { nav, isOwner, me, refreshCounts } = useApp();
   const card = useLoad<any>(`cards/${id}`, [id]);
   const defs = useLoad<{ items: any[] }>('settings/definitions');
@@ -83,9 +85,9 @@ function CardDetail({ id }: { id: string }) {
       {c.amount_minor != null && <Text type="display-3">{money(c.amount_minor)}</Text>}
       {c.params?.target?.key && <Text type="large">{c.params.target.key}: {fmtSetting(c.params.from, settingType, i18n)} → {fmtSetting(c.params.to, settingType, i18n)}</Text>}
       <MetadataList columns={2}>
-        <MetadataListItem label={t('ui.decisions.created')}>{fmtDate(c.created_at, locale)}</MetadataListItem>
-        <MetadataListItem label={t('ui.decisions.expires')}>{fmtDate(c.expires_at, locale)}</MetadataListItem>
-        <MetadataListItem label={t('ui.decisions.decided')}>{c.decided_at ? `${fmtDate(c.decided_at, locale)} · ${c.decided_via ?? ''}` : '—'}</MetadataListItem>
+        <MetadataListItem label={t('ui.decisions.created')}>{fmtDate(c.created_at)}</MetadataListItem>
+        <MetadataListItem label={t('ui.decisions.expires')}>{fmtDate(c.expires_at)}</MetadataListItem>
+        <MetadataListItem label={t('ui.decisions.decided')}>{c.decided_at ? `${fmtDate(c.decided_at)} · ${c.decided_via ?? ''}` : '—'}</MetadataListItem>
         <MetadataListItem label={t('ui.decisions.params_hash')}><Text type="code">{String(c.params_hash).slice(0, 16)}…</Text></MetadataListItem>
       </MetadataList>
       <VStack gap={1}><Text type="label">{t('ui.decisions.frozen_params')}</Text><pre className="params" data-testid="frozen-params">{JSON.stringify(c.params, null, 2)}</pre></VStack>
@@ -104,7 +106,7 @@ function CardDetail({ id }: { id: string }) {
       {(c.status === 'APPROVED' || c.status === 'EXECUTED') && isOwner && c.action_class !== 'setting.change' && !rule && <HStack gap={2} vAlign="center" wrap="wrap">
         <Button label={t('ui.decisions.always_allow')} variant="secondary" onClick={() => void act.run(async () => setRule(await api('POST', `cards/${c.id}/always-allow`, { maxAmountMinor: c.amount_minor ?? undefined })))} data-testid="always-allow" />
         <Text type="supporting">{t('ui.decisions.always_allow_hint')}</Text><SettingLink k="rule.ttl" /></HStack>}
-      {rule && <Banner status="success" title={t('ui.rules.created', { date: fmtDate(rule.expires_at, locale) })} />}
+      {rule && <Banner status="success" title={t('ui.rules.created', { date: fmtDate(rule.expires_at) })} />}
       <ErrorBanner error={act.error} />
     </VStack></Card>
   </VStack>;

@@ -99,7 +99,9 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   app.get('/api/v1/auth/me', async (c) => {
     const a = c.get('actor');
     const p = a.personId ? await D.getPerson(db, a.personId) : undefined;
-    return c.json({ kind: a.kind, id: a.id, channel: a.channel, locale: a.locale, personalLocale: p?.locale ?? null, displayName: p?.display_name ?? null, readableCompanies: a.readable ?? null });
+    const tz = await D.resolveTimezone(db, a.personId);
+    return c.json({ kind: a.kind, id: a.id, channel: a.channel, locale: a.locale, personalLocale: p?.locale ?? null, displayName: p?.display_name ?? null, readableCompanies: a.readable ?? null,
+      timezone: tz.timezone, effectiveTimezone: tz.effectiveTimezone, timezoneSource: tz.source });
   });
   app.post('/api/v1/auth/logout', async (c) => { await D.revokeSession(db, c.get('actor').token); return c.json({ ok: true }); });
 
@@ -509,6 +511,16 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     await D.setUserLanguage(db, a.personId, typeof locale === 'string' ? locale : null);
     return c.json({ ok: true, locale: locale ?? null });
   });
+  /** Personal time zone (owner and observer alike); null = «По умолчанию портала». */
+  app.put('/api/v1/i18n/me/timezone', async (c) => {
+    const a = c.get('actor');
+    if (!a.personId || (a.kind !== 'owner' && a.kind !== 'observer')) throw new DomainError('auth.owner_only', 403);
+    const tz = (await body(c)).timezone;
+    if (tz !== null && typeof tz !== 'string') throw new DomainError('timezone.invalid', 422, { timezone: null });
+    const r = await db.tx((q) => D.setUserTimezone(q, { id: a.personId!, kind: a.kind as 'owner' | 'observer', channel: a.channel }, tz));
+    return c.json({ ok: true, ...r });
+  });
+  app.get('/api/v1/i18n/me/timezone', async (c) => c.json(await D.resolveTimezone(db, c.get('actor').personId)));
   app.get('/api/v1/i18n/dictionaries/:locale', async (c) => c.json(await D.dictionary(db, c.req.param('locale'))));
   app.get('/api/v1/i18n/entries', async (c) => c.json({ items: await D.listEntries(db, { locale: c.req.query('locale'), status: c.req.query('status') }) }));
   app.put('/api/v1/i18n/entries/:locale/:key', async (c) => {
