@@ -110,7 +110,7 @@ export const SETTINGS: readonly SettingDefinition[] = [
   def('rights', 'grant.observer.ttl', 'duration_s', 30 * D, { min: D, ...riskyUp }),
   def('rights', 'secrets.rotation', 'duration_s', 90 * D, { min: D, ...riskyUp }),
   // Цех (Δ8.7)
-  def('workshop', 'repo.hosting.default', 'enum', 'gitflic', { scope: 'company', enumValues: ['gitflic', 'github', 'gitlab'] }),
+  def('workshop', 'repo.hosting.default', 'enum', 'gitflic', { scope: 'company', enumValues: ['gitflic', 'gitflic_cloud', 'gitflic_self_hosted', 'gitlab', 'gitlab_self_hosted', 'github'] }),
   def('workshop', 'merge.reviews', 'int', 2, { scope: 'company', min: 1, ...riskyDown }),
   def('workshop', 'qa.coverage.min', 'bps', 8_000, { scope: 'company', min: 0, max: 10_000, ...riskyDown }),
   def('workshop', 'preview.max', 'int', 3, { min: 1 }),

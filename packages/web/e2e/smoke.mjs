@@ -18,6 +18,8 @@ async function waitFor(url, ms = 60000) {
   throw new Error(`timeout waiting for ${url}`);
 }
 const results = [];
+let allow422 = false; // set only around a deliberately rejected request
+const expect2 = (ok, what) => { if (!ok) throw new Error(`expected: ${what}`); };
 const step = async (name, f) => { const t0 = Date.now(); await f(); results.push(`✓ ${name} (${Date.now() - t0} ms)`); console.log(`✓ ${name}`); };
 
 let browser;
@@ -29,7 +31,7 @@ try {
   await waitFor(BASE);
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const watch = (page, tag) => {
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(`[${tag}] console: ${m.text()}`); });
+    page.on('console', (m) => { if (m.type() === 'error' && !(allow422 && /status of 422/.test(m.text()))) errors.push(`[${tag}] console: ${m.text()}`); });
     page.on('pageerror', (e) => errors.push(`[${tag}] pageerror: ${e.message}`));
   };
 
@@ -101,6 +103,29 @@ try {
     await tz().click();
     await page.getByRole('option', { name: /По умолчанию портала/ }).first().click();
     await page.locator('table').getByText(/GMT\+3/).first().waitFor();
+  });
+  await step('models & subscriptions: seeded Grok + templates, add a second Grok instance', async () => {
+    await page.goto(`${BASE}/#/providers`);
+    await page.getByRole('heading', { name: 'Модели и подписки' }).first().waitFor();
+    await page.locator('table').getByText('Grok Build (подписка)').waitFor();
+    await page.locator('table').getByText('Qwen — шаблон').waitFor();
+    await page.locator('table').getByText('отключён').first().waitFor();
+    await page.getByRole('textbox', { name: 'Код' }).fill('grok-team-b');
+    await page.getByRole('textbox', { name: 'Название', exact: true }).fill('Grok — команда Б');
+    await page.getByRole('textbox', { name: 'Ссылка на секрет' }).fill('sk-THIS-IS-A-RAW-KEY-1234567890');
+    allow422 = true;
+    await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+    await page.getByText(/Похоже на сам секрет/).first().waitFor();
+    allow422 = false;
+    await page.getByRole('textbox', { name: 'Ссылка на секрет' }).fill('vault://grok/team-b');
+    await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+    await page.locator('table').getByText('grok-team-b').waitFor();
+    expect2(await page.locator('table').getByText('Grok Build', { exact: true }).count() >= 2, 'two grok_build instances');
+    await page.screenshot({ path: `${shots}/6-desktop-providers.png`, fullPage: true });
+    await page.goto(`${BASE}/#/companies`);
+    await page.getByText('Репозитории', { exact: true }).first().click();
+    await page.locator('table').getByText('GitFlic Self-Hosted').first().waitFor();
+    await page.locator('table').getByText('https://git.vega.local').first().waitFor();
   });
   await step('audit chain verify', async () => {
     await page.goto(`${BASE}/#/audit`);

@@ -125,13 +125,19 @@ pnpm e2e                  # после pnpm build: поднимает API и vit
 | словари | `GET/PUT /i18n/languages[/:locale]`, `PUT /i18n/me/language`, `GET /i18n/dictionaries/:locale`, `GET /i18n/entries`, `PUT /i18n/entries/:locale/:key`, `POST …/approve`, `POST …/reject`, `GET /i18n/audit`, `GET /i18n/export`, `POST /i18n/import` (json/csv/xliff) |
 | аудит | `GET /audit`, `GET /audit/verify` |
 | запуски | `GET /runs`, `POST /runs`, `GET /runs/:id` (через `ExecutionPort`; сейчас `MockExecutionAdapter`) |
+| модели и подписки | `GET/POST /providers`, `GET/PUT/DELETE /providers/:id` (DELETE = отключить), `GET/POST /agents/:id/providers`, `DELETE /agents/:id/providers/:providerId`. Несколько экземпляров одного типа (`grok_build`, `cursor_agent`, `codex`, `claude`, `qwen`, `openai_compatible`); доступ `subscription` / `cli_profile` / `api_key`; только `secretRef` (vault://…, env:…), значения похожие на ключ отклоняются; запись — владелец, наблюдатель — чтение |
+| хостинг репозиториев | `hosting`: `gitflic_cloud`, `gitflic_self_hosted`, `gitlab_self_hosted`, `github` (+ старые `gitflic`/`gitlab`); для self-hosted обязателен `baseUrl`, хост SSH-адреса должен с ним совпадать |
 | часовой пояс | `PUT /api/v1/i18n/me/timezone` `{timezone}` (владелец и наблюдатель; `null` — по умолчанию портала); `GET /auth/me` → `timezone`, `effectiveTimezone` |
 | для кабинета | `GET /settings/definitions`, `GET /treasury/invoices`, `POST /treasury/webhooks/tbank/simulate` (тестер, только мок), `GET /constitution` |
 | только dev | `GET /dev/accounts`, `POST /dev/miniapp-login`, `GET /dev/totp` — 404, если сервер запущен без `UPRAVA_DEV_SEED=1` |
 
 Без входа доступны только `GET /i18n/dictionaries/:locale` и `GET /i18n/languages` (утверждённые тексты для экрана входа).
 
-Пока моки: Т-Банк (`MockTBankAdapter`), слой исполнения (`MockExecutionAdapter`), хранилище секретов (в памяти).
+Пока моки: Т-Банк (`MockTBankAdapter`), хранилище секретов (в памяти). Слой исполнения: по умолчанию `MockExecutionAdapter`;
+`UPRAVA_EXEC_ADAPTER=paperclip` включает `PaperclipExecutionAdapter` (`PAPERCLIP_URL`, ключ — по ссылке `PAPERCLIP_API_TOKEN_REF`,
+`PAPERCLIP_TIMEOUT_MS`, `PAPERCLIP_COMPANY_PREFIX`). Адаптер: синхронизация компаний/агентов, запуск через `POST /agents/{id}/wakeup`
+с ключом идемпотентности, статус/отмена `heartbeat-runs`, события SSE `companies/{id}/events/stream` с откатом на опрос;
+перед отправкой проверяет `ToolPolicy` и не пропускает реквизиты БД и секреты к исполнителю.
 
 ## Правила, которые код держит
 

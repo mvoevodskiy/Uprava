@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { serve } from '@hono/node-server';
 import { I18n, MockTBankAdapter } from '@uprava/core';
 import { bootstrapHolding, createObserver, createPgDb, createPgliteDb, migrate, seedBaseDictionaries, one } from '@uprava/db';
-import { MockExecutionAdapter } from '@uprava/execution-port';
+import { MockExecutionAdapter, PaperclipExecutionAdapter, type ExecutionPort } from '@uprava/execution-port';
 import { createOpaEvaluator } from '@uprava/opa';
 import ru from '../../core/locales/ru.json' with { type: 'json' };
 import en from '../../core/locales/en.json' with { type: 'json' };
@@ -30,7 +30,15 @@ const { holdingId, ownerId } = await bootstrapHolding(db, {
 });
 await db.tx((q) => seedBaseDictionaries(q, { ru, en }, ownerId));
 // one instance each: the mock execution store and mock T-Bank must survive between the seed app and the server app
-const exec = new MockExecutionAdapter({ now: () => new Date() });
+// UPRAVA_EXEC_ADAPTER=paperclip → real Paperclip (decision 2026-12-12). The board key comes from the secret store by
+// reference (PAPERCLIP_API_TOKEN_REF); the env var PAPERCLIP_API_TOKEN only seeds that store and is never logged.
+if (env.PAPERCLIP_API_TOKEN) secrets.set(env.PAPERCLIP_API_TOKEN_REF ?? 'paperclip:board', Buffer.from(env.PAPERCLIP_API_TOKEN));
+const exec: ExecutionPort = env.UPRAVA_EXEC_ADAPTER === 'paperclip'
+  ? new PaperclipExecutionAdapter({
+      baseUrl: env.PAPERCLIP_URL ?? 'http://127.0.0.1:3100', apiTokenRef: env.PAPERCLIP_API_TOKEN_REF ?? 'paperclip:board',
+      resolveSecret: (ref) => secrets.get(ref)?.toString(), timeoutMs: Number(env.PAPERCLIP_TIMEOUT_MS ?? 10_000), companyPrefix: env.PAPERCLIP_COMPANY_PREFIX ?? 'uprava:',
+    })
+  : new MockExecutionAdapter({ now: () => new Date() });
 const payments = new MockTBankAdapter(env.TBANK_TERMINAL_KEY ?? 'MockTerminal', env.TBANK_PASSWORD ?? 'mock-password');
 
 let dev: Deps['dev'];

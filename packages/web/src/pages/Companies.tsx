@@ -65,13 +65,14 @@ function CompanyList({ companies }: { companies: ReturnType<typeof useLoad<{ ite
 function Repos({ companies }: { companies: any[] }) {
   const { t } = useI18n(); const { isOwner } = useApp();
   const repos = useLoad<{ items: any[] }>('repos');
-  const [f, setF] = useState({ companyId: '', name: '', hosting: 'gitflic', sshUrl: '' });
+  const [f, setF] = useState({ companyId: '', name: '', hosting: 'gitflic_cloud', sshUrl: '', baseUrl: '' });
   const act = useAction();
+  const selfHosted = f.hosting.endsWith('_self_hosted');
   const coName = (id: string) => companies.find((c) => c.id === id)?.name ?? '—';
   return <VStack gap={4}>
     <Card padding={0}><Table idKey="id" data={repos.data?.items ?? []} columns={[
       { key: 'name', header: t('ui.repos.name'), width: proportional(1), renderCell: (r: any) => <VStack gap={0}><Text type="label">{r.name}</Text><Text type="supporting">{coName(r.company_id)}</Text></VStack> },
-      { key: 'hosting', header: t('ui.repos.hosting'), width: pixel(120), renderCell: (r: any) => <Badge label={t(`ui.hosting.${r.hosting}`)} /> },
+      { key: 'hosting', header: t('ui.repos.hosting'), width: pixel(200), renderCell: (r: any) => <VStack gap={0}><Badge label={t(`ui.hosting.${r.hosting}`)} />{r.forge_base_url && <Text type="supporting">{r.forge_base_url}</Text>}</VStack> },
       { key: 'ssh', header: 'SSH', width: proportional(2), renderCell: (r: any) => <Text type="code">{r.ssh_url}</Text> },
     ]} /></Card>
     {isOwner && <Card padding={5}><VStack gap={3}>
@@ -79,11 +80,12 @@ function Repos({ companies }: { companies: any[] }) {
       <Grid columns={4} gap={3} className="g-4">
         <Selector label={t('ui.common.company')} value={f.companyId} onChange={(v: string) => setF({ ...f, companyId: v })} options={companies.map((c) => ({ value: c.id, label: c.name }))} />
         <TextInput label={t('ui.repos.name')} value={f.name} onChange={(v) => setF({ ...f, name: v })} />
-        <Selector label={t('ui.repos.hosting')} value={f.hosting} onChange={(v: string) => setF({ ...f, hosting: v })} options={['gitflic', 'github', 'gitlab'].map((h) => ({ value: h, label: t(`ui.hosting.${h}`) }))} />
+        <Selector label={t('ui.repos.hosting')} value={f.hosting} onChange={(v: string) => setF({ ...f, hosting: v })} options={['gitflic_cloud', 'gitflic_self_hosted', 'gitlab_self_hosted', 'github'].map((h) => ({ value: h, label: t(`ui.hosting.${h}`) }))} />
         <TextInput label={t('ui.repos.ssh_url')} value={f.sshUrl} onChange={(v) => setF({ ...f, sshUrl: v })} placeholder="git@gitflic.ru:owner/repo.git" description={t('ui.repos.ssh_only')} />
+        {selfHosted && <TextInput label={t('ui.repos.base_url')} value={f.baseUrl} onChange={(v) => setF({ ...f, baseUrl: v })} placeholder="https://git.example.local" description={t('ui.repos.base_url_hint')} />}
       </Grid>
       <ErrorBanner error={act.error} />
-      <HStack hAlign="end"><Button label={t('ui.common.add')} variant="primary" onClick={() => void act.run(async () => { await api('POST', 'repos', f); setF({ ...f, name: '', sshUrl: '' }); repos.reload(); })} /></HStack>
+      <HStack hAlign="end"><Button label={t('ui.common.add')} variant="primary" onClick={() => void act.run(async () => { await api('POST', 'repos', { ...f, baseUrl: selfHosted ? f.baseUrl : undefined }); setF({ ...f, name: '', sshUrl: '', baseUrl: '' }); repos.reload(); })} /></HStack>
     </VStack></Card>}
   </VStack>;
 }

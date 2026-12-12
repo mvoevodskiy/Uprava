@@ -36,9 +36,20 @@ export async function seedDev(app: Hono<Env>, o: { ownerId: string; ownerPasswor
   const luch = await co('luch', 'Лучина', 300_000);
   const akvilon = await co('akvilon', 'Аквилон', 450_000);
 
-  await call('POST', '/api/v1/repos', { companyId: sever, name: 'uprava', hosting: 'gitflic', sshUrl: 'git@gitflic.ru:mvoevodskiy/uprava.git' }, owner);
+  // Forges (2026-12-12): Uprava itself on cloud GitFlic, projects on GitFlic Self-Hosted, other installs on GitLab Self-Hosted.
+  await call('POST', '/api/v1/repos', { companyId: sever, name: 'uprava', hosting: 'gitflic_cloud', sshUrl: 'git@gitflic.ru:mvoevodskiy/uprava.git' }, owner);
+  await call('POST', '/api/v1/repos', { companyId: sever, name: 'sever-app', hosting: 'gitflic_self_hosted', baseUrl: 'https://git.vega.local', sshUrl: 'ssh://git@git.vega.local:2222/sever/app.git' }, owner);
   await call('POST', '/api/v1/repos', { companyId: luch, name: 'booking', hosting: 'github', sshUrl: 'git@github.com:luchina/booking.git' }, owner);
-  await call('POST', '/api/v1/repos', { companyId: akvilon, name: 'crm', hosting: 'gitlab', sshUrl: 'ssh://git@gitlab.corp.local:2222/akvilon/crm.git' }, owner);
+  await call('POST', '/api/v1/repos', { companyId: akvilon, name: 'crm', hosting: 'gitlab_self_hosted', baseUrl: 'https://gitlab.corp.local', sshUrl: 'ssh://git@gitlab.corp.local:2222/akvilon/crm.git' }, owner);
+
+  // Models & subscriptions: Grok subscription is active now; the rest are disabled templates to be tested later.
+  const prov = (b: Record<string, unknown>) => call('POST', '/api/v1/providers', b, owner);
+  await prov({ slug: 'grok-build', name: 'Grok Build (подписка)', providerType: 'grok_build', authMode: 'subscription', modelName: 'grok-build', priority: 10 });
+  await prov({ slug: 'cursor-agent', name: 'Cursor Agent (подписка Grok)', providerType: 'cursor_agent', authMode: 'cli_profile', modelName: 'grok', priority: 20, extraParams: { profile: 'default' } });
+  await prov({ slug: 'codex', name: 'Codex — шаблон', providerType: 'codex', authMode: 'cli_profile', enabled: false, priority: 100 });
+  await prov({ slug: 'claude', name: 'Claude — шаблон', providerType: 'claude', authMode: 'api_key', secretRef: 'vault://providers/claude', enabled: false, priority: 100 });
+  await prov({ slug: 'qwen', name: 'Qwen — шаблон', providerType: 'qwen', authMode: 'api_key', secretRef: 'vault://providers/qwen', enabled: false, priority: 100 });
+  await prov({ slug: 'openai-compatible', name: 'OpenAI-совместимый — шаблон', providerType: 'openai_compatible', authMode: 'api_key', baseUrl: 'https://llm.example.local/v1', secretRef: 'vault://providers/openai-compatible', enabled: false, priority: 100 });
 
   const agent = async (companyId: string, roleKey: string, displayName: string) => {
     const id = (await call('POST', '/api/v1/agents', { companyId, roleKey, displayName }, owner)).id as string;

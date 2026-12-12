@@ -108,7 +108,10 @@ export class ExecutionPortError extends Error {
       | 'idempotency_conflict'
       | 'policy_widening'
       | 'invalid_state'
-      | 'unavailable',
+      | 'unavailable'
+      | 'unauthorized'
+      | 'timeout'
+      | 'isolation_violation',
     message: string,
   ) {
     super(message);

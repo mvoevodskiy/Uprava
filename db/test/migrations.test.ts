@@ -65,6 +65,23 @@ describe('001_init.sql', () => {
     await fails(ins('github', 'https://github.com/x/y.git'), /check constraint/);
   });
 
+  it('005: forges (self-hosted need a base URL) and model providers (secret_ref only, several per type)', async () => {
+    const ins = (h: string, url: string, base: string | null) => `INSERT INTO uprava.repositories(company_id, name, hosting, ssh_url, forge_base_url) VALUES ('00000000-0000-0000-0000-0000000000c1', '${h}-${Math.random()}', '${h}', '${url}', ${base ? `'${base}'` : 'NULL'})`;
+    await db.exec(ins('gitflic_cloud', 'git@gitflic.ru:vega/u.git', null));
+    await db.exec(ins('gitflic_self_hosted', 'git@git.vega.local:vega/u.git', 'https://git.vega.local'));
+    await db.exec(ins('gitlab_self_hosted', 'git@gitlab.corp:x/y.git', 'https://gitlab.corp'));
+    await fails(ins('gitflic_self_hosted', 'git@git.vega.local:vega/u.git', null), /check constraint/);
+    await fails(ins('gitlab_self_hosted', 'git@gitlab.corp:x/y.git', 'ftp://gitlab.corp'), /check constraint/);
+    const prov = (slug: string, type: string, auth: string, extra = '') => `INSERT INTO uprava.model_providers(slug, name, provider_type, auth_mode${extra ? ', base_url, secret_ref' : ''}) VALUES ('${slug}', '${slug}', '${type}', '${auth}'${extra})`;
+    await db.exec(prov('grok-a', 'grok_build', 'subscription'));
+    await db.exec(prov('grok-b', 'grok_build', 'cli_profile'));
+    await fails(prov('grok-a', 'grok_build', 'subscription'), /duplicate key/);
+    await fails(prov('oai', 'openai_compatible', 'subscription'), /check constraint/);
+    await fails(prov('claude-k', 'claude', 'api_key'), /check constraint/);
+    await db.exec(prov('oai-1', 'openai_compatible', 'api_key', `, 'https://x/v1', 'vault://x'`));
+    await fails(prov('mist', 'mistral', 'api_key', `, NULL, 'vault://x'`), /check constraint/);
+  });
+
   it('company needs a monthly budget (no global default)', async () => {
     await fails(`INSERT INTO uprava.companies(holding_id, slug, name, role) VALUES ('00000000-0000-0000-0000-000000000001','b','B','operating')`, /null value/);
   });

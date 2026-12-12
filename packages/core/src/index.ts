@@ -9,3 +9,4 @@ export * from './decisions/rules';
 export * from './decisions/autonomy';
 export * from './decisions/ratio';
 export * from './settings/seed';
+export * from './providers';

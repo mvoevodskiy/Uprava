@@ -150,8 +150,8 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const a = c.get('actor'); requireOwner(a);
     const b = await body(c);
     const r = await db.tx(async (q) => {
-      const x = await D.createRepository(q, { companyId: str(b.companyId, 'companyId'), name: str(b.name, 'name'), hosting: optStr(b.hosting), sshUrl: str(b.sshUrl, 'sshUrl') });
-      await audit(q, a, 'repo.create', 'repository', x.id, { companyId: x.company_id, payload: { hosting: x.hosting, sshUrl: x.ssh_url } });
+      const x = await D.createRepository(q, { companyId: str(b.companyId, 'companyId'), name: str(b.name, 'name'), hosting: optStr(b.hosting), sshUrl: str(b.sshUrl, 'sshUrl'), baseUrl: optStr(b.baseUrl) });
+      await audit(q, a, 'repo.create', 'repository', x.id, { companyId: x.company_id, payload: { hosting: x.hosting, sshUrl: x.ssh_url, baseUrl: x.forge_base_url } });
       return x;
     });
     return c.json(r, 201);
@@ -159,8 +159,94 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   app.patch('/api/v1/repos/:id', async (c) => {
     const a = c.get('actor'); requireOwner(a);
     const b = await body(c);
-    const r = await db.tx(async (q) => { const x = await D.updateRepository(q, c.req.param('id'), { hosting: optStr(b.hosting), sshUrl: optStr(b.sshUrl) }); await audit(q, a, 'repo.update', 'repository', x.id, { companyId: x.company_id, payload: b }); return x; });
+    const r = await db.tx(async (q) => { const x = await D.updateRepository(q, c.req.param('id'), { hosting: optStr(b.hosting), sshUrl: optStr(b.sshUrl), baseUrl: b.baseUrl === null ? null : optStr(b.baseUrl) }); await audit(q, a, 'repo.update', 'repository', x.id, { companyId: x.company_id, payload: b }); return x; });
     return c.json(r);
+  });
+
+  // ── model providers & subscriptions (2026-12-12): several instances per type; secret_ref only ──
+  const providerInput = (b: Record<string, unknown>) => ({
+    name: optStr(b.name), authMode: optStr(b.authMode),
+    baseUrl: b.baseUrl === null ? null : optStr(b.baseUrl), modelName: b.modelName === null ? null : optStr(b.modelName),
+    secretRef: b.secretRef === null ? null : (typeof b.secretRef === 'string' ? b.secretRef : undefined),
+    extraParams: b.extraParams === undefined ? undefined : (b.extraParams as Record<string, unknown> | null),
+    enabled: typeof b.enabled === 'boolean' ? b.enabled : undefined, priority: optInt(b.priority, 'priority'),
+    companyId: b.companyId === null ? null : optStr(b.companyId),
+    rateLimitPerMin: b.rateLimitPerMin === null ? null : optInt(b.rateLimitPerMin, 'rateLimitPerMin'),
+    monthlyCostLimitMinor: b.monthlyCostLimitMinor === null ? null : optInt(b.monthlyCostLimitMinor, 'monthlyCostLimitMinor'),
+  });
+  const providerAudit = (x: D.ProviderRow) => ({ slug: x.slug, providerType: x.provider_type, authMode: x.auth_mode, baseUrl: x.base_url, modelName: x.model_name,
+    enabled: x.enabled, priority: x.priority, companyId: x.company_id, hasSecret: !!x.secret_ref, extraParamKeys: Object.keys(x.extra_params ?? {}) });
+  app.get('/api/v1/providers', async (c) => {
+    const a = c.get('actor');
+    const companyIds = a.kind === 'owner' ? null : (a.kind === 'agent' ? [a.companyId!] : a.readable ?? []);
+    const items = await D.listProviders(db, { companyIds, enabledOnly: c.req.query('enabled') === 'true' });
+    return c.json({ items: items.map(D.publicProvider) });
+  });
+  app.get('/api/v1/providers/:id', async (c) => {
+    const a = c.get('actor');
+    const p = await D.getProvider(db, c.req.param('id'));
+    canRead(a, p.company_id);
+    return c.json(D.publicProvider(p));
+  });
+  app.post('/api/v1/providers', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    const x = await db.tx(async (q) => {
+      const i = providerInput(b);
+      const r = await D.createProvider(q, { ...i, slug: str(b.slug, 'slug'), name: str(b.name, 'name'), providerType: str(b.providerType, 'providerType'), authMode: str(b.authMode, 'authMode') });
+      await audit(q, a, 'provider.create', 'model_provider', r.id, { companyId: r.company_id, payload: providerAudit(r) });
+      return r;
+    });
+    return c.json(D.publicProvider(x), 201);
+  });
+  app.put('/api/v1/providers/:id', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    if (b.slug !== undefined || b.providerType !== undefined) {
+      const cur = await D.getProvider(db, c.req.param('id'));
+      if ((b.slug !== undefined && b.slug !== cur.slug) || (b.providerType !== undefined && b.providerType !== cur.provider_type)) throw new DomainError('provider.immutable_field', 422, { fields: ['slug', 'providerType'] });
+    }
+    const x = await db.tx(async (q) => {
+      const r = await D.updateProvider(q, c.req.param('id'), providerInput(b));
+      await audit(q, a, 'provider.update', 'model_provider', r.id, { companyId: r.company_id, payload: providerAudit(r) });
+      return r;
+    });
+    return c.json(D.publicProvider(x));
+  });
+  /** DELETE disables (history and bindings stay; audit is append-only). */
+  app.delete('/api/v1/providers/:id', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const x = await db.tx(async (q) => {
+      const r = await D.updateProvider(q, c.req.param('id'), { enabled: false });
+      await audit(q, a, 'provider.disable', 'model_provider', r.id, { companyId: r.company_id, payload: providerAudit(r) });
+      return r;
+    });
+    return c.json(D.publicProvider(x));
+  });
+  app.get('/api/v1/agents/:id/providers', async (c) => {
+    const a = c.get('actor');
+    const ag = await D.getAgent(db, c.req.param('id')); canRead(a, ag.company_id);
+    return c.json({ items: (await D.listAgentProviders(db, ag.id)).map((r) => ({ ...D.publicProvider(r), bindingPriority: r.binding_priority })) });
+  });
+  app.post('/api/v1/agents/:id/providers', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    const r = await db.tx(async (q) => {
+      const x = await D.bindAgentProvider(q, c.req.param('id'), str(b.providerId, 'providerId'), optInt(b.priority, 'priority') ?? 100);
+      const ag = await D.getAgent(q, x.agent_id);
+      await audit(q, a, 'agent.provider_bind', 'agent', x.agent_id, { companyId: ag.company_id, payload: { providerId: x.provider_id, priority: x.priority } });
+      return x;
+    });
+    return c.json(r, 201);
+  });
+  app.delete('/api/v1/agents/:id/providers/:providerId', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    await db.tx(async (q) => {
+      const ag = await D.getAgent(q, c.req.param('id'));
+      await D.unbindAgentProvider(q, ag.id, c.req.param('providerId'));
+      await audit(q, a, 'agent.provider_unbind', 'agent', ag.id, { companyId: ag.company_id, payload: { providerId: c.req.param('providerId') } });
+    });
+    return c.json({ ok: true });
   });
 
   app.get('/api/v1/initiatives', async (c) => {

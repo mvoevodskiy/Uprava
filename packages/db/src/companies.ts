@@ -1,4 +1,4 @@
-import { REPO_HOSTINGS, SettingsService, type CompanyRole, type RepoHosting } from '@uprava/core';
+import { FORGE_REQUIRES_BASE_URL, REPO_HOSTINGS, SettingsService, parseForgeBaseUrl, type CompanyRole, type RepoHosting } from '@uprava/core';
 import { json, one, type Queryable } from './client';
 import { DomainError, guarded } from './errors';
 import { getSetting } from './settings';
@@ -7,7 +7,7 @@ export interface CompanyRow {
   id: string; holding_id: string; slug: string; name: string; role: CompanyRole; exec_company_id: string | null;
   autonomy_level: 'L1' | 'L2' | 'L3'; monthly_budget_minor: number; created_at: Date; updated_at: Date;
 }
-export interface RepoRow { id: string; company_id: string; name: string; hosting: RepoHosting; ssh_url: string; default_branch: string; protected_paths: string[]; created_at: Date }
+export interface RepoRow { id: string; company_id: string; name: string; hosting: RepoHosting; ssh_url: string; forge_base_url: string | null; default_branch: string; protected_paths: string[]; created_at: Date }
 
 export interface NewCompany { holdingId: string; slug: string; name: string; role: CompanyRole; monthlyBudgetMinor?: number | null }
 
@@ -41,24 +41,41 @@ export async function updateCompany(q: Queryable, id: string, p: { name?: string
 
 const SSH = /^(ssh:\/\/[^\s@]+@[^\s/]+(:\d+)?\/\S+|git@[^\s:]+:\S+)$/;
 
-/** Per-repo hosting (Δ8.7); default from `repo.hosting.default` for the company; SSH URLs only. */
-export async function createRepository(q: Queryable, r: { companyId: string; name: string; hosting?: string; sshUrl: string }): Promise<RepoRow> {
+/** Host part of an SSH URL (ssh://git@host:port/… or git@host:…). */
+function sshHost(u: string): string { const m = u.match(/^ssh:\/\/[^@]+@([^\s/:]+)/) ?? u.match(/^git@([^\s:]+):/); return (m?.[1] ?? '').toLowerCase(); }
+
+/** Forge checks: known value, base URL required for self-hosted forges, SSH host must match the base URL host. */
+function checkForge(hosting: string, sshUrl: string, baseUrl: string | null | undefined): string | null {
+  if (!REPO_HOSTINGS.includes(hosting as RepoHosting)) throw new DomainError('repo.invalid_hosting', 422, { hosting, allowed: REPO_HOSTINGS });
+  if (baseUrl) {
+    const p = parseForgeBaseUrl(baseUrl);
+    if (!p) throw new DomainError('repo.invalid_base_url', 422, { baseUrl });
+    if (sshHost(sshUrl) !== p.host) throw new DomainError('repo.host_mismatch', 422, { sshHost: sshHost(sshUrl), baseHost: p.host });
+    return p.url;
+  }
+  if (FORGE_REQUIRES_BASE_URL.includes(hosting as RepoHosting)) throw new DomainError('repo.base_url_required', 422, { hosting });
+  return null;
+}
+
+/** Per-repo hosting (Δ8.7 + forges 2026-12-12); default from `repo.hosting.default` for the company; SSH URLs only. */
+export async function createRepository(q: Queryable, r: { companyId: string; name: string; hosting?: string; sshUrl: string; baseUrl?: string | null }): Promise<RepoRow> {
   await getCompany(q, r.companyId);
   if (!SSH.test(r.sshUrl ?? '')) throw new DomainError('repo.ssh_required', 422, { sshUrl: r.sshUrl });
   const hosting = r.hosting ?? await getSetting<string>(q, 'repo.hosting.default', { companyId: r.companyId });
-  if (!REPO_HOSTINGS.includes(hosting as RepoHosting)) throw new DomainError('repo.invalid_hosting', 422, { hosting, allowed: REPO_HOSTINGS });
-  return (await guarded(one<RepoRow>(q, `INSERT INTO repositories(company_id, name, hosting, ssh_url) VALUES ($1,$2,$3,$4) RETURNING *`,
-    [r.companyId, r.name, hosting, r.sshUrl])))!;
+  const base = checkForge(hosting, r.sshUrl, r.baseUrl);
+  return (await guarded(one<RepoRow>(q, `INSERT INTO repositories(company_id, name, hosting, ssh_url, forge_base_url) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+    [r.companyId, r.name, hosting, r.sshUrl, base])))!;
 }
 
 export const listRepositories = (q: Queryable, companyId?: string) =>
   q.query<RepoRow>('SELECT * FROM repositories WHERE ($1::uuid IS NULL OR company_id = $1) ORDER BY name', [companyId ?? null]);
 
-export async function updateRepository(q: Queryable, id: string, p: { hosting?: string; sshUrl?: string }): Promise<RepoRow> {
+export async function updateRepository(q: Queryable, id: string, p: { hosting?: string; sshUrl?: string; baseUrl?: string | null }): Promise<RepoRow> {
   if (p.sshUrl !== undefined && !SSH.test(p.sshUrl)) throw new DomainError('repo.ssh_required', 422, { sshUrl: p.sshUrl });
-  if (p.hosting !== undefined && !REPO_HOSTINGS.includes(p.hosting as RepoHosting)) throw new DomainError('repo.invalid_hosting', 422, { hosting: p.hosting });
-  const r = await one<RepoRow>(q, 'UPDATE repositories SET hosting = coalesce($2::repo_hosting, hosting), ssh_url = coalesce($3, ssh_url) WHERE id = $1 RETURNING *',
-    [id, p.hosting ?? null, p.sshUrl ?? null]);
-  if (!r) throw new DomainError('repo.not_found', 404, { id });
-  return r;
+  const cur = await one<RepoRow>(q, 'SELECT * FROM repositories WHERE id = $1', [id]).catch(() => undefined);
+  if (!cur) throw new DomainError('repo.not_found', 404, { id });
+  const hosting = p.hosting ?? cur.hosting;
+  const sshUrl = p.sshUrl ?? cur.ssh_url;
+  const base = checkForge(hosting, sshUrl, p.baseUrl === undefined ? cur.forge_base_url : p.baseUrl);
+  return (await guarded(one<RepoRow>(q, 'UPDATE repositories SET hosting = $2::repo_hosting, ssh_url = $3, forge_base_url = $4 WHERE id = $1 RETURNING *', [id, hosting, sshUrl, base])))!;
 }

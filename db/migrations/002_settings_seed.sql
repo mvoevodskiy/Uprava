@@ -51,7 +51,7 @@ INSERT INTO system_settings (key, section, value_type, scope, risky, risk_direct
   ('subs.quota.warn', 'subs', 'bps', 'global', false, 'none', '8000'::jsonb, '0'::jsonb, '10000'::jsonb, NULL),
   ('grant.observer.ttl', 'rights', 'duration_s', 'global', true, 'increase', '2592000'::jsonb, '86400'::jsonb, NULL, NULL),
   ('secrets.rotation', 'rights', 'duration_s', 'global', true, 'increase', '7776000'::jsonb, '86400'::jsonb, NULL, NULL),
-  ('repo.hosting.default', 'workshop', 'enum', 'company', false, 'none', '"gitflic"'::jsonb, NULL, NULL, '["gitflic","github","gitlab"]'::jsonb),
+  ('repo.hosting.default', 'workshop', 'enum', 'company', false, 'none', '"gitflic"'::jsonb, NULL, NULL, '["gitflic","gitflic_cloud","gitflic_self_hosted","gitlab","gitlab_self_hosted","github"]'::jsonb),
   ('merge.reviews', 'workshop', 'int', 'company', true, 'decrease', '2'::jsonb, '1'::jsonb, NULL, NULL),
   ('qa.coverage.min', 'workshop', 'bps', 'company', true, 'decrease', '8000'::jsonb, '0'::jsonb, '10000'::jsonb, NULL),
   ('preview.max', 'workshop', 'int', 'global', false, 'none', '3'::jsonb, '1'::jsonb, NULL, NULL),
