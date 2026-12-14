@@ -1,4 +1,6 @@
 import { Hono, type Context } from 'hono';
+import { BankError } from '@uprava/bank';
+import { ImportError } from '@uprava/bank-import';
 import { DomainError, findSession, getAgent, getPerson, readableCompanyIds } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
 import { registerRoutes, registerUiRoutes } from './routes';
@@ -27,6 +29,8 @@ export function createApp(deps: Deps) {
   app.onError((err, c) => {
     const locale = c.get('locale') ?? pickLocale(c, deps);
     if (err instanceof DomainError) return c.json(errorBody(deps, locale, err.code, err.details), err.status);
+    if (err instanceof BankError) return c.json(errorBody(deps, locale, err.code, { bankErrorId: err.opts.bankErrorId, bankErrorCode: err.opts.bankErrorCode, definitive: err.opts.definitive }), err.code === 'bank.not_configured' ? 503 : 502);
+    if (err instanceof ImportError) return c.json(errorBody(deps, locale, err.code, { line: err.line }), 422);
     if (err instanceof SyntaxError) return c.json(errorBody(deps, locale, 'validation', { message: 'invalid JSON' }), 400);
     console.error(err);
     return c.json(errorBody(deps, locale, 'internal'), 500);

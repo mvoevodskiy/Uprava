@@ -4,28 +4,34 @@ import { SETTINGS, getDefinition, paramsHash, verifyTelegramInitData, verifyTotp
 import * as D from '@uprava/db';
 import { DomainError, type Queryable } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
+import { registerBankRoutes } from './bank-routes';
 
 type C = Context<Env>;
 
-async function body(c: C): Promise<Record<string, unknown>> {
+export async function body(c: C): Promise<Record<string, unknown>> {
   const raw = await c.req.text();
   if (!raw) return {};
   const v = JSON.parse(raw);
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw new DomainError('validation', 400, { message: 'JSON object expected' });
   return v as Record<string, unknown>;
 }
-const str = (v: unknown, f: string): string => { if (typeof v !== 'string' || !v) throw new DomainError('validation', 422, { field: f }); return v; };
-const optStr = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
-const optInt = (v: unknown, f: string) => { if (v === undefined || v === null) return undefined; if (!Number.isSafeInteger(v)) throw new DomainError('validation', 422, { field: f }); return v as number; };
+export const str = (v: unknown, f: string): string => { if (typeof v !== 'string' || !v) throw new DomainError('validation', 422, { field: f }); return v; };
+export const optStr = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+export const optInt = (v: unknown, f: string) => { if (v === undefined || v === null) return undefined; if (!Number.isSafeInteger(v)) throw new DomainError('validation', 422, { field: f }); return v as number; };
 
-function requireOwner(a: Actor): void { if (a.kind !== 'owner') throw new DomainError('auth.owner_only', 403); }
+export function requireOwner(a: Actor): void { if (a.kind !== 'owner') throw new DomainError('auth.owner_only', 403); }
 function canRead(a: Actor, companyId: string | null | undefined): void {
   if (a.kind === 'observer' && companyId && !a.readable?.includes(companyId)) throw new DomainError('not_found', 404);
   if (a.kind === 'agent' && companyId && a.companyId !== companyId) throw new DomainError('not_found', 404);
 }
 const actorKind = (a: Actor) => (a.kind === 'agent' ? 'agent' : a.kind) as 'owner' | 'observer' | 'agent';
-const audit = (q: Queryable, a: Actor, action: string, objectType: string, objectId: string | null, extra: Partial<D.AuditInput> = {}) =>
+export const audit = (q: Queryable, a: Actor, action: string, objectType: string, objectId: string | null, extra: Partial<D.AuditInput> = {}) =>
   D.appendAudit(q, { actorKind: actorKind(a), actorId: a.id, action, objectType, objectId, channel: a.channel, ...extra });
+
+export interface Helpers {
+  body: typeof body; str: typeof str; optStr: typeof optStr; optInt: typeof optInt; requireOwner: typeof requireOwner; audit: typeof audit;
+  authzInput: (q: Queryable, actor: { kind: string; id: string }, a: { class: string; companyId?: string | null; amountMinor?: number | null; extra?: Record<string, unknown> }, card?: Record<string, unknown>) => Promise<any>;
+}
 
 const SWITCHES = ['finance', 'payments', 'external_writes'] as const;
 
@@ -49,7 +55,7 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
       settings: {
         spend_single_minor: await g('spend.single'), refund_limit_minor: await g('refund.limit'), invoice_autolimit_minor: await g('invoice.autolimit'),
         hire_temp_max_minor: await g('hire.temp.max'), discount_limit_bps: await g('discount.limit'), totp_threshold_minor: await g('confirm.totp.threshold'),
-        merge_reviews: await g('merge.reviews'),
+        merge_reviews: await g('merge.reviews'), bank_payment_autolimit_minor: await g('bank.payment.autolimit'),
       },
       switches,
       metrics: { ratio_state: a.companyId ? await ratioState(q, a.companyId) : 'no_data' },
@@ -68,6 +74,8 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
       firstCostAt: costs.first ? new Date(costs.first) : undefined, now: now(), graceSeconds: await D.getSetting<number>(q, 'stoploss.grace', { companyId }),
     }).state;
   }
+
+  registerBankRoutesFor(app, deps, now, authzInput);
 
   // ── auth ──
   app.post('/api/v1/auth/login', async (c) => {
@@ -398,6 +406,11 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const p = card.params as Record<string, unknown>;
     switch (card.card_type) {
       case 'action':
+        if (card.action_class === 'payment.outgoing') {
+          const bankPaymentId = String(p.bankPaymentId);
+          await D.approveBankPayment(q, bankPaymentId, { kind: 'card', cardId: card.id });
+          return { bankPaymentId, payment: 'approved' };
+        }
         if ((card.action_class === 'spend' || card.action_class === 'spend.over_limit') && card.company_id && card.amount_minor) {
           const sub = await D.accountOf(q, deps.holdingId, 'company_subaccount', card.company_id);
           const ext = await D.accountOf(q, deps.holdingId, 'external_expense');
@@ -452,6 +465,7 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
         effect = await execute(q, card, a);
         await D.markExecuted(q, card.id);
       }
+      if (decision !== 'approve' && card.action_class === 'payment.outgoing') await D.rejectBankPayment(q, String((card.params as { bankPaymentId?: string }).bankPaymentId));
       await audit(q, a, `card.${decision}`, 'decision_card', card.id, { companyId: card.company_id, decision: decision === 'approve' ? 'executed' : 'deny', opaDecisionId, payload: { code: card.code, effect, totpVerified } });
       let events: unknown[] = [];
       if (card.created_by_kind === 'agent' && card.company_id) {
@@ -462,6 +476,17 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
       }
       return { card: await D.getCard(q, card.id), effect, autonomyEvents: events };
     });
+    // The bank is called only after the approval transaction committed; the send step re-verifies the approval itself.
+    if (decision === 'approve' && result.card.action_class === 'payment.outgoing') {
+      const bankPaymentId = String((result.card.params as { bankPaymentId?: string }).bankPaymentId);
+      try {
+        const r = await D.dispatchBankPayment(db, { bank: await deps.bank.get(), holdingId: deps.holdingId, actor: { kind: 'owner', id: a.id } }, bankPaymentId);
+        return c.json({ ...result, bankPayment: r.payment, sent: r.sent });
+      } catch (e) {
+        if (e instanceof DomainError) return c.json({ ...result, bankPayment: await D.getBankPayment(db, bankPaymentId), sent: false, dispatchError: { code: e.code, details: e.details } });
+        throw e;
+      }
+    }
     return c.json(result);
   });
 
@@ -687,6 +712,10 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
 }
 
 /** Read models for the web cabinet and Mini App, plus dev-only helpers (active only when deps.dev is set). */
+export function registerBankRoutesFor(app: Hono<Env>, deps: Deps, now: () => Date, authzInput: Helpers['authzInput']): void {
+  registerBankRoutes(app, deps, now, { body, str, optStr, optInt, requireOwner, audit, authzInput });
+}
+
 export function registerUiRoutes(app: Hono<Env>, deps: Deps, now: () => Date): void {
   const { db } = deps;
   const requireDev = () => { if (!deps.dev) throw new DomainError('not_found', 404); return deps.dev; };

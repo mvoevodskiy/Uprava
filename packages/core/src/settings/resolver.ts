@@ -3,6 +3,7 @@ import {
   getDefinition, SETTINGS, SettingsError,
   type SettingDefinition, type SettingScope, type SettingValue, type TimeRange,
 } from './registry';
+import { SECRET_REF_RE } from '../providers';
 
 export type ResolvedSource = 'user' | 'company_override' | 'global' | 'default';
 export interface Resolved<T extends SettingValue = SettingValue> { key: string; value: T; source: ResolvedSource }
@@ -63,6 +64,10 @@ export class InMemorySettingsStore implements SettingsStore {
   history() { return this.h; }
 }
 
+function isHttpsUrlNoCreds(v: string): boolean {
+  try { const u = new URL(v); return u.protocol === 'https:' && !u.username && !u.password && !u.search && !u.hash; } catch { return false; }
+}
+
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const LOCALE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
 
@@ -81,7 +86,11 @@ export function validateValue(d: SettingDefinition, v: SettingValue): void {
       return;
     case 'bool': if (typeof v !== 'boolean') bad('boolean expected'); return;
     case 'enum': if (typeof v !== 'string' || !d.enumValues?.includes(v)) bad(`one of ${d.enumValues?.join(', ')}`); return;
-    case 'string': if (typeof v !== 'string') bad('string expected'); return;
+    case 'string':
+      if (typeof v !== 'string') bad('string expected');
+      if (d.format === 'secret_ref' && !SECRET_REF_RE.test(v as string)) bad('secret reference expected (vault://…, env:…), never the secret itself');
+      if (d.format === 'https_url' && !isHttpsUrlNoCreds(v as string)) bad('https URL without credentials or query expected');
+      return;
     case 'locale': if (typeof v !== 'string' || !LOCALE.test(v)) bad('locale expected'); return;
     case 'locale_list':
       if (!Array.isArray(v) || v.length === 0 || !v.every((x) => LOCALE.test(x))) bad('non-empty locale list expected');

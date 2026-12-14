@@ -12,6 +12,7 @@ import { createOpaEvaluator } from '@uprava/opa';
 import ru from '../../core/locales/ru.json' with { type: 'json' };
 import en from '../../core/locales/en.json' with { type: 'json' };
 import { createApp } from './app';
+import { createBankProvider } from './bank-provider';
 import { InMemorySecretStore, type Deps } from './context';
 import { seedDev } from './dev-seed';
 
@@ -39,6 +40,11 @@ const exec: ExecutionPort = env.UPRAVA_EXEC_ADAPTER === 'paperclip'
       resolveSecret: (ref) => secrets.get(ref)?.toString(), timeoutMs: Number(env.PAPERCLIP_TIMEOUT_MS ?? 10_000), companyPrefix: env.PAPERCLIP_COMPANY_PREFIX ?? 'uprava:',
     })
   : new MockExecutionAdapter({ now: () => new Date() });
+// Bank (T-Bank Business T-API): mock unless settings/env say otherwise. TBANK_TOKEN only seeds the secret store under the
+// default reference; the token value is never logged or stored in tables.
+if (env.TBANK_TOKEN) secrets.set(env.TBANK_TOKEN_REF ?? 'vault://tbank/business-token', Buffer.from(env.TBANK_TOKEN));
+if (env.TBANK_MTLS_CERT_PEM && env.TBANK_MTLS_KEY_PEM) { secrets.set('vault://tbank/mtls-cert', Buffer.from(env.TBANK_MTLS_CERT_PEM)); secrets.set('vault://tbank/mtls-key', Buffer.from(env.TBANK_MTLS_KEY_PEM)); }
+const bank = createBankProvider({ db, env, secrets });
 const payments = new MockTBankAdapter(env.TBANK_TERMINAL_KEY ?? 'MockTerminal', env.TBANK_PASSWORD ?? 'mock-password');
 
 let dev: Deps['dev'];
@@ -59,7 +65,7 @@ if (devSeed) {
 function makeDeps(d: Deps['dev']): Deps {
   return {
     db, opa: createOpaEvaluator(env), exec, secrets, holdingId, ownerId, dev: d,
-    payments, telegramBotToken: env.TELEGRAM_BOT_TOKEN ?? '',
+    payments, bank, telegramBotToken: env.TELEGRAM_BOT_TOKEN ?? '',
     i18n: new I18n({ dictionaries: { ru, en }, enabled: ['ru', 'en'], portalDefault: 'ru', fallback: 'ru', userOverride: true }),
   };
 }

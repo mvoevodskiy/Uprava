@@ -29,6 +29,12 @@ importers:
       '@hono/node-server':
         specifier: ^2.1.0
         version: 2.1.11(hono@5.0.1)
+      '@uprava/bank':
+        specifier: workspace:*
+        version: link:../bank
+      '@uprava/bank-import':
+        specifier: workspace:*
+        version: link:../bank-import
       '@uprava/core':
         specifier: workspace:*
         version: link:../core
@@ -45,6 +51,14 @@ importers:
         specifier: ^5.0.0
         version: 5.0.1
 
+  packages/bank: {}
+
+  packages/bank-import:
+    dependencies:
+      '@uprava/bank':
+        specifier: workspace:*
+        version: link:../bank
+
   packages/core:
     dependencies:
       '@uprava/execution-port':
@@ -59,6 +73,9 @@ importers:
       '@electric-sql/pglite':
         specifier: ^0.3.16
         version: 0.3.16
+      '@uprava/bank':
+        specifier: workspace:*
+        version: link:../bank
       '@uprava/core':
         specifier: workspace:*
         version: link:../core

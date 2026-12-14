@@ -7,13 +7,15 @@ import ru from '../../core/locales/ru.json';
 import en from '../../core/locales/en.json';
 import { createApp } from '../src/app';
 import { InMemorySecretStore } from '../src/context';
+import { createBankProvider } from '../src/bank-provider';
+import type { HttpTransport } from '@uprava/bank';
 
 export const BOT = '7000000001:TEST-bot-token';
 export const OWNER_TG = 4242;
 export const OBSERVER_TG = 5151;
 export const TOTP_SECRET = Buffer.from('uprava-owner-totp-secret-20bytes');
 
-export async function makeHarness() {
+export async function makeHarness(opts: { bankTransport?: HttpTransport } = {}) {
   const db: Db = await createPgliteDb();
   await migrate(db, { withRoles: true });
   const { holdingId, ownerId } = await bootstrapHolding(db, { holdingName: 'Вега', ownerName: 'Михаил', ownerTelegramId: OWNER_TG, ownerPassword: 'owner-pass-1', ownerTotpSecretRef: 'totp:owner' });
@@ -23,8 +25,10 @@ export async function makeHarness() {
   const clock = () => new Date(Date.now() + offsetMs);
   const bank = new MockTBankAdapter('TestTerminal', 'tbank-secret');
   const exec = new MockExecutionAdapter({ now: clock });
+  const bankEnv: Record<string, string | undefined> = {};
+  const bankProvider = createBankProvider({ db, env: bankEnv, secrets, transport: opts.bankTransport });
   const app = createApp({
-    db, opa: new CliOpaEvaluator(), exec, payments: bank, secrets, telegramBotToken: BOT,
+    db, opa: new CliOpaEvaluator(), exec, payments: bank, bank: bankProvider, secrets, telegramBotToken: BOT,
     i18n: new I18n({ dictionaries: { ru, en }, enabled: ['ru', 'en'], portalDefault: 'ru', fallback: 'ru', userOverride: true }),
     holdingId, ownerId, clock,
   });
@@ -55,7 +59,7 @@ export async function makeHarness() {
   const totpNow = () => totp(TOTP_SECRET, clock());
 
   return {
-    db, app, call, initData, ownerWeb, ownerMiniApp, totpNow, bank, exec, holdingId, ownerId,
+    db, app, call, initData, bankEnv, bankProvider, bankMock: bankProvider.mock, secrets, ownerWeb, ownerMiniApp, totpNow, bank, exec, holdingId, ownerId,
     shift: (ms: number) => { offsetMs += ms; },
     async observer(companyIds: string[]) {
       await createObserver(db, holdingId, { displayName: 'Анна Ким', telegramUserId: OBSERVER_TG, companyIds });

@@ -151,3 +151,31 @@ test_internal_act_needs_accepted_order if {
 test_research_in_budget_any_level if {
 	authz.allow with input as req({"class": "research", "level": "L1", "within_budget": true})
 }
+
+# ── outgoing bank payments (T-Bank): empty autolimit = every payment needs an owner card ──
+
+pay(level, amount) := {"class": "payment.outgoing", "level": level, "amount_minor": amount, "company_id": "a", "portfolio": "commercial"}
+
+test_outgoing_payment_zero_autolimit_needs_card if {
+	d := authz.decision with input as req(pay("L3", 1))
+	not d.allow
+	d.require_card
+}
+
+test_outgoing_payment_within_autolimit_at_l2 if {
+	r := object.union(req(pay("L2", 5000)), {"settings": object.union(base_settings, {"bank_payment_autolimit_minor": 10000})})
+	authz.allow with input as r
+}
+
+test_outgoing_payment_over_autolimit_needs_card if {
+	r := object.union(req(pay("L2", 10001)), {"settings": object.union(base_settings, {"bank_payment_autolimit_minor": 10000})})
+	d := authz.decision with input as r
+	d.require_card
+}
+
+test_outgoing_payment_blocked_by_payments_switch if {
+	r := object.union(req(pay("L3", 1)), {"switches": {"finance_blocked": false, "payments_blocked": true, "external_writes_blocked": false}})
+	d := authz.decision with input as r
+	"switch_payments" in d.reasons
+	not d.require_card
+}

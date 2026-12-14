@@ -10,7 +10,8 @@
     "@electric-sql/pglite": "^0.3.16",
     "@uprava/core": "workspace:*",
     "pg": "^8.23.0",
-    "intl-messageformat": "^10.7.0"
+    "intl-messageformat": "^10.7.0",
+    "@uprava/bank": "workspace:*"
   },
   "devDependencies": {
     "@types/pg": "^8.15.0"

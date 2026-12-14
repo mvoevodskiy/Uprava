@@ -3,14 +3,20 @@
   "version": "0.5.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "scripts": { "dev": "tsx src/main.ts" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "dev": "tsx src/main.ts"
+  },
   "dependencies": {
     "@hono/node-server": "^2.1.0",
     "@uprava/core": "workspace:*",
     "@uprava/db": "workspace:*",
     "@uprava/execution-port": "workspace:*",
     "@uprava/opa": "workspace:*",
-    "hono": "^5.0.0"
+    "hono": "^5.0.0",
+    "@uprava/bank": "workspace:*",
+    "@uprava/bank-import": "workspace:*"
   }
 }

@@ -19,9 +19,10 @@ limited_classes := {
 	"refund": "refund_limit_minor",
 	"invoice.create": "invoice_autolimit_minor",
 	"hire.temp": "hire_temp_max_minor",
+	"payment.outgoing": "bank_payment_autolimit_minor",
 }
 
-money_classes := {"spend", "refund", "invoice.create", "hire.temp", "capital.transfer", "treasury.owner_payout", "spend.over_limit"}
+money_classes := {"spend", "refund", "invoice.create", "hire.temp", "capital.transfer", "treasury.owner_payout", "spend.over_limit", "payment.outgoing"}
 
 commercial_external := {"spend", "sales.outbound", "hire.temp", "marketing.paid"}
 

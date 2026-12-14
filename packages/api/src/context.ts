@@ -2,6 +2,7 @@ import type { ExecutionPort } from '@uprava/execution-port';
 import type { I18n, PaymentProvider, DecisionChannel } from '@uprava/core';
 import type { Db } from '@uprava/db';
 import type { OpaEvaluator } from '@uprava/opa';
+import type { BankProvider } from './bank-provider';
 
 /** Secret store port: TOTP secrets etc. are referenced, never stored in tables. */
 export interface SecretStore { get(ref: string): Buffer | undefined }
@@ -16,6 +17,8 @@ export interface Deps {
   opa: OpaEvaluator;
   exec: ExecutionPort;
   payments: PaymentProvider;
+  /** Bank adapter resolved from settings (mock by default). */
+  bank: BankProvider;
   secrets: SecretStore;
   i18n: I18n;
   telegramBotToken: string;

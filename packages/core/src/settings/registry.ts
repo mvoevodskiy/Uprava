@@ -32,6 +32,8 @@ export interface SettingDefinition {
   requiredOnCompanyCreate?: boolean;
   /** Nullable = the value may be explicitly empty (e.g. quiet hours off). */
   nullable?: boolean;
+  /** Extra check for `string` values: a secret-store reference (never a raw secret) or an https URL without credentials. */
+  format?: 'secret_ref' | 'https_url';
 }
 
 const H = 3600;
@@ -128,6 +130,24 @@ export const SETTINGS: readonly SettingDefinition[] = [
   // Time zone, parallel to language (Δ10.8): personal if set, else the portal default.
   def('i18n', 'i18n.timezone', 'timezone', 'Europe/Moscow'),
   def('i18n', 'i18n.user_timezone', 'timezone', null, { scope: 'user', nullable: true }),
+  // Банк (T-Bank Business T-API; decision 2026-12-14). Mock by default; switching to the real bank, production,
+  // pay mode, hosts and secret references all raise risk and go through an owner card.
+  def('bank', 'bank.adapter', 'enum', 'mock', { enumValues: ['mock', 'tbank_business'], ...riskyAny }),
+  def('bank', 'bank.environment', 'enum', 'sandbox', { enumValues: ['sandbox', 'production'], ...riskyAny }),
+  def('bank', 'bank.payment_mode', 'enum', 'draft', { enumValues: ['draft', 'pay'], ...riskyAny }),
+  def('bank', 'bank.tbank.base_url', 'string', 'https://business.tbank.ru/openapi', { format: 'https_url', ...riskyAny }),
+  def('bank', 'bank.tbank.secured_url', 'string', 'https://secured-openapi.tbank.ru', { format: 'https_url', ...riskyAny }),
+  def('bank', 'bank.tbank.sandbox_url', 'string', 'https://business.tbank.ru/openapi/sandbox', { format: 'https_url', ...riskyAny }),
+  def('bank', 'bank.tbank.sandbox_secured_url', 'string', 'https://business.tbank.ru/openapi/sandbox/secured', { format: 'https_url', ...riskyAny }),
+  def('bank', 'bank.tbank.token_ref', 'string', 'vault://tbank/business-token', { format: 'secret_ref', nullable: true, ...riskyAny }),
+  def('bank', 'bank.tbank.mtls_cert_ref', 'string', null, { format: 'secret_ref', nullable: true, ...riskyAny }),
+  def('bank', 'bank.tbank.mtls_key_ref', 'string', null, { format: 'secret_ref', nullable: true, ...riskyAny }),
+  def('bank', 'bank.tbank.ca_ref', 'string', null, { format: 'secret_ref', nullable: true, ...riskyAny }),
+  def('bank', 'bank.http.timeout', 'duration_s', 20, { min: 1, max: 120 }),
+  def('bank', 'bank.statement.page_limit', 'int', 1000, { min: 1, max: 5000 }),
+  // 0 = every outgoing bank payment needs an owner card; above 0 an agent at L2+ may pay up to this amount itself.
+  def('bank', 'bank.payment.autolimit', 'money_minor', 0, { scope: 'company', min: 0, ...riskyUp }),
+  def('bank', 'bank.import.max_bytes', 'int', 10 * 1024 * 1024, { min: 1024, max: 50 * 1024 * 1024 }),
   // Система
   def('system', 'settings.editors', 'enum', 'owner_only', { enumValues: ['owner_only'], ...riskyAny }),
   def('system', 'audit.retention', 'duration_s', 5 * 365 * D, { min: 365 * D, ...riskyDown }),
