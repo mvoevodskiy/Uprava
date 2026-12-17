@@ -682,5 +682,7 @@
   "ui.section.sales": "Продажи",
   "ui.section.subs": "Подписки",
   "ui.section.system": "Система",
-  "ui.section.workshop": "Цех"
+  "ui.section.workshop": "Цех",
+  "ui.runs.stop": "Остановить",
+  "ui.agents.kill": "Аварийный стоп"
 }

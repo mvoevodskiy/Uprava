@@ -38,7 +38,7 @@ export function AuditRuns() {
     ]} /></Card>
     <Grid columns={2} gap={4} className="g-2">
       <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.runs.title')}</Heading>
-        {runs.data?.items.map((r) => <HStack key={r.runId} hAlign="between" vAlign="center"><VStack gap={0}><Text type="code">{r.runId}</Text><Text type="supporting">{agents.data?.items.find((a) => a.id === r.agentId)?.display_name ?? ''} · {fmtDate(r.startedAt)}</Text></VStack><StatusBadge status={r.status} /></HStack>)}
+        {runs.data?.items.map((r) => <HStack key={r.runId} hAlign="between" vAlign="center"><VStack gap={0}><Text type="code">{r.runId}</Text><Text type="supporting">{agents.data?.items.find((a) => a.id === r.agentId)?.display_name ?? ''} · {fmtDate(r.startedAt)}</Text></VStack><HStack gap={2} vAlign="center"><StatusBadge status={r.status} />{(r.status === 'queued' || r.status === 'running') && <Button label={t('ui.runs.stop')} variant="destructive" onClick={() => void act.run(async () => { await api('POST', `runs/${r.runId}/cancel`, {}); runs.reload(); })} />}</HStack></HStack>)}
       </VStack></Card>
       <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.runs.submit')}</Heading><Text type="supporting">{t('ui.runs.mock_hint')}</Text>
         <Selector label={t('ui.runs.agent')} value={f.agentId} onChange={(v: string) => setF({ ...f, agentId: v })} options={(agents.data?.items ?? []).map((a) => ({ value: a.id, label: a.display_name }))} />

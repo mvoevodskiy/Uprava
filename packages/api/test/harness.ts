@@ -18,7 +18,7 @@ export const OWNER_TG = 4242;
 export const OBSERVER_TG = 5151;
 export const TOTP_SECRET = Buffer.from('uprava-owner-totp-secret-20bytes');
 
-export async function makeHarness(opts: { bankTransport?: HttpTransport; forgeTransport?: ForgeTransport; forgeEnv?: Record<string, string>; telegram?: TelegramConfig } = {}) {
+export async function makeHarness(opts: { bankTransport?: HttpTransport; forgeTransport?: ForgeTransport; forgeEnv?: Record<string, string>; telegram?: TelegramConfig; keepRunsActive?: boolean } = {}) {
   const db: Db = await createPgliteDb();
   await migrate(db, { withRoles: true });
   // UPRAVA_TEST_DB_ROLE=uprava_app runs the whole API as the least-privilege runtime role, as in production (deploy/).
@@ -30,7 +30,7 @@ export async function makeHarness(opts: { bankTransport?: HttpTransport; forgeTr
   let offsetMs = 0;
   const clock = () => new Date(Date.now() + offsetMs);
   const bank = new MockTBankAdapter('TestTerminal', 'tbank-secret');
-  const exec = new MockExecutionAdapter({ now: clock });
+  const exec = new MockExecutionAdapter({ now: clock, keepRunsActive: opts.keepRunsActive });
   const bankEnv: Record<string, string | undefined> = {};
   const bankProvider = createBankProvider({ db, env: bankEnv, secrets, transport: opts.bankTransport });
   const forgeProvider = createForgeProvider({ db, env: { ...(opts.forgeEnv ?? {}) }, secrets, transport: opts.forgeTransport });

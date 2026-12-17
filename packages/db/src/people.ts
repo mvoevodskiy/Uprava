@@ -86,3 +86,11 @@ export async function findSession(q: Queryable, token: string, now = new Date())
 export async function revokeSession(q: Queryable, token: string): Promise<void> {
   await q.query('UPDATE sessions SET revoked_at = now() WHERE token_hash = $1', [sha256(token)]);
 }
+
+export async function revokeAgentSessions(q: Queryable, agentId: string): Promise<number> {
+  const rows = await q.query<{ token_hash: string }>(
+    'UPDATE sessions SET revoked_at = now() WHERE agent_id = $1 AND revoked_at IS NULL RETURNING token_hash',
+    [agentId],
+  );
+  return rows.length;
+}

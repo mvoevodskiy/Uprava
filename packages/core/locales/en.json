@@ -681,5 +681,7 @@
   "ui.section.sales": "Sales",
   "ui.section.subs": "Subscriptions",
   "ui.section.system": "System",
-  "ui.section.workshop": "Workshop"
+  "ui.section.workshop": "Workshop",
+  "ui.runs.stop": "Stop",
+  "ui.agents.kill": "Emergency stop"
 }

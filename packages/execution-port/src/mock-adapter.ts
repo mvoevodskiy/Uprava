@@ -14,6 +14,8 @@ interface MockOptions {
   /** Simulated cost per run in USD micros. */
   usdMicrosPerRun?: number;
   sessions?: Record<string, Identity>;
+  /** When true, run.start() leaves runs in 'running' state so cancel/kill-switch paths can be tested. */
+  keepRunsActive?: boolean;
 }
 
 /**
@@ -35,11 +37,13 @@ export class MockExecutionAdapter implements ExecutionPort {
   private readonly now: () => Date;
   private readonly usdMicrosPerRun: number;
   private readonly sessions: Record<string, Identity>;
+  private readonly keepRunsActive: boolean;
 
   constructor(opts: MockOptions = {}) {
     this.now = opts.now ?? (() => new Date('2026-12-12T09:00:00+03:00'));
     this.usdMicrosPerRun = opts.usdMicrosPerRun ?? 12_500;
     this.sessions = opts.sessions ?? {};
+    this.keepRunsActive = opts.keepRunsActive ?? false;
   }
 
   private id<K extends string>(prefix: string): string & { readonly __exec: K } {
@@ -125,14 +129,16 @@ export class MockExecutionAdapter implements ExecutionPort {
         const at = this.now().toISOString();
         let s = 0;
         const ev = (e: EventBody) => ({ ...e, runId, seq: ++s, at }) as RunEvent;
-        const events: RunEvent[] = [
-          ev({ type: 'RunQueued' }),
-          ev({ type: 'RunStarted' }),
-          ev({ type: 'Transcript', chunk: `mock run for ${req.agent.roleKey}` }),
-          ev({ type: 'CostEvent', costEventId: `ce_${runId}`, usdMicros: this.usdMicrosPerRun, tokensIn: 1000, tokensOut: 200 }),
-          ev({ type: 'RunFinished', summary: 'ok' }),
-        ];
-        this.runs.set(runId, { status: 'finished', events });
+        const events: RunEvent[] = this.keepRunsActive
+          ? [ev({ type: 'RunQueued' }), ev({ type: 'RunStarted' })]
+          : [
+              ev({ type: 'RunQueued' }),
+              ev({ type: 'RunStarted' }),
+              ev({ type: 'Transcript', chunk: `mock run for ${req.agent.roleKey}` }),
+              ev({ type: 'CostEvent', costEventId: `ce_${runId}`, usdMicros: this.usdMicrosPerRun, tokensIn: 1000, tokensOut: 200 }),
+              ev({ type: 'RunFinished', summary: 'done' }),
+            ];
+        this.runs.set(runId, { status: this.keepRunsActive ? 'running' : 'finished', events });
         return runId;
       });
       return { runId: result, status: this.runs.get(result)!.status, deduplicated: dup };

@@ -307,9 +307,39 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const b = await body(c);
     const status = optStr(b.status) as 'active' | 'paused' | 'terminated' | undefined;
     if (status && !['active', 'paused', 'terminated'].includes(status)) throw new DomainError('validation', 422, { field: 'status' });
-    const r = await db.tx(async (q) => { const x = await D.updateAgent(q, c.req.param('id'), { status }); await audit(q, a, 'agent.update', 'agent', x.id, { companyId: x.company_id, payload: { status } }); return x; });
+    const r = await db.tx(async (q) => {
+      const x = await D.updateAgent(q, c.req.param('id'), { status });
+      const revokedTokens = (status === 'paused' || status === 'terminated') ? await D.revokeAgentSessions(q, x.id) : 0;
+      await audit(q, a, 'agent.update', 'agent', x.id, { companyId: x.company_id, payload: { status, revokedTokens } });
+      return x;
+    });
     if (status && r.exec_agent_id) await deps.exec.agent.setStatus({ idempotencyKey: `agent-status:${r.id}:${status}:${now().getTime()}`, agentId: r.exec_agent_id as never, status });
     return c.json(r);
+  });
+  /** Emergency Kill Switch for an agent: pauses or terminates it, revokes all active tokens, and stops active runs in the execution runtime. */
+  app.post('/api/v1/agents/:id/kill', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const b = await body(c);
+    const mode = optStr(b.mode) ?? 'pause';
+    if (mode !== 'pause' && mode !== 'terminate') throw new DomainError('validation', 422, { field: 'mode' });
+    const targetStatus = mode === 'terminate' ? 'terminated' : 'paused';
+    const reason = optStr(b.reason) ?? null;
+    const { agent: r, revokedTokens, alreadyTerminated } = await db.tx(async (q) => {
+      const cur = await D.getAgent(q, c.req.param('id'));
+      const wasTerminated = cur.status === 'terminated';
+      const x = wasTerminated ? cur : await D.updateAgent(q, cur.id, { status: targetStatus });
+      const revoked = await D.revokeAgentSessions(q, x.id);
+      await audit(q, a, 'agent.kill', 'agent', x.id, { companyId: x.company_id, payload: { mode, status: x.status, revokedTokens: revoked, alreadyTerminated: wasTerminated, reason } });
+      return { agent: x, revokedTokens: revoked, alreadyTerminated: wasTerminated };
+    });
+    if (r.exec_agent_id && !alreadyTerminated) {
+      await deps.exec.agent.setStatus({
+        idempotencyKey: optStr(b.idempotencyKey) ?? `agent-kill:${r.id}:${r.status}:${now().getTime()}`,
+        agentId: r.exec_agent_id as never,
+        status: r.status,
+      });
+    }
+    return c.json({ agentId: r.id, status: r.status, revokedTokens, killedAt: now().toISOString() });
   });
   /** Agent token for the Tool Gateway / actions API. */
   app.post('/api/v1/agents/:id/token', async (c) => {
@@ -737,6 +767,40 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
       if ((e as { code?: string }).code === 'not_found') throw new DomainError('run.not_found', 404);
       throw e;
     }
+  });
+  /** Emergency Kill Switch for a single run: cancels it in the execution runtime (killing any live sandbox container) and records audit. Idempotent. */
+  app.post('/api/v1/runs/:id/cancel', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const runId = c.req.param('id') as never;
+    const b = await body(c);
+    let before;
+    try {
+      before = await deps.exec.run.get(runId);
+    } catch (e) {
+      if ((e as { code?: string }).code === 'not_found') throw new DomainError('run.not_found', 404);
+      throw e;
+    }
+    const alreadyTerminal = before.status !== 'queued' && before.status !== 'running';
+    if (!alreadyTerminal) {
+      await deps.exec.run.cancel({
+        idempotencyKey: optStr(b.idempotencyKey) ?? `cancel:${String(runId)}:${now().getTime()}`,
+        runId,
+      });
+    }
+    const after = await deps.exec.run.get(runId);
+    const startAudit = await D.listAudit(db, { objectType: 'run', objectId: String(runId), limit: 5 });
+    const companyId = startAudit.find((r) => r.company_id)?.company_id ?? null;
+    await audit(db, a, 'run.cancel', 'run', String(runId), {
+      companyId,
+      payload: { previousStatus: before.status, status: after.status, alreadyTerminal, reason: optStr(b.reason) ?? null },
+    });
+    return c.json({
+      runId: after.runId,
+      status: after.status,
+      cancelled: after.status === 'cancelled',
+      alreadyTerminal,
+      cancelledAt: now().toISOString(),
+    });
   });
 }
 
