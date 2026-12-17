@@ -6,6 +6,7 @@ import { DomainError, type Queryable } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
 import type { Helpers } from './routes';
 import { metricsFor } from './metrics';
+import { BankReconciliationScheduler } from './reconciliation';
 
 export function registerBankRoutes(app: Hono<Env>, deps: Deps, now: () => Date, h: Helpers): void {
   const { db } = deps;
@@ -166,5 +167,23 @@ export function registerBankRoutes(app: Hono<Env>, deps: Deps, now: () => Date, 
   app.post('/api/v1/bank/invoices/:id/refresh', async (c) => {
     requireOwner(c.get('actor'));
     return c.json(await D.refreshBankInvoice(db, { bank: await deps.bank.get(), holdingId: deps.holdingId }, c.req.param('id')));
+  });
+
+  // ── automatic reconciliation & budget control (ROADMAP 4.4) ──
+  const reconciler = deps.reconciliation ?? new BankReconciliationScheduler({ db, bank: deps.bank, holdingId: deps.holdingId }, now, { intervalMs: 0 });
+  app.get('/api/v1/bank/reconciliation/status', async (c) => {
+    requireOwner(c.get('actor'));
+    const limit = Math.min(100, Math.max(1, Number(c.req.query('limit') ?? 10) || 10));
+    const items = await D.listReconciliationRuns(db, deps.holdingId, limit);
+    return c.json({
+      scheduler: { active: reconciler.isActive(), ...reconciler.config },
+      latest: items[0] ?? null,
+      items,
+    });
+  });
+  app.post('/api/v1/bank/reconciliation/run', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const run = await reconciler.runOnce('manual', a);
+    return c.json({ run });
   });
 }

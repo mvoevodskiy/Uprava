@@ -77,6 +77,10 @@ export class Metrics {
   readonly cards = new Gauge('uprava_decision_cards_total', 'Decision cards by status (live count from the database).', ['status']);
   readonly bankOps = new Counter('uprava_bank_operations_total', 'Bank layer operations (statement sync, file import, payment create / send) by result.', ['kind', 'result']);
   readonly forgeEvents = new Counter('uprava_forge_events_total', 'Forge events (webhook, gate_check, merge) by provider and result.', ['provider', 'kind', 'result']);
+  readonly bankReconcileRuns = new Counter('uprava_bank_reconcile_runs_total', 'Bank statement reconciliation runs by trigger and result.', ['trigger', 'result']);
+  readonly bankReconcileAnomalies = new Gauge('uprava_bank_reconcile_anomalies', 'Active bank reconciliation and budget anomalies from the latest run.', []);
+  readonly bankOwnBalanceMinor = new Gauge('uprava_bank_own_balance_minor', 'Total own RUB bank balance in minor units (excluding overdraft).', []);
+  readonly bankReconcileLastSuccess = new Gauge('uprava_bank_reconcile_last_success_timestamp_seconds', 'Unix timestamp of the latest completed bank reconciliation run.', []);
   dbReady = 0;
   cardsLive = false;
   private cardsCache: { at: number; rows: Array<[string, number]> } | undefined;
@@ -111,7 +115,7 @@ export class Metrics {
       '# HELP nodejs_heap_used_bytes Node.js heap used in bytes.', '# TYPE nodejs_heap_used_bytes gauge', 'nodejs_heap_used_bytes ' + mem.heapUsed,
       '# HELP process_cpu_seconds_total Total user and system CPU time spent in seconds.', '# TYPE process_cpu_seconds_total counter', 'process_cpu_seconds_total ' + ((cpu.user + cpu.system) / 1e6).toFixed(6),
     ].join('\n');
-    return [this.httpRequests, this.httpDuration, this.opaDecisions, this.cards, this.bankOps, this.forgeEvents].map((m) => m.render()).join('\n') + '\n' + proc + '\n';
+    return [this.httpRequests, this.httpDuration, this.opaDecisions, this.cards, this.bankOps, this.forgeEvents, this.bankReconcileRuns, this.bankReconcileAnomalies, this.bankOwnBalanceMinor, this.bankReconcileLastSuccess].map((m) => m.render()).join('\n') + '\n' + proc + '\n';
   }
 }
 

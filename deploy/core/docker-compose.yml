@@ -79,6 +79,13 @@ services:
       # Bank: mock until the owner switches bank.adapter in settings and puts the token in the secret store
       UPRAVA_BANK_ADAPTER: "${UPRAVA_BANK_ADAPTER:-}"
       TBANK_TOKEN: "${TBANK_TOKEN:-}"
+      UPRAVA_BANK_ENVIRONMENT: "${UPRAVA_BANK_ENVIRONMENT:-sandbox}"
+      UPRAVA_BANK_PAYMENT_MODE: "${UPRAVA_BANK_PAYMENT_MODE:-draft}"
+      TBANK_TOKEN_REF: "${TBANK_TOKEN_REF:-vault://tbank/business-token}"
+      NODE_EXTRA_CA_CERTS: "${NODE_EXTRA_CA_CERTS:-/etc/uprava/certs/ru-bundle.pem}"
+      UPRAVA_BANK_RECONCILE_INTERVAL_MS: "${UPRAVA_BANK_RECONCILE_INTERVAL_MS:-900000}"
+      UPRAVA_BANK_RECONCILE_LOOKBACK_DAYS: "${UPRAVA_BANK_RECONCILE_LOOKBACK_DAYS:-14}"
+      UPRAVA_BANK_BUDGET_WARN_PCT: "${UPRAVA_BANK_BUDGET_WARN_PCT:-80}"
       # /metrics for Prometheus on .214: Bearer token (same value in deploy/observe/secrets/metrics_token).
       # Empty token = no token check; Caddy still lets only .214 reach /metrics.
       # UPRAVA_METRICS_ALLOW (client IPs) is for direct access to the API port, e.g. local runs; leave empty behind Caddy.
@@ -87,6 +94,8 @@ services:
       # JSON request logs go to stdout → Alloy → Loki
       UPRAVA_LOG_REQUESTS: "${UPRAVA_LOG_REQUESTS:-1}"
     extra_hosts: ["postgres:${DATA_HOST_IP:-192.168.33.211}"]
+    volumes:
+      - /var/lib/uprava/certs/ru-bundle.pem:/etc/uprava/certs/ru-bundle.pem:ro
     read_only: true
     tmpfs: ["/tmp:size=64m"]
     security_opt: ["no-new-privileges:true"]

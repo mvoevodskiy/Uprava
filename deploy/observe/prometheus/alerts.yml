@@ -97,3 +97,19 @@ groups:
           severity: warning
         annotations:
           summary: "95-й перцентиль времени ответа Uprava API превышает 2 секунды"
+
+      - alert: UpravaBankReconciliationAnomaly
+        expr: uprava_bank_reconcile_anomalies > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Обнаружены аномалии сверки банка или превышение бюджета компании ({{ $value }})"
+
+      - alert: UpravaBankReconciliationFailed
+        expr: increase(uprava_bank_reconcile_runs_total{result="failed"}[15m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ошибка автоматической сверки выписок банка на uprava-core (.210)"
