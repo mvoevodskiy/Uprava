@@ -38,9 +38,9 @@ export async function seedDev(app: Hono<Env>, o: { ownerId: string; ownerPasswor
 
   // Forges (2026-12-12): Uprava itself on cloud GitFlic, projects on GitFlic Self-Hosted, other installs on GitLab Self-Hosted.
   await call('POST', '/api/v1/repos', { companyId: sever, name: 'uprava', hosting: 'gitflic_cloud', sshUrl: 'git@gitflic.ru:mvoevodskiy/uprava.git' }, owner);
-  await call('POST', '/api/v1/repos', { companyId: sever, name: 'sever-app', hosting: 'gitflic_self_hosted', baseUrl: 'https://git.vega.local', sshUrl: 'ssh://git@git.vega.local:2222/sever/app.git' }, owner);
+  await call('POST', '/api/v1/repos', { companyId: sever, name: 'sever-app', hosting: 'gitflic_self_hosted', baseUrl: 'https://git.vega.local', sshUrl: 'ssh://git@git.vega.local:2222/sever/app.git', projectPath: 'sever/app', tokenRef: 'vault://forge/gitflic-token' }, owner);
   await call('POST', '/api/v1/repos', { companyId: luch, name: 'booking', hosting: 'github', sshUrl: 'git@github.com:luchina/booking.git' }, owner);
-  await call('POST', '/api/v1/repos', { companyId: akvilon, name: 'crm', hosting: 'gitlab_self_hosted', baseUrl: 'https://gitlab.corp.local', sshUrl: 'ssh://git@gitlab.corp.local:2222/akvilon/crm.git' }, owner);
+  await call('POST', '/api/v1/repos', { companyId: akvilon, name: 'crm', hosting: 'gitlab_self_hosted', baseUrl: 'https://gitlab.corp.local', sshUrl: 'ssh://git@gitlab.corp.local:2222/akvilon/crm.git', projectPath: 'akvilon/crm', tokenRef: 'vault://forge/gitlab-token' }, owner);
 
   // Models & subscriptions: Grok subscription is active now; the rest are disabled templates to be tested later.
   const prov = (b: Record<string, unknown>) => call('POST', '/api/v1/providers', b, owner);

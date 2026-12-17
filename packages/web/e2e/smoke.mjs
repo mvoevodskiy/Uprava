@@ -141,6 +141,29 @@ try {
     await page.locator('table').getByText('GitFlic Self-Hosted').first().waitFor();
     await page.locator('table').getByText('https://git.vega.local').first().waitFor();
   });
+  await step('repos: GitFlic / GitLab forge panel — config, secret references, MRs, merges, webhooks', async () => {
+    await page.locator('table').getByRole('button', { name: 'sever/app' }).first().click();
+    await page.getByText('Форж репозитория «sever/app»').waitFor();
+    await page.getByText('https://git.vega.local/rest-api').first().waitFor();
+    await page.getByText('/api/v1/forge/webhooks/').first().waitFor();
+    await page.getByRole('textbox', { name: 'Путь проекта' }).first().waitFor();
+    expect2(await page.getByRole('textbox', { name: 'Ссылка на токен подписи (GitLab)' }).count() === 0, 'GitFlic has no signing-token field');
+    await page.getByText('Запросы на слияние', { exact: true }).waitFor();
+    await page.getByText('Слияния через Управу', { exact: true }).waitFor();
+    await page.screenshot({ path: shots + '/6b-desktop-forge-gitflic.png', fullPage: true });
+    await page.locator('table').getByRole('button', { name: 'akvilon/crm' }).first().click();
+    await page.getByText('Форж репозитория «akvilon/crm»').waitFor();
+    await page.getByText('https://gitlab.corp.local/api/v4').first().waitFor();
+    await page.getByRole('textbox', { name: 'Ссылка на токен подписи (GitLab)' }).waitFor();
+    // a raw token instead of a reference is rejected
+    allow422 = true;
+    await page.getByRole('textbox', { name: 'Ссылка на токен API' }).first().fill('glpat-RawTokenValue123456');
+    await page.getByRole('button', { name: 'Сохранить', exact: true }).first().click();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: shots + '/6c-desktop-forge-gitlab.png', fullPage: true });
+    allow422 = false;
+    await page.screenshot({ path: shots + '/6c-desktop-forge-gitlab.png', fullPage: true });
+  });
   await step('audit chain verify', async () => {
     await page.goto(`${BASE}/#/audit`);
     await page.getByTestId('verify').click();
