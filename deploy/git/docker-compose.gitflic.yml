@@ -68,6 +68,8 @@ services:
       POSTGRES_DB: "${POSTGRES_DB:-gitflic}"
       POSTGRES_USER: "${POSTGRES_USER:-gitflic}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: "6379"
       RABBIT_HOST: rabbitmq
@@ -77,9 +79,9 @@ services:
       TZ: Europe/Moscow
     ports:
       - "${GIT_BIND_IP:-192.168.33.215}:${HOST_PORT:-8080}:8080"
-      - "${GIT_BIND_IP:-192.168.33.215}:${HOST_SSH_PORT:-2222}:22"
+      - "${GIT_BIND_IP:-192.168.33.215}:${HOST_SSH_PORT:-2222}:2255"
     volumes:
-      - gitflic_data:/opt/gitflic/data
+      - gitflic_data:/var/gitflic
       - gitflic_etc:/opt/gitflic/etc
       - gitflic_cert:/opt/gitflic/cert
     mem_limit: 8g
