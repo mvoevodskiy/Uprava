@@ -1,0 +1,35 @@
+# Prometheus on uprava-observe. Scrape interval 30s keeps storage small on 50 GB.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+  external_labels:
+    contour: uprava
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]
+        labels: { vm: uprava-observe }
+      - targets: ["192.168.33.210:9100"]
+        labels: { vm: uprava-core }
+      - targets: ["192.168.33.211:9100"]
+        labels: { vm: uprava-data }
+      - targets: ["192.168.33.215:9100"]
+        labels: { vm: uprava-git }
+
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+        labels: { vm: uprava-observe }
+
+  - job_name: postgres
+    static_configs:
+      - targets: ["192.168.33.211:9187"]
+        labels: { vm: uprava-data }
+
+  # Uprava API: /health is public; no metrics endpoint yet, so only up/down via blackbox is not configured.
+  # The API is probed by Caddy health; add a metrics route later if needed.

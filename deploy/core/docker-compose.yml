@@ -1,0 +1,112 @@
+# uprava-core (192.168.33.210): Caddy (web cabinet + reverse proxy) → API → OPA sidecar.
+# PostgreSQL lives on uprava-data (192.168.33.211). Docker data-root = /var/lib/uprava/docker.
+name: uprava-core
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  opa:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      target: opa
+    image: uprava-opa:${UPRAVA_VERSION:-0.5.0}
+    restart: unless-stopped
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 512m
+    networks: [backend]
+    logging: *logging
+    # static OPA image has no shell/wget; readiness is checked by the API (/ready asks OPA)
+
+  migrate:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      target: api
+    image: uprava-api:${UPRAVA_VERSION:-0.5.0}
+    environment:
+      DATABASE_MIGRATE_URL: postgres://uprava_migrator:${UPRAVA_MIGRATOR_PASSWORD:?set UPRAVA_MIGRATOR_PASSWORD}@postgres:5432/uprava
+      DATABASE_MIGRATE_ROLE: uprava_owner
+      UPRAVA_MIGRATE_ONLY: "1"
+    extra_hosts: ["postgres:${DATA_HOST_IP:-192.168.33.211}"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: "no"
+    networks: [backend]
+    logging: *logging
+
+  api:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      target: api
+    image: uprava-api:${UPRAVA_VERSION:-0.5.0}
+    restart: unless-stopped
+    depends_on:
+      opa: { condition: service_started }
+      migrate: { condition: service_completed_successfully }
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3100"
+      TZ: Europe/Moscow
+      OPA_URL: http://opa:8181
+      DATABASE_URL: postgres://uprava_app:${UPRAVA_APP_PASSWORD:?set UPRAVA_APP_PASSWORD}@postgres:5432/uprava
+      DATABASE_MIGRATE_URL: postgres://uprava_migrator:${UPRAVA_MIGRATOR_PASSWORD}@postgres:5432/uprava
+      DATABASE_MIGRATE_ROLE: uprava_owner
+      DATABASE_POOL_MAX: "${DATABASE_POOL_MAX:-10}"
+      UPRAVA_OWNER_PASSWORD: "${UPRAVA_OWNER_PASSWORD:?set UPRAVA_OWNER_PASSWORD}"
+      UPRAVA_HOLDING_NAME: "${UPRAVA_HOLDING_NAME:-Вега}"
+      UPRAVA_OWNER_NAME: "${UPRAVA_OWNER_NAME:-Михаил Воеводский}"
+      UPRAVA_OWNER_TG_ID: "${UPRAVA_OWNER_TG_ID:-}"
+      UPRAVA_OWNER_TOTP_SECRET: "${UPRAVA_OWNER_TOTP_SECRET:-}"
+      TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
+      UPRAVA_EXEC_ADAPTER: "${UPRAVA_EXEC_ADAPTER:-mock}"
+      PAPERCLIP_URL: "${PAPERCLIP_URL:-}"
+      PAPERCLIP_API_TOKEN: "${PAPERCLIP_API_TOKEN:-}"
+      # Bank: mock until the owner switches bank.adapter in settings and puts the token in the secret store
+      UPRAVA_BANK_ADAPTER: "${UPRAVA_BANK_ADAPTER:-}"
+      TBANK_TOKEN: "${TBANK_TOKEN:-}"
+    extra_hosts: ["postgres:${DATA_HOST_IP:-192.168.33.211}"]
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 2g
+    networks: [backend]
+    logging: *logging
+
+  web:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      target: web
+    image: uprava-web:${UPRAVA_VERSION:-0.5.0}
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+    environment:
+      UPRAVA_SITE: "${UPRAVA_SITE:-:80}"
+      UPRAVA_TLS: "${UPRAVA_TLS:-}"
+    ports:
+      - "${CORE_BIND_IP:-192.168.33.210}:80:80"
+      - "${CORE_BIND_IP:-192.168.33.210}:443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    networks: [backend]
+    logging: *logging
+
+networks:
+  backend:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -2,6 +2,9 @@
  * API server: PGlite (UPRAVA_PGLITE_DIR, default in-memory) or PostgreSQL (DATABASE_URL).
  * Mock T-Bank and MockExecutionAdapter until the owner provides a terminal and picks the execution layer.
  * UPRAVA_DEV_SEED=1 — local development: demo accounts, rich seed data, Mini App sign-in without Telegram.
+ * Production (deploy/): DATABASE_URL is the least-privilege runtime role uprava_app; migrations run over
+ * DATABASE_MIGRATE_URL (a login that is a member of uprava_owner) with SET ROLE DATABASE_MIGRATE_ROLE, and
+ * UPRAVA_MIGRATE_ONLY=1 applies them and exits (the one-shot «migrate» container).
  */
 import { randomBytes } from 'node:crypto';
 import { serve } from '@hono/node-server';
@@ -21,8 +24,22 @@ const devSeed = env.UPRAVA_DEV_SEED === '1';
 const ownerPassword = env.UPRAVA_OWNER_PASSWORD ?? (devSeed ? 'owner-dev' : undefined);
 const observerPassword = 'observer-dev';
 
-const db = env.DATABASE_URL ? createPgDb(env.DATABASE_URL) : await createPgliteDb(env.UPRAVA_PGLITE_DIR);
-await migrate(db, { withRoles: db.kind === 'pglite' });
+const migrateUrl = env.DATABASE_MIGRATE_URL;
+if (migrateUrl || env.UPRAVA_MIGRATE_ONLY === '1') {
+  const url = migrateUrl ?? env.DATABASE_URL;
+  if (!url) throw new Error('UPRAVA_MIGRATE_ONLY needs DATABASE_MIGRATE_URL or DATABASE_URL');
+  // one connection, so SET ROLE holds for every migration and the objects belong to the schema owner
+  const mdb = createPgDb(url, 1);
+  try {
+    const role = env.DATABASE_MIGRATE_ROLE;
+    if (role) { if (!/^[a-z_][a-z0-9_]*$/.test(role)) throw new Error('bad DATABASE_MIGRATE_ROLE'); await mdb.exec(`SET ROLE ${role}`); }
+    const applied = await migrate(mdb);
+    console.log(`migrations: ${applied.length ? applied.join(', ') : 'up to date'}`);
+  } finally { await mdb.close(); }
+  if (env.UPRAVA_MIGRATE_ONLY === '1') process.exit(0);
+}
+const db = env.DATABASE_URL ? createPgDb(env.DATABASE_URL, Number(env.DATABASE_POOL_MAX ?? 10)) : await createPgliteDb(env.UPRAVA_PGLITE_DIR);
+if (!migrateUrl) await migrate(db, { withRoles: db.kind === 'pglite' });
 const secrets = new InMemorySecretStore();
 secrets.set('totp:owner', env.UPRAVA_OWNER_TOTP_SECRET ? Buffer.from(env.UPRAVA_OWNER_TOTP_SECRET, 'base64') : randomBytes(20));
 const { holdingId, ownerId } = await bootstrapHolding(db, {
@@ -71,5 +88,13 @@ function makeDeps(d: Deps['dev']): Deps {
 }
 const app = createApp(makeDeps(dev));
 const port = Number(env.PORT ?? 3100);
-serve({ fetch: app.fetch, port, hostname: env.HOST ?? '127.0.0.1' });
+const server = serve({ fetch: app.fetch, port, hostname: env.HOST ?? '127.0.0.1' });
+// docker stop → SIGTERM: stop accepting, let in-flight requests finish, close the pool
+let stopping = false;
+for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => {
+  if (stopping) return; stopping = true;
+  console.log(`${sig}: shutting down`);
+  const force = setTimeout(() => process.exit(1), 10_000); force.unref();
+  server.close(() => { void db.close().finally(() => process.exit(0)); });
+});
 console.log(`uprava-api listening on http://${env.HOST ?? '127.0.0.1'}:${port} (db: ${db.kind}${devSeed ? ', dev seed' : ''})`);

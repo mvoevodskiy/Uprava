@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+.git
+.verify-shots
+coverage
+*.log
+.env
+.env.*
+**/.env
+secrets
+*.age
+deploy/**/.env
+packages/web/e2e

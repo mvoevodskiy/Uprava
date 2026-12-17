@@ -1,0 +1,45 @@
+# GitLab CE in Docker — template for client deployments (uprava-git .215 runs GitFlic Free, see docker-compose.gitflic.yml).
+# Named volumes live under Docker data-root; on .215 that is /var/opt/gitlab/docker, so the 10 GB root stays free.
+name: gitlab
+
+services:
+  gitlab:
+    image: gitlab/gitlab-ce:${GITLAB_VERSION:-18.6.1-ce.0}
+    restart: unless-stopped
+    hostname: "${GIT_HOSTNAME:-gitlab.lan}"
+    shm_size: 256m
+    environment:
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url '${GITLAB_EXTERNAL_URL:-http://192.168.33.215}'
+        gitlab_rails['gitlab_shell_ssh_port'] = ${GITLAB_SSH_PORT:-2222}
+        # keep logs small: rotation instead of growth
+        logging['logrotate_frequency'] = "daily"
+        logging['logrotate_rotate'] = 7
+        gitlab_rails['registry_enabled'] = false
+        prometheus_monitoring['enable'] = false
+        # memory for 16 GB RAM host
+        puma['worker_processes'] = 3
+        sidekiq['concurrency'] = 10
+        postgresql['shared_buffers'] = "512MB"
+    ports:
+      - "${GIT_BIND_IP:-192.168.33.215}:${GITLAB_HTTP_PORT:-80}:80"
+      - "${GIT_BIND_IP:-192.168.33.215}:${GITLAB_HTTPS_PORT:-443}:443"
+      - "${GIT_BIND_IP:-192.168.33.215}:${GITLAB_SSH_PORT:-2222}:22"
+    volumes:
+      - gitlab_config:/etc/gitlab
+      - gitlab_logs:/var/log/gitlab
+      - gitlab_data:/var/opt/gitlab
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/gitlab/bin/gitlab-healthcheck --fail --max-time 10 || exit 1"]
+      interval: 60s
+      timeout: 15s
+      retries: 5
+      start_period: 300s
+
+volumes:
+  gitlab_config:
+  gitlab_logs:
+  gitlab_data:

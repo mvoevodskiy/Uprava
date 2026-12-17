@@ -1,0 +1,99 @@
+# GitFlic self-hosted (Free / CE) on uprava-git (192.168.33.215). Owner's choice for this contour.
+# Named volumes live under Docker data-root /var/opt/gitlab/docker.
+# Start from the docker-compose.yaml shipped with the GitFlic release if service names or mount paths differ;
+# this template follows the documented volumes (gitflic_data, gitflic_etc, gitflic_cert, pg_data, redis_data)
+# and ENV parameters (docs.gitflic.ru → «Запуск с помощью Docker Compose»).
+name: gitflic
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  postgres:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-gitflic}"
+      POSTGRES_USER: "${POSTGRES_USER:-gitflic}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gitflic} -d ${POSTGRES_DB:-gitflic}"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    mem_limit: 3g
+    networks: [gitflic]
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_data:/data
+    mem_limit: 768m
+    networks: [gitflic]
+    logging: *logging
+
+  rabbitmq:
+    image: rabbitmq:3.13-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: "${RABBIT_USER:-gitflic}"
+      RABBITMQ_DEFAULT_PASS: "${RABBIT_PASS:?set RABBIT_PASS}"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    mem_limit: 1g
+    networks: [gitflic]
+    logging: *logging
+
+  gitflic:
+    image: "${GITFLIC_IMAGE:-registry.gitflic.ru/company/gitflic/gitflic-server-ce:latest}"
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+      rabbitmq: { condition: service_started }
+    env_file:
+      - path: ./external.env
+        required: false
+    environment:
+      BASE_URL: "${BASE_URL:-http://192.168.33.215:8080}"
+      TRANSPORT_SSH: "${HOST_SSH_PORT:-2222}"
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: "${POSTGRES_DB:-gitflic}"
+      POSTGRES_USER: "${POSTGRES_USER:-gitflic}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      RABBIT_HOST: rabbitmq
+      RABBIT_USER: "${RABBIT_USER:-gitflic}"
+      RABBIT_PASS: "${RABBIT_PASS}"
+      ENABLE_ELASTIC: "false"
+      TZ: Europe/Moscow
+    ports:
+      - "${GIT_BIND_IP:-192.168.33.215}:${HOST_PORT:-8080}:8080"
+      - "${GIT_BIND_IP:-192.168.33.215}:${HOST_SSH_PORT:-2222}:22"
+    volumes:
+      - gitflic_data:/opt/gitflic/data
+      - gitflic_etc:/opt/gitflic/etc
+      - gitflic_cert:/opt/gitflic/cert
+    mem_limit: 8g
+    networks: [gitflic]
+    logging: *logging
+
+networks:
+  gitflic:
+    driver: bridge
+
+volumes:
+  pg_data:
+  redis_data:
+  rabbitmq_data:
+  gitflic_data:
+  gitflic_etc:
+  gitflic_cert:

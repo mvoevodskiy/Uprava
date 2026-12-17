@@ -1,0 +1,116 @@
+# uprava-observe (192.168.33.214, 4 vCPU / 6 GB RAM / 50 GB): Prometheus + Grafana + Loki + Grafana Alloy.
+# Volumes are named and live under Docker data-root /var/lib/uprava-observe/docker. Retention is capped (see configs).
+name: uprava-observe
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.7.3
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROM_RETENTION_TIME:-15d}
+      - --storage.tsdb.retention.size=${PROM_RETENTION_SIZE:-10GB}
+      - --web.enable-lifecycle
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prom_data:/prometheus
+    ports:
+      - "${OBSERVE_BIND_IP:-192.168.33.214}:9090:9090"
+    mem_limit: 1500m
+    networks: [observe]
+    logging: *logging
+
+  loki:
+    image: grafana/loki:3.6.2
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki_data:/loki
+    ports:
+      - "${OBSERVE_BIND_IP:-192.168.33.214}:3100:3100"
+    mem_limit: 1g
+    networks: [observe]
+    logging: *logging
+
+  alloy:
+    image: grafana/alloy:v1.11.3
+    restart: unless-stopped
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy/data", "--server.http.listen-addr=0.0.0.0:12345"]
+    environment:
+      LOKI_URL: http://loki:3100/loki/api/v1/push
+      HOSTNAME_LABEL: uprava-observe
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    mem_limit: 384m
+    depends_on: [loki]
+    networks: [observe]
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:12.3.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: "${GRAFANA_ADMIN_USER:-admin}"
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: "${GRAFANA_ROOT_URL:-http://192.168.33.214:3000}"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DATE_FORMATS_DEFAULT_TIMEZONE: Europe/Moscow
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "${OBSERVE_BIND_IP:-192.168.33.214}:3000:3000"
+    mem_limit: 512m
+    depends_on: [prometheus, loki]
+    networks: [observe]
+    logging: *logging
+
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.10.2
+    restart: unless-stopped
+    command: ["--path.rootfs=/host"]
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    ports:
+      - "${OBSERVE_BIND_IP:-192.168.33.214}:9100:9100"
+    mem_limit: 128m
+    networks: [observe]
+    logging: *logging
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.55.1
+    restart: unless-stopped
+    privileged: true
+    devices: ["/dev/kmsg"]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /var/lib/uprava-observe/docker:/var/lib/uprava-observe/docker:ro
+    ports:
+      - "${OBSERVE_BIND_IP:-192.168.33.214}:8080:8080"
+    mem_limit: 256m
+    networks: [observe]
+    logging: *logging
+
+networks:
+  observe:
+    driver: bridge
+
+volumes:
+  prom_data:
+  loki_data:
+  grafana_data:
+  alloy_data:

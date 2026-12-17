@@ -1,0 +1,74 @@
+# uprava-data (192.168.33.211, 4 vCPU / 10 GB RAM): PostgreSQL 17 + postgres-exporter.
+# Data on named volume pg_data → Docker data-root /var/lib/uprava-data/docker.
+# Backups are taken at hypervisor level, so nothing is kept locally.
+name: uprava-data
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  postgres:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - config_file=/etc/postgresql/postgresql.conf
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD}"
+      POSTGRES_INITDB_ARGS: "--data-checksums --encoding=UTF8 --locale=C.UTF-8"
+      UPRAVA_APP_PASSWORD: "${UPRAVA_APP_PASSWORD:?set UPRAVA_APP_PASSWORD}"
+      UPRAVA_MIGRATOR_PASSWORD: "${UPRAVA_MIGRATOR_PASSWORD:?set UPRAVA_MIGRATOR_PASSWORD}"
+      UPRAVA_READONLY_PASSWORD: "${UPRAVA_READONLY_PASSWORD:?set UPRAVA_READONLY_PASSWORD}"
+      UPRAVA_MONITOR_PASSWORD: "${UPRAVA_MONITOR_PASSWORD:?set UPRAVA_MONITOR_PASSWORD}"
+      TZ: Europe/Moscow
+    ports:
+      - "${DATA_BIND_IP:-192.168.33.211}:5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+      - ./init-roles.sql:/opt/uprava/init-roles.sql:ro
+    shm_size: 1gb
+    mem_limit: 7g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+    stop_grace_period: 60s
+    networks: [data]
+    logging: *logging
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DATA_SOURCE_URI: postgres:5432/uprava?sslmode=disable
+      DATA_SOURCE_USER: uprava_monitor
+      DATA_SOURCE_PASS: "${UPRAVA_MONITOR_PASSWORD}"
+      PG_EXPORTER_AUTO_DISCOVER_DATABASES: "false"
+    ports:
+      - "${DATA_BIND_IP:-192.168.33.211}:9187:9187"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 128m
+    networks: [data]
+    logging: *logging
+
+networks:
+  data:
+    driver: bridge
+
+volumes:
+  pg_data:

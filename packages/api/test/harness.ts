@@ -18,6 +18,9 @@ export const TOTP_SECRET = Buffer.from('uprava-owner-totp-secret-20bytes');
 export async function makeHarness(opts: { bankTransport?: HttpTransport } = {}) {
   const db: Db = await createPgliteDb();
   await migrate(db, { withRoles: true });
+  // UPRAVA_TEST_DB_ROLE=uprava_app runs the whole API as the least-privilege runtime role, as in production (deploy/).
+  const role = process.env.UPRAVA_TEST_DB_ROLE;
+  if (role) { if (!/^uprava_[a-z]+$/.test(role)) throw new Error('bad UPRAVA_TEST_DB_ROLE'); await db.exec(`SET ROLE ${role}`); }
   const { holdingId, ownerId } = await bootstrapHolding(db, { holdingName: 'Вега', ownerName: 'Михаил', ownerTelegramId: OWNER_TG, ownerPassword: 'owner-pass-1', ownerTotpSecretRef: 'totp:owner' });
   const secrets = new InMemorySecretStore();
   secrets.set('totp:owner', TOTP_SECRET);
