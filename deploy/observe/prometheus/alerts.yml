@@ -1,0 +1,59 @@
+groups:
+  - name: uprava-infrastructure
+    interval: 30s
+    rules:
+      - alert: UpravaTargetDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Цель {{ $labels.job }} ({{ $labels.vm }} / {{ $labels.instance }}) недоступна >2 мин"
+
+      - alert: UpravaApiDown
+        expr: up{job="uprava-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Uprava API (uprava-core .210) не отвечает на /metrics >1 мин"
+
+      - alert: UpravaPostgresDown
+        expr: pg_up == 0 or up{job="postgres"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL на uprava-data (.211) недоступен"
+
+      - alert: UpravaDiskSpaceLow
+        expr: (1 - (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"})) > 0.80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Диск {{ $labels.mountpoint }} на {{ $labels.vm }} заполнен более чем на 80%"
+
+      - alert: UpravaDiskSpaceCritical
+        expr: (1 - (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"})) > 0.90
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Диск {{ $labels.mountpoint }} на {{ $labels.vm }} заполнен более чем на 90%"
+
+      - alert: UpravaMemoryHigh
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) > 0.90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Память на {{ $labels.vm }} занята более чем на 90%"
+
+      - alert: UpravaApiHigh5xx
+        expr: sum(rate(uprava_http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(uprava_http_requests_total[5m])), 1e-6) > 0.05
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Доля ответов 5xx в Uprava API превысила 5% за 5 минут"

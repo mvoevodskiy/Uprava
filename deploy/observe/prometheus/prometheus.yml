@@ -5,6 +5,9 @@ global:
   external_labels:
     contour: uprava
 
+rule_files:
+  - /etc/prometheus/alerts.yml
+
 scrape_configs:
   - job_name: prometheus
     static_configs:
