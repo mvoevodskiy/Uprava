@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { CompanySecretStore, companyUidGid, safeChown } from './isolation';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
@@ -100,6 +101,8 @@ export interface RunnerStoreOptions {
   defaultDailyBudgetCents?: number | null;
   /** Clock injection for deterministic tests of day/month rollover. */
   now?: () => Date;
+  /** Path to the 0600 per-company secrets file (defaults to secrets.json next to stateFile). */
+  secretsFile?: string;
 }
 
 export function utcMonthKey(d: Date): string {
@@ -137,6 +140,7 @@ export class RunnerStore {
 
   private readonly defaultDailyBudgetCents: number | null;
   private readonly now: () => Date;
+  private readonly secretStore: CompanySecretStore;
 
   constructor(
     readonly workRoot: string,
@@ -145,6 +149,8 @@ export class RunnerStore {
   ) {
     this.defaultDailyBudgetCents = options.defaultDailyBudgetCents ?? null;
     this.now = options.now ?? (() => new Date());
+    const resolvedSecretsFile = options.secretsFile ?? (stateFile ? join(dirname(stateFile), 'secrets.json') : join(workRoot, '.secrets.json'));
+    this.secretStore = new CompanySecretStore(resolvedSecretsFile);
     mkdirSync(workRoot, { recursive: true });
     if (stateFile) {
       try {
@@ -386,17 +392,49 @@ export class RunnerStore {
     return iss;
   }
 
-  /** Creates an isolated per-company/per-run directory under workRoot, guarding against path traversal. */
+  /** Lists sorted secret key names for a company (never values). */
+  listCompanySecretKeys(companyId: string): string[] {
+    return this.secretStore.listKeys(companyId);
+  }
+
+  /** Internal executor lookup: returns a shallow copy of scoped secrets for companyId only. */
+  getCompanySecrets(companyId: string): Record<string, string> {
+    return this.secretStore.getSecrets(companyId);
+  }
+
+  /** Sets/merges validated secrets for companyId and persists with 0600 permissions. */
+  setCompanySecrets(companyId: string, entries: Record<string, string>): string[] {
+    return this.secretStore.setSecrets(companyId, entries);
+  }
+
+  /** Deletes one secret key for companyId. */
+  deleteCompanySecret(companyId: string, key: string): { deleted: boolean; keys: string[] } {
+    return this.secretStore.deleteSecret(companyId, key);
+  }
+
+  /** Clears all secrets for companyId. */
+  clearCompanySecrets(companyId: string): void {
+    this.secretStore.clearSecrets(companyId);
+  }
+
+  /** Creates an isolated per-company/per-run directory under workRoot with 0700 mode and deterministic company UID/GID. */
   ensureRunWorkDir(companyId: string, runId: string): string {
     if (!SAFE_ID.test(companyId) || !SAFE_ID.test(runId)) {
       throw new Error('Invalid companyId or runId for workspace isolation');
     }
     const base = resolve(this.workRoot);
-    const dir = resolve(join(base, companyId, runId));
-    if (!dir.startsWith(`${base}/`)) {
+    const companyDir = resolve(join(base, companyId));
+    const dir = resolve(join(companyDir, runId));
+    if (!companyDir.startsWith(`${base}/`) || !dir.startsWith(`${companyDir}/`)) {
       throw new Error('Workspace path escaped workRoot');
     }
-    mkdirSync(dir, { recursive: true, mode: 0o750 });
+    const { uid, gid } = companyUidGid(companyId);
+    mkdirSync(companyDir, { recursive: true, mode: 0o700 });
+    chmodSync(companyDir, 0o700);
+    safeChown(companyDir, uid, gid);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    chmodSync(dir, 0o700);
+    safeChown(dir, uid, gid);
     return dir;
   }
 

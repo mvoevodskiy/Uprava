@@ -94,6 +94,8 @@ export interface LlmExecutorOptions {
   fallback?: RunExecutor;
   /** Optional lookup for agent role & name so model routing and system prompt reflect the agent. */
   getAgent?: (agentId: string) => { role: string; name: string } | undefined;
+  /** Optional scoped per-company secrets lookup (supports per-company LLM_API_KEY / OPENAI_API_KEY / LLM_BASE_URL). */
+  getCompanySecrets?: (companyId: string) => Record<string, string>;
 }
 
 /**
@@ -112,11 +114,12 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
 
   const active = new Map<string, { ac: AbortController; timer: NodeJS.Timeout; cancelled: boolean; timedOut: boolean }>();
 
-  const hasKey = Boolean(cfg.apiKey && cfg.apiKey.trim().length > 0);
-
   return {
     start(run: RunnerRun, cb: RunCallbacks) {
-      if (!hasKey) {
+      const companySecrets = opts.getCompanySecrets?.(run.companyId) ?? {};
+      const effectiveApiKey = (companySecrets.LLM_API_KEY || companySecrets.OPENAI_API_KEY || cfg.apiKey || '').trim();
+      const effectiveBaseUrl = (companySecrets.LLM_BASE_URL || baseUrl).replace(/\/+$/, '');
+      if (!effectiveApiKey) {
         if (opts.fallback) {
           opts.fallback.start(run, cb);
           return;
@@ -163,11 +166,11 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
 
       void (async () => {
         try {
-          const res = await f(`${baseUrl}/chat/completions`, {
+          const res = await f(`${effectiveBaseUrl}/chat/completions`, {
             method: 'POST',
             headers: {
               'content-type': 'application/json',
-              authorization: `Bearer ${cfg.apiKey}`,
+              authorization: `Bearer ${effectiveApiKey}`,
             },
             body: JSON.stringify({
               model,
@@ -256,7 +259,7 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
         entry.ac.abort(new Error('cancelled by kill switch'));
         return true;
       }
-      if (!hasKey && opts.fallback) return opts.fallback.cancel(runId);
+      if (opts.fallback) return opts.fallback.cancel(runId);
       return false;
     },
   };

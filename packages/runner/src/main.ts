@@ -9,20 +9,22 @@ const host = env.RUNNER_HOST ?? '0.0.0.0';
 const port = Number(env.RUNNER_PORT ?? 3100);
 const workRoot = env.RUNNER_WORK_DIR ?? '/var/lib/uprava-runner/work';
 const stateFile = env.RUNNER_STATE_FILE ?? '/var/lib/uprava-runner/state.json';
+const secretsFile = env.RUNNER_SECRETS_FILE;
 const apiToken = env.RUNNER_API_TOKEN;
 
 const rawDefaultDaily = env.RUNNER_DEFAULT_DAILY_BUDGET_CENTS?.trim();
 const defaultDailyBudgetCents = rawDefaultDaily && Number.isFinite(Number(rawDefaultDaily)) && Number(rawDefaultDaily) >= 0
   ? Number(rawDefaultDaily)
   : null;
-const store = new RunnerStore(workRoot, stateFile, { defaultDailyBudgetCents });
+const store = new RunnerStore(workRoot, stateFile, { defaultDailyBudgetCents, secretsFile });
 const sandboxExecutor = createDockerSandboxExecutor({
   image: env.RUNNER_SANDBOX_IMAGE ?? 'node:24-bookworm-slim',
   cpus: env.RUNNER_CPUS ?? '1.5',
   memory: env.RUNNER_MEMORY ?? '2g',
   pidsLimit: Number(env.RUNNER_PIDS ?? 256),
-  network: env.RUNNER_SANDBOX_NETWORK,
+  network: env.RUNNER_SANDBOX_NETWORK ?? 'none',
   holdSeconds: Number(env.RUNNER_SANDBOX_HOLD_SECONDS ?? 0),
+  getCompanySecrets: (cid) => store.getCompanySecrets(cid),
 });
 
 const llmEnabled = Boolean(env.RUNNER_LLM_API_KEY?.trim());
@@ -41,6 +43,7 @@ const executor = createLlmExecutor(
       const a = store.getAgent(id);
       return a ? { role: a.role, name: a.name } : undefined;
     },
+    getCompanySecrets: (cid) => store.getCompanySecrets(cid),
   },
 );
 

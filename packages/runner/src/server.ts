@@ -80,6 +80,57 @@ export function createRunnerApp(deps: RunnerServerDeps): Hono {
     });
   });
 
+
+  // ── Per-company scoped secrets (3.4) — GET/PUT/DELETE return key names only, never values ──
+  app.get('/api/companies/:cid/secrets', (c) => {
+    const cid = c.req.param('cid');
+    if (!store.getCompany(cid)) return c.json({ error: 'company not found' }, 404);
+    return c.json({ companyId: cid, keys: store.listCompanySecretKeys(cid) });
+  });
+
+  app.put('/api/companies/:cid/secrets', async (c) => {
+    const cid = c.req.param('cid');
+    if (!store.getCompany(cid)) return c.json({ error: 'company not found' }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as {
+      secrets?: Record<string, unknown>;
+      key?: unknown;
+      value?: unknown;
+    };
+    let entries: Record<string, string> | undefined;
+    if (body.secrets && typeof body.secrets === 'object' && !Array.isArray(body.secrets)) {
+      entries = {};
+      for (const [k, v] of Object.entries(body.secrets)) {
+        if (typeof v !== 'string') return c.json({ error: `secret value for "${k}" must be a string` }, 400);
+        entries[k] = v;
+      }
+    } else if (typeof body.key === 'string' && typeof body.value === 'string') {
+      entries = { [body.key]: body.value };
+    }
+    if (!entries || Object.keys(entries).length === 0) {
+      return c.json({ error: 'secrets object (or key and value strings) required' }, 400);
+    }
+    try {
+      const keys = store.setCompanySecrets(cid, entries);
+      return c.json({ companyId: cid, keys });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : 'invalid secret entry' }, 400);
+    }
+  });
+
+  app.delete('/api/companies/:cid/secrets/:key', (c) => {
+    const cid = c.req.param('cid');
+    if (!store.getCompany(cid)) return c.json({ error: 'company not found' }, 404);
+    const res = store.deleteCompanySecret(cid, c.req.param('key'));
+    return c.json({ companyId: cid, deleted: res.deleted, keys: res.keys });
+  });
+
+  app.delete('/api/companies/:cid/secrets', (c) => {
+    const cid = c.req.param('cid');
+    if (!store.getCompany(cid)) return c.json({ error: 'company not found' }, 404);
+    store.clearCompanySecrets(cid);
+    return c.json({ companyId: cid, keys: [] });
+  });
+
   app.get('/api/companies/:id/agents', (c) => {
     if (!store.getCompany(c.req.param('id'))) return c.json({ error: 'company not found' }, 404);
     return c.json({ agents: store.listAgents(c.req.param('id')) });
