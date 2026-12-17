@@ -1,5 +1,5 @@
 # Copy to node-runners.yml after the runner VMs exist and put their real addresses here.
-- targets: ["192.168.33.216:9100"]
+- targets: ["192.168.33.212:9100"]
   labels: { vm: uprava-runner }
-- targets: ["192.168.33.217:9100"]
+- targets: ["192.168.33.213:9100"]
   labels: { vm: uprava-ci-runner }

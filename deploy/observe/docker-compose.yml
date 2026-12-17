@@ -69,7 +69,7 @@ services:
       GF_DATE_FORMATS_DEFAULT_TIMEZONE: Europe/Moscow
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards/json:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     ports:
       - "${OBSERVE_BIND_IP:-192.168.33.214}:3000:3000"
