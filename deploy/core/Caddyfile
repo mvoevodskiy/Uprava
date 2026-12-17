@@ -7,8 +7,8 @@
 	}
 }
 
-{${UPRAVA_SITE} {
-	{${UPRAVA_TLS}
+{$UPRAVA_SITE::80} {
+	{$UPRAVA_TLS}
 
 	encode zstd gzip
 
