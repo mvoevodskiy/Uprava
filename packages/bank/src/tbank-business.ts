@@ -131,10 +131,17 @@ export class TBankBusinessAdapter implements BankPort {
     if (!Array.isArray(json)) throw new BankError('bank.bad_response', 'accounts: array expected', { definitive: true });
     return json.map((raw) => {
       const a = raw as Record<string, any>;
+      const bal = (a.balance ?? {}) as Record<string, unknown>;
+      // Own funds only: realOtb excludes overdraft (fallback to balance.balance; never use otb as own funds).
+      const availableMinor = rubToMinor(bal.realOtb ?? bal.balance ?? 0);
+      const balanceMinor = rubToMinor(bal.balance ?? bal.realOtb ?? 0);
+      const hasOtb = bal.otb !== undefined && bal.otb !== null;
+      const otbMinor = hasOtb ? rubToMinor(bal.otb) : availableMinor;
+      const overdraftMinor = hasOtb ? Math.max(0, otbMinor - availableMinor) : 0;
       return {
         accountNumber: String(a.accountNumber), name: String(a.name ?? ''), currency: String(a.currency ?? ''), status: String(a.status ?? ''),
         main: a.mainFlag === 'Y', bankBik: String(a.bankBik ?? ''), accountType: String(a.accountType ?? ''),
-        balanceMinor: rubToMinor(a.balance?.balance ?? 0), availableMinor: rubToMinor(a.balance?.realOtb ?? 0),
+        balanceMinor, availableMinor, overdraftMinor, availableWithOverdraftMinor: otbMinor,
       };
     });
   }

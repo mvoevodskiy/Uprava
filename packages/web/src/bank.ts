@@ -103,3 +103,17 @@ export function reconciliation(ops: OperationLike[]) {
 export const shortAccount = (acc: string) => (acc.length === 20 ? acc.slice(0, 4) + ' ' + acc.slice(4, 8) + ' … ' + acc.slice(16) : acc);
 /** ISO 4217 numeric → letter code for the few currencies a Russian business account has. */
 export const currencyCode = (c: string) => ({ '643': 'RUB', '840': 'USD', '978': 'EUR', '156': 'CNY' } as Record<string, string>)[c] ?? c;
+
+export interface BankAccountLike {
+  currency: string;
+  balanceMinor: number | string;
+  availableMinor: number | string;
+  overdraftMinor?: number | string;
+  availableWithOverdraftMinor?: number | string;
+}
+/** Sums own RUB balances in kopecks across accounts; never includes overdraft or otb. */
+export const sumOwnRubMinor = (accounts: ReadonlyArray<BankAccountLike>) =>
+  accounts.filter((a) => currencyCode(a.currency) === 'RUB').reduce((s, a) => s + Number(a.balanceMinor), 0);
+/** Sums RUB overdraft limits in kopecks across accounts, kept strictly separate from own funds. */
+export const sumOverdraftRubMinor = (accounts: ReadonlyArray<BankAccountLike>) =>
+  accounts.filter((a) => currencyCode(a.currency) === 'RUB').reduce((s, a) => s + Math.max(0, Number(a.overdraftMinor ?? 0)), 0);

@@ -201,7 +201,10 @@ describe('T-Bank adapter through the API (mock HTTP server, sandbox)', () => {
       seen.push(req.method + ' ' + req.url + ' ' + req.headers.authorization);
       res.writeHead(200, { 'content-type': 'application/json' });
       if (req.url!.includes('/api/v1/statement')) res.end(JSON.stringify({ operations: [{ operationId: 'x1', typeOfOperation: 'Credit', accountAmount: 77.7, operationDate: '2026-12-13T10:00:00Z', payPurpose: 'Поступление', documentNumber: '9', accountCurrencyDigitalCode: '643', counterParty: { account: '40702810400000000002' } }] }));
-      else res.end(JSON.stringify([{ accountNumber: OUR, name: 'Основной', status: 'NORM', currency: '643', mainFlag: 'Y', bankBik: '044525974', accountType: 'Current', balance: { balance: 1, realOtb: 1 } }]));
+      else res.end(JSON.stringify([
+        { accountNumber: OUR, name: 'Основной', status: 'NORM', currency: '643', mainFlag: 'Y', bankBik: '044525974', accountType: 'Current', balance: { balance: 1663.48, realOtb: 1663.48, otb: 11663.48 } },
+        { accountNumber: '40802810700009713374', name: 'Налог УСН', status: 'NORM', currency: '643', mainFlag: 'N', bankBik: '044525974', accountType: 'Cashbox', balance: { balance: 17270.75, realOtb: 17270.75, otb: 17270.75 } },
+      ]));
     });
     await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
     const url = 'http://127.0.0.1:' + (srv.address() as AddressInfo).port;
@@ -209,7 +212,10 @@ describe('T-Bank adapter through the API (mock HTTP server, sandbox)', () => {
     try {
       Object.assign(t.bankEnv, { UPRAVA_BANK_ADAPTER: 'tbank_business', TBANK_SANDBOX_URL: url + '/openapi/sandbox' });
       const tok = await t.ownerWeb();
-      expect((await t.call('GET', '/api/v1/bank/accounts', { token: tok })).json.items[0]).toMatchObject({ accountNumber: OUR, balanceMinor: 100 });
+      const accs = (await t.call('GET', '/api/v1/bank/accounts', { token: tok })).json.items;
+      expect(accs[0]).toMatchObject({ accountNumber: OUR, balanceMinor: 166_348, availableMinor: 166_348, overdraftMinor: 1_000_000, availableWithOverdraftMinor: 1_166_348 });
+      expect(accs[1]).toMatchObject({ accountNumber: '40802810700009713374', balanceMinor: 1_727_075, availableMinor: 1_727_075, overdraftMinor: 0 });
+      expect(accs.reduce((sum: number, x: any) => sum + Number(x.balanceMinor), 0)).toBe(1_893_423);
       const sync = await t.call('POST', '/api/v1/bank/statement/sync', { token: tok, body: { accountNumber: OUR } });
       expect(sync.json).toMatchObject({ inserted: 1, unmatched: 1 });
       expect(seen[0]).toBe('GET /openapi/sandbox/api/v4/bank-accounts Bearer TBankSandboxToken');

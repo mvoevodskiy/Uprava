@@ -20,10 +20,10 @@ import { useI18n } from '../i18n';
 import { ErrorBanner, PageHead, SettingLink, useAction, useApp, useFmtDate, useLoad } from '../ui';
 import {
   MATCH_TONE, PAYMENT_TONE, bytesToBase64, canRefresh, canSend, currencyCode, guessFormat, importSummary, newIdempotencyKey, paymentBody, reconciliation,
-  shortAccount, textToBase64, validatePaymentForm, type ImportResponse, type MatchStatus, type PaymentField, type PaymentForm, type BankPaymentStatus,
+  shortAccount, sumOverdraftRubMinor, sumOwnRubMinor, textToBase64, validatePaymentForm, type ImportResponse, type MatchStatus, type PaymentField, type PaymentForm, type BankPaymentStatus,
 } from '../bank';
 
-type Account = { accountNumber: string; name: string; currency: string; status: string; main: boolean; bankBik: string; accountType: string; balanceMinor: number; availableMinor: number };
+type Account = { accountNumber: string; name: string; currency: string; status: string; main: boolean; bankBik: string; accountType: string; balanceMinor: number; availableMinor: number; overdraftMinor?: number; availableWithOverdraftMinor?: number };
 type Operation = { id: string; account_number: string; operation_date: string; direction: 'credit' | 'debit'; amount_minor: number; currency: string; purpose: string | null; document_number: string | null;
   counterparty: { name?: string; inn?: string; account?: string }; source: 'api' | 'import'; source_format: string; match_status: MatchStatus; bank_payment_id: string | null; bank_invoice_id: string | null; transaction_id: string | null };
 
@@ -77,7 +77,9 @@ function Accounts() {
   const [sync, setSync] = useState<{ account: string; r: any } | null>(null);
   const run = (accountNumber: string) => act.run(async () => setSync({ account: accountNumber, r: await api('POST', 'bank/statement/sync', { accountNumber }) }));
   const items = accounts.data?.items ?? [];
-  const totalRub = items.filter((a) => currencyCode(a.currency) === 'RUB').reduce((s, a) => s + Number(a.balanceMinor), 0);
+  const totalRub = sumOwnRubMinor(items);
+  const totalOverdraftRub = sumOverdraftRubMinor(items);
+  const fmtAcc = (a: Account, minor: number) => (currencyCode(a.currency) === 'RUB' ? money(minor) : (minor / 100).toFixed(2));
   return <VStack gap={3}>
     {sync && <Banner status="success" title={t('ui.bank.sync_done', { account: shortAccount(sync.account) })}
       description={t('ui.bank.sync_result', { inserted: sync.r.inserted, duplicates: sync.r.duplicates, matched: sync.r.matched, unmatched: sync.r.unmatched, pages: sync.r.pages })} />}
@@ -88,12 +90,18 @@ function Accounts() {
       <Table idKey="accountNumber" data={items} columns={[
         { key: 'n', header: t('ui.bank.account'), width: proportional(1.6), renderCell: (a: Account) => <VStack gap={0}><HStack gap={2} vAlign="center"><Text type="label">{a.name}</Text>{a.main && <Badge label={t('ui.bank.main')} variant="info" />}</HStack><Text type="code" color="secondary">{a.accountNumber}</Text></VStack> },
         { key: 'ty', header: t('ui.bank.type'), width: proportional(0.8), renderCell: (a: Account) => <VStack gap={0}><Text type="supporting">{a.accountType}</Text><Text type="supporting">{t('ui.bank.bik', { bik: a.bankBik })} · {currencyCode(a.currency)}</Text></VStack> },
-        { key: 'b', header: t('ui.bank.balance'), width: pixel(170), align: 'end', renderCell: (a: Account) => <Text type="label">{currencyCode(a.currency) === 'RUB' ? money(Number(a.balanceMinor)) : (Number(a.balanceMinor) / 100).toFixed(2)}</Text> },
-        { key: 'av', header: t('ui.bank.available'), width: pixel(170), align: 'end', renderCell: (a: Account) => <Text type="supporting">{currencyCode(a.currency) === 'RUB' ? money(Number(a.availableMinor)) : (Number(a.availableMinor) / 100).toFixed(2)}</Text> },
+        { key: 'b', header: t('ui.bank.balance'), width: pixel(170), align: 'end', renderCell: (a: Account) => <Text type="label">{fmtAcc(a, Number(a.balanceMinor))}</Text> },
+        { key: 'av', header: t('ui.bank.available'), width: pixel(190), align: 'end', renderCell: (a: Account) => <VStack gap={0} hAlign="end">
+          <Text type="supporting">{fmtAcc(a, Number(a.availableMinor))}</Text>
+          {Number(a.overdraftMinor ?? 0) > 0 && <Text type="supporting" color="secondary">{t('ui.bank.overdraft', { amount: fmtAcc(a, Number(a.overdraftMinor)) })}</Text>}
+        </VStack> },
         { key: 'x', header: '', width: pixel(210), renderCell: (a: Account) => <Button label={t('ui.bank.sync')} size="sm" variant="secondary" isDisabled={act.busy} onClick={() => void run(a.accountNumber)} /> },
       ]} />}
     </Card>
-    {items.length > 0 && <HStack hAlign="end"><Text type="label">{t('ui.bank.total_rub', { amount: money(totalRub) })}</Text></HStack>}
+    {items.length > 0 && <VStack gap={1} hAlign="end">
+      <Text type="label">{t('ui.bank.total_rub', { amount: money(totalRub) })}</Text>
+      {totalOverdraftRub > 0 && <Text type="supporting" color="secondary">{t('ui.bank.overdraft', { amount: money(totalOverdraftRub) })}</Text>}
+    </VStack>}
   </VStack>;
 }
 

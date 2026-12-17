@@ -18,9 +18,14 @@ export interface BankAccount {
   main: boolean;
   bankBik: string;
   accountType: string;
+  /** Own funds accounting balance in kopecks (excludes overdraft; T-API balance.balance, fallback realOtb). */
   balanceMinor: number;
-  /** Available without overdraft and minus holds (T-API realOtb). */
+  /** Available own funds without overdraft and minus holds in kopecks (T-API realOtb, fallback balance.balance; never otb). */
   availableMinor: number;
+  /** Overdraft limit in kopecks, kept strictly separate from own funds: max(0, otb - realOtb). */
+  overdraftMinor: number;
+  /** Total open-to-buy including overdraft in kopecks (T-API otb), informational only — never summed into own balances. */
+  availableWithOverdraftMinor?: number;
 }
 
 export type Direction = 'credit' | 'debit';

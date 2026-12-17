@@ -541,6 +541,7 @@
   "ui.bank.main": "main",
   "ui.bank.balance": "Balance",
   "ui.bank.available": "Available",
+  "ui.bank.overdraft": "Overdraft: {amount}",
   "ui.bank.sync": "Pull statement",
   "ui.bank.total_rub": "Total in rubles: {amount}",
   "ui.bank.no_accounts": "The bank returned no accounts",

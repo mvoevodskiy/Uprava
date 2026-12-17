@@ -542,6 +542,7 @@
   "ui.bank.main": "основной",
   "ui.bank.balance": "Остаток",
   "ui.bank.available": "Доступно",
+  "ui.bank.overdraft": "Овердрафт: {amount}",
   "ui.bank.sync": "Загрузить выписку",
   "ui.bank.total_rub": "Всего в рублях: {amount}",
   "ui.bank.no_accounts": "Банк не вернул ни одного счёта",

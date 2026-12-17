@@ -14,7 +14,7 @@ export class MockBankAdapter implements BankPort {
   readonly environment = 'sandbox' as const;
   readonly accounts: BankAccount[] = [{
     accountNumber: '40702810000000000001', name: 'Расчётный счёт (мок)', currency: '643', status: 'NORM', main: true, bankBik: '044525974',
-    accountType: 'Current', balanceMinor: 0, availableMinor: 0,
+    accountType: 'Current', balanceMinor: 0, availableMinor: 0, overdraftMinor: 0, availableWithOverdraftMinor: 0,
   }];
   readonly operations: BankOperation[] = [];
   readonly payments = new Map<string, { req: OutgoingPaymentRequest; hash: string; status: OutgoingStatus; bankRef: string }>();

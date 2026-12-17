@@ -50,12 +50,26 @@ describe('T-Bank Business adapter (mock HTTP server)', () => {
     handler = () => ({ status: 200, json: [{ accountNumber: '40702810000000000001', name: 'Основной', status: 'NORM', tariffName: 'T', tariffCode: 'T1', currency: '643', createdOn: '2024-01-01', mainFlag: 'Y', bankBik: '044525974', accountType: 'Current', balance: { balance: 1000.5, realOtb: 900.25, otb: 900.25, authorized: 0, pendingPayments: 0, pendingRequisitions: 0 } }] });
     const events: BankCallEvent[] = [];
     const a = await make({}, events).listAccounts();
-    expect(a).toEqual([expect.objectContaining({ accountNumber: '40702810000000000001', main: true, balanceMinor: 100_050, availableMinor: 90_025, currency: '643' })]);
+    expect(a).toEqual([expect.objectContaining({ accountNumber: '40702810000000000001', main: true, balanceMinor: 100_050, availableMinor: 90_025, overdraftMinor: 0, availableWithOverdraftMinor: 90_025, currency: '643' })]);
     expect(seen[0]).toMatchObject({ method: 'GET', url: '/openapi/sandbox/api/v4/bank-accounts' });
     expect(seen[0]!.headers.authorization).toBe('Bearer ' + TBANK_SANDBOX_TOKEN);
     expect(seen[0]!.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ adapter: 'tbank_business', operation: 'accounts', method: 'GET', path: '/api/v4/bank-accounts', status: 200, ok: true });
+  });
+
+  it('accounts: own funds come from realOtb, overdraft (otb - realOtb) is a separate field and never part of own funds', async () => {
+    handler = () => ({ status: 200, json: [
+      { accountNumber: '40802810200009677279', name: 'Рублевый счет', status: 'NORM', currency: '643', mainFlag: 'Y', bankBik: '044525974', accountType: 'Current', balance: { balance: 1663.48, realOtb: 1663.48, otb: 11663.48, authorized: 0, pendingPayments: 0, pendingRequisitions: 0 } },
+      { accountNumber: '40802810700009713374', name: 'Налог УСН', status: 'NORM', currency: '643', mainFlag: 'N', bankBik: '044525974', accountType: 'Cashbox', balance: { balance: 17270.75, realOtb: 17270.75, otb: 17270.75, authorized: 0, pendingPayments: 0, pendingRequisitions: 0 } },
+      { accountNumber: '40802810000000000003', name: 'Без realOtb', status: 'NORM', currency: '643', mainFlag: 'N', bankBik: '044525974', accountType: 'Current', balance: { balance: 50, otb: 5050 } },
+    ] });
+    const [main, tax, legacy] = await make().listAccounts();
+    expect(main).toMatchObject({ balanceMinor: 166_348, availableMinor: 166_348, overdraftMinor: 1_000_000, availableWithOverdraftMinor: 1_166_348 });
+    expect(tax).toMatchObject({ balanceMinor: 1_727_075, availableMinor: 1_727_075, overdraftMinor: 0, availableWithOverdraftMinor: 1_727_075 });
+    expect(legacy).toMatchObject({ balanceMinor: 5_000, availableMinor: 5_000, overdraftMinor: 500_000 });
+    expect(main!.availableMinor + tax!.availableMinor).toBe(1_893_423);
+    expect(main!.balanceMinor + tax!.balanceMinor).not.toBe(2_893_423);
   });
 
   it('statement: query params, cursor paging, Credit/Debit normalization, balances only on the first page', async () => {

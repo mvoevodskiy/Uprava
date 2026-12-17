@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import ru from '../../core/locales/ru.json';
 import en from '../../core/locales/en.json';
-import { bytesToBase64, canRefresh, canSend, guessFormat, importSummary, parseRubToMinor, paymentBody, reconciliation, shortAccount, textToBase64, validatePaymentForm, type PaymentForm } from '../src/bank';
+import { bytesToBase64, canRefresh, canSend, guessFormat, importSummary, parseRubToMinor, paymentBody, reconciliation, shortAccount, sumOverdraftRubMinor, sumOwnRubMinor, textToBase64, validatePaymentForm, type PaymentForm } from '../src/bank';
 
 const form = (over: Partial<PaymentForm> = {}): PaymentForm => ({
   companyId: 'c1', fromAccount: '40702810000000000001', amount: '1 234,56', purpose: 'Оплата по договору 7',
@@ -45,6 +45,20 @@ describe('web bank helpers', () => {
     expect(canSend('approved')).toBe(true); expect(canSend('sent')).toBe(false); expect(canRefresh('unknown')).toBe(true);
     expect(guessFormat('kl_to_1c.txt')).toBe('1c'); expect(guessFormat('statement.CSV')).toBe('csv'); expect(guessFormat('x.bin')).toBeUndefined();
     expect(shortAccount('40702810000000000001')).toBe('4070 2810 … 0001');
+  });
+
+  it('account totals: own funds exclude overdraft, overdraft is summed separately, foreign currency is skipped', () => {
+    const accounts = [
+      { currency: '643', balanceMinor: 166_348, availableMinor: 166_348, overdraftMinor: 1_000_000, availableWithOverdraftMinor: 1_166_348 },
+      { currency: '643', balanceMinor: 1_727_075, availableMinor: 1_727_075, overdraftMinor: 0, availableWithOverdraftMinor: 1_727_075 },
+      { currency: '840', balanceMinor: 500, availableMinor: 500, overdraftMinor: 700 },
+      { currency: '643', balanceMinor: '100', availableMinor: '100' },
+    ];
+    expect(sumOwnRubMinor(accounts)).toBe(1_893_523);
+    expect(sumOverdraftRubMinor(accounts)).toBe(1_000_000);
+    expect(sumOwnRubMinor(accounts.slice(0, 2))).toBe(1_893_423);
+    expect(ru['ui.bank.overdraft']).toBe('Овердрафт: {amount}');
+    expect(en['ui.bank.overdraft']).toBe('Overdraft: {amount}');
   });
 
   it('bank UI copy exists in RU and EN, keys fit the dictionary key format, and never says «ок»', () => {

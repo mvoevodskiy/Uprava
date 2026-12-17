@@ -200,7 +200,7 @@ S.update({
  'ui.bank.tab.accounts': ('Счета', 'Accounts'), 'ui.bank.tab.statements': ('Выписки и загрузки', 'Statements & imports'),
  'ui.bank.tab.payments': ('Платежи', 'Payments'), 'ui.bank.tab.reconciliation': ('Сверка', 'Reconciliation'),
  'ui.bank.account': ('Счёт', 'Account'), 'ui.bank.type': ('Тип', 'Type'), 'ui.bank.bik': ('БИК {bik}', 'BIC {bik}'), 'ui.bank.main': ('основной', 'main'),
- 'ui.bank.balance': ('Остаток', 'Balance'), 'ui.bank.available': ('Доступно', 'Available'), 'ui.bank.sync': ('Загрузить выписку', 'Pull statement'),
+ 'ui.bank.balance': ('Остаток', 'Balance'), 'ui.bank.available': ('Доступно', 'Available'), 'ui.bank.overdraft': ('Овердрафт: {amount}', 'Overdraft: {amount}'), 'ui.bank.sync': ('Загрузить выписку', 'Pull statement'),
  'ui.bank.total_rub': ('Всего в рублях: {amount}', 'Total in rubles: {amount}'), 'ui.bank.no_accounts': ('Банк не вернул ни одного счёта', 'The bank returned no accounts'),
  'ui.bank.sync_done': ('Выписка по счёту {account} загружена', 'Statement for {account} pulled'),
  'ui.bank.sync_result': ('Новых операций: {inserted}, повторов: {duplicates}, сопоставлено: {matched}, без пары: {unmatched}, страниц: {pages}', 'New operations: {inserted}, repeats: {duplicates}, matched: {matched}, unmatched: {unmatched}, pages: {pages}'),
