@@ -419,25 +419,31 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const b = await body(c);
     const cls = str(b.class, 'class');
     const companyId = a.kind === 'agent' ? a.companyId! : str(b.companyId, 'companyId');
-    if (a.kind === 'agent' && b.companyId && b.companyId !== a.companyId) throw new DomainError('not_found', 404);
+    if (a.kind === 'agent' && b.companyId && b.companyId !== a.companyId) {
+      await audit(db, a, 'security.cross_company_denied', 'company', String(b.companyId), { companyId: a.companyId, decision: 'deny', payload: { targetCompanyId: b.companyId, actionClass: cls } });
+      throw new DomainError('not_found', 404);
+    }
     const amountMinor = optInt(b.amountMinor, 'amountMinor');
     const extra = { portfolio: optStr(b.portfolio) ?? 'commercial', within_budget: b.withinBudget === true, external: b.external === true };
-    return db.tx(async (q) => {
+    const out = await db.tx(async (q) => {
       const input = await authzInput(q, { kind: a.kind === 'owner' ? 'system' : a.kind, id: a.id }, { class: cls, companyId, amountMinor, extra });
       const d = await deps.opa.evaluate('uprava/authz/decision', input);
       if (d.allow) {
         await audit(q, a, `action.${cls}`, 'action', null, { companyId, decision: 'allow', opaDecisionId: d.decisionId, payload: { amountMinor, params: b.params ?? {} } });
-        return c.json({ decision: 'allow', opaDecisionId: d.decisionId });
+        return { kind: 'allow' as const, opaDecisionId: d.decisionId };
       }
       if (d.require_card) {
         const params = { class: cls, companyId, amountMinor: amountMinor ?? null, portfolio: extra.portfolio, initiativeId: optStr(b.initiativeId) ?? null, details: b.params ?? {} };
         const { card, token } = await D.createCard(q, { cardType: 'action', actionClass: cls, companyId, initiativeId: optStr(b.initiativeId), amountMinor, params, createdBy: { kind: a.kind === 'agent' ? 'agent' : 'owner', id: a.id }, now: now() });
         await audit(q, a, 'card.create', 'decision_card', card.id, { companyId, decision: 'card', opaDecisionId: d.decisionId, payload: { code: card.code, class: cls, amountMinor } });
-        return c.json({ decision: 'card', card, buttonToken: token }, 202);
+        return { kind: 'card' as const, card, token };
       }
-      await audit(q, a, `action.${cls}`, 'action', null, { companyId, decision: 'deny', opaDecisionId: d.decisionId, payload: { reasons: d.reasons } });
-      throw new DomainError('opa.denied', 403, { reasons: d.reasons, opaDecisionId: d.decisionId });
+      return { kind: 'deny' as const, reasons: d.reasons, opaDecisionId: d.decisionId };
     });
+    if (out.kind === 'allow') return c.json({ decision: 'allow', opaDecisionId: out.opaDecisionId });
+    if (out.kind === 'card') return c.json({ decision: 'card', card: out.card, buttonToken: out.token }, 202);
+    await audit(db, a, `action.${cls}`, 'action', null, { companyId, decision: 'deny', opaDecisionId: out.opaDecisionId, payload: { reasons: out.reasons, amountMinor } });
+    throw new DomainError('opa.denied', 403, { reasons: out.reasons, opaDecisionId: out.opaDecisionId });
   });
 
   // ── switches (default blocking; unlocking only by card) ──
@@ -529,22 +535,29 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     if (!['approve', 'reject', 'return'].includes(decision)) throw new DomainError('validation', 422, { field: 'decision' });
     const pre = await D.getCard(db, cardId);
     const totpVerified = b.totp !== undefined ? await checkTotp(a.personId!, b.totp) : false;
-    if (b.totp !== undefined && !totpVerified) throw new DomainError('card.totp_required', 403, { reason: 'invalid_code' });
-    const result = await db.tx(async (q) => {
-      const card = await D.decideCard(q, pre.id, { decision, by: a.personId!, via: a.channel, shownParamsHash: optStr(b.paramsHash), totpVerified, now: now() });
-      let effect: Record<string, unknown> = {};
-      let opaDecisionId: string | undefined;
-      if (decision === 'approve') {
-        const input = await authzInput(q, { kind: 'owner', id: a.id }, { class: card.action_class, companyId: card.company_id, amountMinor: card.amount_minor, extra: { portfolio: (card.params as { portfolio?: string }).portfolio ?? 'commercial' } }, {
-          status: 'APPROVED', by_owner: true, channel: a.channel, totp_verified: totpVerified, expires_at_ns: new Date(card.expires_at).getTime() * 1_000_000,
-          params_hash_matches: b.paramsHash === card.params_hash && paramsHash(card.params) === card.params_hash,
-        });
-        const d = await deps.opa.evaluate('uprava/authz/decision', input);
-        opaDecisionId = d.decisionId;
-        if (!d.allow) {
-          if (d.reasons.includes('totp_required')) throw new DomainError('card.totp_required', 403, { reasons: d.reasons });
-          throw new DomainError('opa.denied', 403, { reasons: d.reasons, opaDecisionId: d.decisionId });
-        }
+    if (b.totp !== undefined && !totpVerified) {
+      await audit(db, a, 'card.approve.denied', 'decision_card', pre.id, { companyId: pre.company_id, decision: 'deny', payload: { code: pre.code, actionClass: pre.action_class, reason: 'invalid_code' } });
+      throw new DomainError('card.totp_required', 403, { reason: 'invalid_code' });
+    }
+    let deniedAudit: { opaDecisionId?: string; payload: Record<string, unknown> } | undefined;
+    let result: { card: Awaited<ReturnType<typeof D.getCard>>; effect: Record<string, unknown>; autonomyEvents: unknown[] };
+    try {
+      result = await db.tx(async (q) => {
+        const card = await D.decideCard(q, pre.id, { decision, by: a.personId!, via: a.channel, shownParamsHash: optStr(b.paramsHash), totpVerified, now: now() });
+        let effect: Record<string, unknown> = {};
+        let opaDecisionId: string | undefined;
+        if (decision === 'approve') {
+          const input = await authzInput(q, { kind: 'owner', id: a.id }, { class: card.action_class, companyId: card.company_id, amountMinor: card.amount_minor, extra: { portfolio: (card.params as { portfolio?: string }).portfolio ?? 'commercial' } }, {
+            status: 'APPROVED', by_owner: true, channel: a.channel, totp_verified: totpVerified, expires_at_ns: new Date(card.expires_at).getTime() * 1_000_000,
+            params_hash_matches: b.paramsHash === card.params_hash && paramsHash(card.params) === card.params_hash,
+          });
+          const d = await deps.opa.evaluate('uprava/authz/decision', input);
+          opaDecisionId = d.decisionId;
+          if (!d.allow) {
+            deniedAudit = { opaDecisionId: d.decisionId, payload: { code: pre.code, actionClass: pre.action_class, reasons: d.reasons, totpVerified } };
+            if (d.reasons.includes('totp_required')) throw new DomainError('card.totp_required', 403, { reasons: d.reasons });
+            throw new DomainError('opa.denied', 403, { reasons: d.reasons, opaDecisionId: d.decisionId });
+          }
         effect = await execute(q, card, a);
         await D.markExecuted(q, card.id);
       }
@@ -558,8 +571,16 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
         events = r.events;
         for (const ev of r.events) await audit(q, a, `autonomy.${ev.type}`, 'autonomy', r.assignment.id, { companyId: card.company_id, payload: { ...ev, actionClass: card.action_class } });
       }
-      return { card: await D.getCard(q, card.id), effect, autonomyEvents: events };
-    });
+        return { card: await D.getCard(q, card.id), effect, autonomyEvents: events };
+      });
+    } catch (e) {
+      if (deniedAudit) {
+        await audit(db, a, 'card.approve.denied', 'decision_card', pre.id, { companyId: pre.company_id, decision: 'deny', opaDecisionId: deniedAudit.opaDecisionId, payload: deniedAudit.payload });
+      } else if (e instanceof DomainError && (e.code === 'card.totp_required' || e.code === 'card.params_changed')) {
+        await audit(db, a, 'card.approve.denied', 'decision_card', pre.id, { companyId: pre.company_id, decision: 'deny', payload: { code: pre.code, actionClass: pre.action_class, reason: e.code, totpVerified } });
+      }
+      throw e;
+    }
     // The bank is called only after the approval transaction committed; the send step re-verifies the approval itself.
     if (decision === 'approve' && result.card.action_class === 'payment.outgoing') {
       const bankPaymentId = String((result.card.params as { bankPaymentId?: string }).bankPaymentId);
@@ -581,7 +602,11 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     return result;
   }
   app.post('/api/v1/cards/:id/decide', async (c) => {
-    const a = c.get('actor'); requireOwner(a);
+    const a = c.get('actor');
+    if (a.kind !== 'owner') {
+      await audit(db, a, 'card.decide.denied', 'decision_card', c.req.param('id'), { companyId: a.companyId ?? null, decision: 'deny', payload: { reason: 'owner_only' } });
+      requireOwner(a);
+    }
     return c.json(await decideFlow(a, c.req.param('id'), await body(c)));
   });
 
