@@ -2,6 +2,7 @@
 body { font-family: var(--font-family-body); background: var(--color-background-body); -webkit-font-smoothing: antialiased; margin: 0; }
 .app { min-height: 100vh; color: var(--color-text-primary); }
 .grow { flex: 1; min-width: 0; }
+.wrap { flex-wrap: wrap; }
 .boot { min-height: 100vh; }
 .nav-sub { color: var(--uprava-nav-muted) !important; }
 .nav-count { background: var(--uprava-nav-badge); color: var(--color-on-warning, #fff); border-radius: 99px; font-size: 11px; font-weight: 700; padding: 1px 7px; }

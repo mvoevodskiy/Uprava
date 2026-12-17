@@ -86,6 +86,20 @@ try {
     await page.getByText('RU', { exact: true }).click();
     await page.getByText('1\u00a0840\u00a0000\u00a0₽').first().waitFor();
   });
+  await step('bank: accounts + statement sync, imports, payments, reconciliation tabs', async () => {
+    await page.goto(`${BASE}/#/bank`);
+    await page.getByRole('heading', { name: 'Банк', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Загрузить выписку' }).first().click();
+    await page.getByText(/Выписка по счёту .* загружена/).waitFor();
+    await page.screenshot({ path: `${shots}/2b-desktop-bank-accounts.png`, fullPage: false });
+    await page.getByRole('button', { name: 'Выписки и загрузки', exact: true }).first().click();
+    await page.getByRole('heading', { name: 'Загрузка выписки' }).waitFor();
+    await page.getByRole('button', { name: 'Платежи', exact: true }).first().click();
+    await page.getByRole('heading', { name: 'Новый платёж' }).waitFor();
+    await page.getByRole('button', { name: 'Сверка', exact: true }).first().click();
+    await page.getByRole('heading', { name: 'Операции по статусу сверки' }).waitFor();
+    await page.screenshot({ path: `${shots}/2c-desktop-bank-reconciliation.png`, fullPage: false });
+  });
   await step('light → dark theme', async () => {
     await page.getByTestId('theme-toggle').click();
     await page.locator('section.app.mode-dark').waitFor();

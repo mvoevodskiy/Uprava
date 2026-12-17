@@ -121,6 +121,73 @@ S = {
  'ui.constitution.scope': ('Рамки компаний', 'Company scope'), 'ui.constitution.budget': ('бюджет {amount} в месяц', 'budget {amount} per month'),
  'ui.company_role.operating': ('операционная', 'operating'), 'ui.company_role.service': ('общая служба', 'shared service'), 'ui.company_role.holding': ('холдинг', 'holding'),
 }
+# ── Банк (T-Bank Business T-API + «загрузки» выписок), страница packages/web/src/pages/Bank.tsx ──
+S.update({
+ 'ui.nav.bank': ('Банк', 'Bank'), 'ui.section.bank': ('Банк', 'Bank'),
+ 'ui.bank.title': ('Банк', 'Bank'), 'ui.bank.subtitle': ('Счета, выписки, исходящие платежи и сверка', 'Accounts, statements, outgoing payments and reconciliation'),
+ 'ui.bank.owner_only': ('Банковский раздел доступен только владельцу', 'The bank section is available to the owner only'),
+ 'ui.bank.adapter.mock': ('Банк: имитация', 'Bank: mock'), 'ui.bank.adapter.tbank_business': ('Т-Бизнес', 'T-Business'),
+ 'ui.bank.env.sandbox': ('песочница', 'sandbox'), 'ui.bank.env.production': ('боевой контур', 'production'),
+ 'ui.bank.mode.draft': ('черновики', 'drafts'), 'ui.bank.mode.pay': ('оплата через API', 'pay via API'),
+ 'ui.bank.token_missing': ('Токен T-API не найден в хранилище секретов: запросы к банку не пройдут', 'The T-API token is not in the secret store: bank requests will fail'),
+ 'ui.bank.mtls_missing': ('Для режима оплаты нужен сертификат mTLS: он не найден в хранилище', 'Pay mode needs an mTLS certificate: it is not in the secret store'),
+ 'ui.bank.tab.accounts': ('Счета', 'Accounts'), 'ui.bank.tab.statements': ('Выписки и загрузки', 'Statements & imports'),
+ 'ui.bank.tab.payments': ('Платежи', 'Payments'), 'ui.bank.tab.reconciliation': ('Сверка', 'Reconciliation'),
+ 'ui.bank.account': ('Счёт', 'Account'), 'ui.bank.type': ('Тип', 'Type'), 'ui.bank.bik': ('БИК {bik}', 'BIC {bik}'), 'ui.bank.main': ('основной', 'main'),
+ 'ui.bank.balance': ('Остаток', 'Balance'), 'ui.bank.available': ('Доступно', 'Available'), 'ui.bank.sync': ('Загрузить выписку', 'Pull statement'),
+ 'ui.bank.total_rub': ('Всего в рублях: {amount}', 'Total in rubles: {amount}'), 'ui.bank.no_accounts': ('Банк не вернул ни одного счёта', 'The bank returned no accounts'),
+ 'ui.bank.sync_done': ('Выписка по счёту {account} загружена', 'Statement for {account} pulled'),
+ 'ui.bank.sync_result': ('Новых операций: {inserted}, повторов: {duplicates}, сопоставлено: {matched}, без пары: {unmatched}, страниц: {pages}', 'New operations: {inserted}, repeats: {duplicates}, matched: {matched}, unmatched: {unmatched}, pages: {pages}'),
+ 'ui.bank.sync_truncated': ('Выписка длиннее 50 страниц: запустите загрузку ещё раз или сократите период', 'The statement is longer than 50 pages: run it again or shorten the period'),
+ 'ui.bank.operations': ('Операции', 'Operations'), 'ui.bank.date': ('Дата', 'Date'), 'ui.bank.amount': ('Сумма', 'Amount'),
+ 'ui.bank.counterparty': ('Контрагент', 'Counterparty'), 'ui.bank.purpose': ('Назначение платежа', 'Payment purpose'), 'ui.bank.inn': ('ИНН {inn}', 'TIN {inn}'),
+ 'ui.bank.match_col': ('Сверка', 'Reconciliation'), 'ui.bank.linked_payment': ('к платежу', 'to payment'), 'ui.bank.linked_invoice': ('по счёту на оплату', 'by invoice'),
+ 'ui.bank.source.api': ('из банка', 'from the bank'), 'ui.bank.source.import': ('из файла {format}', 'from a {format} file'),
+ 'ui.bank.no_operations': ('Операций пока нет', 'No operations yet'), 'ui.bank.no_operations_hint': ('Загрузите выписку из банка или файл 1С/CSV', 'Pull a statement from the bank or upload a 1C/CSV file'),
+ 'ui.bank.match.matched': ('сопоставлено', 'matched'), 'ui.bank.match.unmatched': ('без пары', 'unmatched'), 'ui.bank.match.ignored': ('не учитывается', 'ignored'), 'ui.bank.match.foreign_currency': ('валюта', 'foreign currency'),
+ 'ui.bank.import.title': ('Загрузка выписки', 'Statement upload'),
+ 'ui.bank.import.hint': ('Файл обмена с 1С (ClientBankExchange, .txt) или CSV из любого банка; повторная загрузка того же файла ничего не задвоит', '1C exchange file (ClientBankExchange, .txt) or CSV from any bank; uploading the same file again duplicates nothing'),
+ 'ui.bank.import.mode': ('Способ', 'Method'), 'ui.bank.import.file': ('Файл', 'File'), 'ui.bank.import.paste': ('Вставить текст', 'Paste text'),
+ 'ui.bank.import.file_hint': ('.txt (1С) или .csv; кодировка определяется сама', '.txt (1C) or .csv; the encoding is detected automatically'),
+ 'ui.bank.import.paste_hint': ('Вставьте содержимое файла 1С или CSV с заголовком', 'Paste a 1C file or a CSV with a header row'),
+ 'ui.bank.import.format': ('Формат', 'Format'), 'ui.bank.import.auto': ('определить', 'detect'), 'ui.bank.import.format_1c': ('1С-обмен', '1C exchange'),
+ 'ui.bank.import.encoding': ('Кодировка', 'Encoding'), 'ui.bank.import.account': ('Счёт выписки', 'Statement account'), 'ui.bank.import.account_ph': ('из файла', 'from the file'),
+ 'ui.bank.import.account_csv': ('Для CSV обязателен: 20 цифр', 'Required for CSV: 20 digits'), 'ui.bank.import.submit': ('Загрузить', 'Upload'),
+ 'ui.bank.import.done': ('Файл разобран: {format}, {encoding}', 'File parsed: {format}, {encoding}'),
+ 'ui.bank.import.duplicate_file': ('Этот файл уже загружали: новых операций нет', 'This file was uploaded before: no new operations'),
+ 'ui.bank.import.imported': ('{n, plural, one {# новая операция} few {# новые операции} many {# новых операций} other {# новой операции}}', '{n, plural, one {# new operation} other {# new operations}}'),
+ 'ui.bank.import.duplicates': ('повторов пропущено: {n}', 'duplicates skipped: {n}'),
+ 'ui.bank.import.skipped': ('документов не по нашим счетам: {n}', 'documents for other accounts: {n}'),
+ 'ui.bank.import.matched': ('сопоставлено: {matched}, без пары: {unmatched}', 'matched: {matched}, unmatched: {unmatched}'),
+ 'ui.bank.pay.new': ('Новый платёж', 'New payment'),
+ 'ui.bank.pay.new_hint': ('Каждый платёж проверяет OPA; выше автолимита он ждёт вашей карточки', 'OPA checks every payment; above the autolimit it waits for your card'),
+ 'ui.bank.pay.from': ('Со счёта', 'From account'), 'ui.bank.pay.purpose_hint': ('Осталось символов: {n}', 'Characters left: {n}'),
+ 'ui.bank.pay.recipient': ('Получатель', 'Recipient'), 'ui.bank.pay.r_name': ('Наименование', 'Name'), 'ui.bank.pay.r_inn': ('ИНН', 'TIN (INN)'), 'ui.bank.pay.r_kpp': ('КПП', 'KPP'),
+ 'ui.bank.pay.r_account': ('Расчётный счёт', 'Account'), 'ui.bank.pay.r_bik': ('БИК банка', 'Bank BIC'), 'ui.bank.pay.r_corr': ('Корр. счёт', 'Correspondent account'),
+ 'ui.bank.pay.autolimit_hint': ('Автолимит платежей без карточки', 'Payment autolimit without a card'), 'ui.bank.pay.submit': ('Отправить на проверку', 'Submit for approval'),
+ 'ui.bank.pay.card': ('Создана карточка {code}: платёж ждёт вашего решения', 'Card {code} created: the payment waits for your decision'),
+ 'ui.bank.pay.card_hint': ('После одобрения OPA проверит платёж ещё раз и передаст его в банк', 'After approval OPA re-checks the payment and hands it to the bank'),
+ 'ui.bank.pay.allowed': ('OPA разрешила платёж в пределах автолимита', 'OPA allowed the payment within the autolimit'),
+ 'ui.bank.pay.allowed_sent': ('OPA разрешила платёж, он передан в банк', 'OPA allowed the payment and it was handed to the bank'),
+ 'ui.bank.pay.existing': ('Такой платёж уже создан: повтор не отправлен', 'This payment already exists: the repeat was not sent'),
+ 'ui.bank.pay.step_done': ('Статус платежа: {status}', 'Payment status: {status}'),
+ 'ui.bank.pay.list': ('Исходящие платежи', 'Outgoing payments'), 'ui.bank.pay.empty': ('Платежей пока нет', 'No payments yet'), 'ui.bank.pay.doc': ('Документ', 'Document'),
+ 'ui.bank.pay.by_opa': ('разрешено OPA', 'allowed by OPA'), 'ui.bank.pay.by_card': ('по карточке', 'by card'), 'ui.bank.pay.open_card': ('Карточка', 'Card'),
+ 'ui.bank.pay.send': ('Отправить в банк', 'Send to bank'), 'ui.bank.pay.refresh': ('Обновить статус', 'Refresh status'),
+ 'ui.bank.pay.invalid.company_id': ('Выберите компанию', 'Choose a company'), 'ui.bank.pay.invalid.from_account': ('Счёт: 20 цифр', 'Account: 20 digits'),
+ 'ui.bank.pay.invalid.amount': ('Сумма больше нуля, до двух знаков после запятой', 'Amount above zero, up to two decimals'),
+ 'ui.bank.pay.invalid.purpose': ('Назначение обязательно, до 210 символов', 'Purpose is required, up to 210 characters'),
+ 'ui.bank.pay.invalid.name': ('Укажите получателя', 'Enter the recipient'), 'ui.bank.pay.invalid.inn': ('ИНН: 10 или 12 цифр', 'TIN: 10 or 12 digits'),
+ 'ui.bank.pay.invalid.kpp': ('КПП: 9 цифр', 'KPP: 9 digits'), 'ui.bank.pay.invalid.bik': ('БИК: 9 цифр', 'BIC: 9 digits'),
+ 'ui.bank.pay.invalid.account': ('Счёт: 20 цифр', 'Account: 20 digits'), 'ui.bank.pay.invalid.corr_account': ('Корр. счёт: 20 цифр', 'Correspondent account: 20 digits'),
+ 'ui.bank.pay_status.requested': ('создан', 'requested'), 'ui.bank.pay_status.awaiting_card': ('ждёт карточки', 'awaiting card'), 'ui.bank.pay_status.approved': ('одобрен', 'approved'),
+ 'ui.bank.pay_status.sending': ('отправляется', 'sending'), 'ui.bank.pay_status.sent': ('в банке', 'in the bank'), 'ui.bank.pay_status.executed': ('исполнен', 'executed'),
+ 'ui.bank.pay_status.failed': ('ошибка', 'failed'), 'ui.bank.pay_status.unknown': ('статус неизвестен', 'status unknown'), 'ui.bank.pay_status.cancelled': ('отменён', 'cancelled'),
+ 'ui.bank.pay_status.rejected': ('отклонён', 'rejected'),
+ 'ui.bank.recon.title': ('Операции по статусу сверки', 'Operations by reconciliation status'),
+ 'ui.bank.recon.hint': ('Сверка идёт сама при каждой загрузке: поступления сопоставляются со счетами на оплату, списания с нашими платежами', 'Reconciliation runs on every load: credits are matched to invoices, debits to our payments'),
+ 'ui.bank.recon.share': ('Сопоставлено {pct} % из {total}', '{pct} % of {total} matched'),
+})
 for s, (ru, en) in {'PENDING': ('ждёт', 'pending'), 'AWAITING_SECOND_TAP': ('ждёт второго нажатия', 'awaiting second tap'), 'APPROVED': ('одобрено', 'approved'), 'EXECUTED': ('исполнено', 'executed'),
   'REJECTED': ('отклонено', 'rejected'), 'RETURNED': ('возвращено', 'returned'), 'EXPIRED': ('истекло', 'expired'), 'CANCELLED': ('отменено', 'cancelled'), 'FAILED': ('ошибка', 'failed'),
   'draft': ('черновик', 'draft'), 'approved': ('утверждено', 'approved'), 'rejected': ('отклонено', 'rejected'), 'finished': ('завершён', 'finished'), 'running': ('идёт', 'running'),
@@ -143,7 +210,7 @@ for m in missing_sections: S[f'ui.section.{m}'] = (m, m)
 # keys referenced literally in the web code
 used = set()
 for f in (root / 'packages/web/src').rglob('*.tsx'):
-  used |= set(re.findall(r"t\('(ui\.[a-z0-9_.]+)'", f.read_text()))
+  used |= set(re.findall(r"t\('(ui\.[a-z0-9_.]*[a-z0-9_])'", f.read_text()))
 miss = sorted(k for k in used if k not in S)
 if miss: print('MISSING', miss); sys.exit(1)
 for i, lang in enumerate(['ru', 'en']):
@@ -151,4 +218,4 @@ for i, lang in enumerate(['ru', 'en']):
   d = json.loads(p.read_text()); d = {k: v for k, v in d.items() if not k.startswith('ui.')}
   d.update({k: v[i] for k, v in S.items()})
   p.write_text(json.dumps(d, ensure_ascii=False, indent=2) + '\n')
-print('ok', len(S), 'ui keys; sections added raw:', missing_sections)
+print('written', len(S), 'ui keys; sections added raw:', missing_sections)

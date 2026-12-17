@@ -12,7 +12,7 @@ import { Card } from '@astryxdesign/core/Card';
 import { Selector } from '@astryxdesign/core/Selector';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { LayoutDashboard, Inbox, Building2, Wallet, Settings2, Languages, ScrollText, Landmark, Cpu, LogOut, Moon, Sun, Menu } from 'lucide-react';
+import { LayoutDashboard, Inbox, Building2, Wallet, Settings2, Languages, ScrollText, Landmark, Banknote, Cpu, LogOut, Moon, Sun, Menu } from 'lucide-react';
 import { kabinetTheme } from './theme/kabinet.js';
 import { api, loadSession, saveSession, setUnauthorizedHandler, type Session } from './api';
 import { useI18n } from './i18n';
@@ -22,6 +22,7 @@ import { Overview } from './pages/Overview';
 import { Decisions } from './pages/Decisions';
 import { Companies } from './pages/Companies';
 import { Treasury } from './pages/Treasury';
+import { Bank } from './pages/Bank';
 import { Settings } from './pages/Settings';
 import { Dictionaries } from './pages/Dictionaries';
 import { AuditRuns } from './pages/AuditRuns';
@@ -37,12 +38,13 @@ const tgInitData = bootHash.get('tgWebAppData') ?? window.Telegram?.WebApp?.init
 const MINI = new URLSearchParams(location.search).get('tg') === '1' || !!tgInitData;
 if (tgInitData) history.replaceState(null, '', location.pathname + location.search + '#/overview');
 
-const PAGES: Record<string, () => JSX.Element> = { overview: Overview, decisions: Decisions, companies: Companies, treasury: Treasury, settings: Settings, dictionaries: Dictionaries, audit: AuditRuns, constitution: Constitution, providers: Providers };
+const PAGES: Record<string, () => JSX.Element> = { overview: Overview, decisions: Decisions, companies: Companies, treasury: Treasury, bank: Bank, settings: Settings, dictionaries: Dictionaries, audit: AuditRuns, constitution: Constitution, providers: Providers };
 const NAV = [
   { page: 'overview', icon: LayoutDashboard, key: 'ui.nav.overview' },
   { page: 'decisions', icon: Inbox, key: 'ui.nav.decisions' },
   { page: 'companies', icon: Building2, key: 'ui.nav.companies' },
   { page: 'treasury', icon: Wallet, key: 'ui.nav.treasury' },
+  { page: 'bank', icon: Banknote, key: 'ui.nav.bank' },
   { page: 'constitution', icon: Landmark, key: 'ui.nav.constitution' },
   { page: 'providers', icon: Cpu, key: 'ui.nav.providers' },
   { page: 'settings', icon: Settings2, key: 'ui.nav.settings' },
