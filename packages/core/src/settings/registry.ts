@@ -148,6 +148,13 @@ export const SETTINGS: readonly SettingDefinition[] = [
   // 0 = every outgoing bank payment needs an owner card; above 0 an agent at L2+ may pay up to this amount itself.
   def('bank', 'bank.payment.autolimit', 'money_minor', 0, { scope: 'company', min: 0, ...riskyUp }),
   def('bank', 'bank.import.max_bytes', 'int', 10 * 1024 * 1024, { min: 1024, max: 50 * 1024 * 1024 }),
+  // Форжи (GitFlic / GitLab): Uprava's own merge gate — neither GitFlic Free nor GitLab CE enforces it server-side
+  def('forge', 'forge.merge.require_pipeline', 'bool', true, { scope: 'company', ...riskyDown }),
+  def('forge', 'forge.merge.squash', 'bool', false, { scope: 'company' }),
+  def('forge', 'forge.merge.remove_source_branch', 'bool', true, { scope: 'company' }),
+  def('forge', 'forge.http.timeout', 'duration_s', 20, { min: 1, max: 120 }),
+  def('forge', 'forge.webhook.tolerance', 'duration_s', 300, { min: 30, max: 3600, ...riskyUp }),
+  def('forge', 'forge.webhook.max_bytes', 'int', 1024 * 1024, { min: 1024, max: 25 * 1024 * 1024 }),
   // Система
   def('system', 'settings.editors', 'enum', 'owner_only', { enumValues: ['owner_only'], ...riskyAny }),
   def('system', 'audit.retention', 'duration_s', 5 * 365 * D, { min: 365 * D, ...riskyDown }),

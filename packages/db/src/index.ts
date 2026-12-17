@@ -12,3 +12,4 @@ export * from './people';
 export * from './timezone';
 export * from './providers';
 export * from './bank';
+export * from './forge';

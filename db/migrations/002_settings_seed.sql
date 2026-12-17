@@ -81,6 +81,12 @@ INSERT INTO system_settings (key, section, value_type, scope, risky, risk_direct
   ('bank.statement.page_limit', 'bank', 'int', 'global', false, 'none', '1000'::jsonb, '1'::jsonb, '5000'::jsonb, NULL),
   ('bank.payment.autolimit', 'bank', 'money_minor', 'company', true, 'increase', '0'::jsonb, '0'::jsonb, NULL, NULL),
   ('bank.import.max_bytes', 'bank', 'int', 'global', false, 'none', '10485760'::jsonb, '1024'::jsonb, '52428800'::jsonb, NULL),
+  ('forge.merge.require_pipeline', 'forge', 'bool', 'company', true, 'decrease', 'true'::jsonb, NULL, NULL, NULL),
+  ('forge.merge.squash', 'forge', 'bool', 'company', false, 'none', 'false'::jsonb, NULL, NULL, NULL),
+  ('forge.merge.remove_source_branch', 'forge', 'bool', 'company', false, 'none', 'true'::jsonb, NULL, NULL, NULL),
+  ('forge.http.timeout', 'forge', 'duration_s', 'global', false, 'none', '20'::jsonb, '1'::jsonb, '120'::jsonb, NULL),
+  ('forge.webhook.tolerance', 'forge', 'duration_s', 'global', true, 'increase', '300'::jsonb, '30'::jsonb, '3600'::jsonb, NULL),
+  ('forge.webhook.max_bytes', 'forge', 'int', 'global', false, 'none', '1048576'::jsonb, '1024'::jsonb, '26214400'::jsonb, NULL),
   ('settings.editors', 'system', 'enum', 'global', true, 'change', '"owner_only"'::jsonb, NULL, NULL, '["owner_only"]'::jsonb),
   ('audit.retention', 'system', 'duration_s', 'global', true, 'decrease', '157680000'::jsonb, '31536000'::jsonb, NULL, NULL)
 ON CONFLICT (key) DO UPDATE SET section = EXCLUDED.section, value_type = EXCLUDED.value_type, scope = EXCLUDED.scope,

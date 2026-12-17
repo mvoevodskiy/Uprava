@@ -5,6 +5,7 @@ import * as D from '@uprava/db';
 import { DomainError, type Queryable } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
 import { registerBankRoutes } from './bank-routes';
+import { forgePatchFrom, hasForgePatch, registerForgeRoutes } from './forge-routes';
 
 type C = Context<Env>;
 
@@ -76,6 +77,7 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   }
 
   registerBankRoutesFor(app, deps, now, authzInput);
+  registerForgeRoutes(app, deps, now, { body, str, optStr, optInt, requireOwner, audit, authzInput });
 
   // ── auth ──
   app.post('/api/v1/auth/login', async (c) => {
@@ -158,7 +160,9 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const a = c.get('actor'); requireOwner(a);
     const b = await body(c);
     const r = await db.tx(async (q) => {
-      const x = await D.createRepository(q, { companyId: str(b.companyId, 'companyId'), name: str(b.name, 'name'), hosting: optStr(b.hosting), sshUrl: str(b.sshUrl, 'sshUrl'), baseUrl: optStr(b.baseUrl) });
+      const created = await D.createRepository(q, { companyId: str(b.companyId, 'companyId'), name: str(b.name, 'name'), hosting: optStr(b.hosting), sshUrl: str(b.sshUrl, 'sshUrl'), baseUrl: optStr(b.baseUrl) });
+      const fp = forgePatchFrom(b);
+      const x = hasForgePatch(fp) ? await D.updateRepositoryForge(q, created.id, fp) : created;
       await audit(q, a, 'repo.create', 'repository', x.id, { companyId: x.company_id, payload: { hosting: x.hosting, sshUrl: x.ssh_url, baseUrl: x.forge_base_url } });
       return x;
     });
@@ -167,7 +171,12 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   app.patch('/api/v1/repos/:id', async (c) => {
     const a = c.get('actor'); requireOwner(a);
     const b = await body(c);
-    const r = await db.tx(async (q) => { const x = await D.updateRepository(q, c.req.param('id'), { hosting: optStr(b.hosting), sshUrl: optStr(b.sshUrl), baseUrl: b.baseUrl === null ? null : optStr(b.baseUrl) }); await audit(q, a, 'repo.update', 'repository', x.id, { companyId: x.company_id, payload: b }); return x; });
+    const r = await db.tx(async (q) => {
+      const u = await D.updateRepository(q, c.req.param('id'), { hosting: optStr(b.hosting), sshUrl: optStr(b.sshUrl), baseUrl: b.baseUrl === null ? null : optStr(b.baseUrl) });
+      const fp = forgePatchFrom(b);
+      const x = hasForgePatch(fp) ? await D.updateRepositoryForge(q, u.id, fp) : u;
+      await audit(q, a, 'repo.update', 'repository', x.id, { companyId: x.company_id, payload: b }); return x;
+    });
     return c.json(r);
   });
 
@@ -406,6 +415,10 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const p = card.params as Record<string, unknown>;
     switch (card.card_type) {
       case 'action':
+        if (card.action_class === 'merge.main' && p.forgeMergeId) {
+          const m = await D.setForgeMergeStatus(q, String(p.forgeMergeId), { status: 'approved', errorCode: null });
+          return { forgeMergeId: m.id, merge: 'approved', headSha: m.head_sha };
+        }
         if (card.action_class === 'payment.outgoing') {
           const bankPaymentId = String(p.bankPaymentId);
           await D.approveBankPayment(q, bankPaymentId, { kind: 'card', cardId: card.id });
@@ -465,6 +478,7 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
         effect = await execute(q, card, a);
         await D.markExecuted(q, card.id);
       }
+      if (decision !== 'approve' && card.action_class === 'merge.main' && (card.params as { forgeMergeId?: string }).forgeMergeId) await D.setForgeMergeStatus(q, String((card.params as { forgeMergeId?: string }).forgeMergeId), { status: 'rejected', errorCode: 'card.' + decision });
       if (decision !== 'approve' && card.action_class === 'payment.outgoing') await D.rejectBankPayment(q, String((card.params as { bankPaymentId?: string }).bankPaymentId));
       await audit(q, a, `card.${decision}`, 'decision_card', card.id, { companyId: card.company_id, decision: decision === 'approve' ? 'executed' : 'deny', opaDecisionId, payload: { code: card.code, effect, totpVerified } });
       let events: unknown[] = [];
@@ -486,6 +500,11 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
         if (e instanceof DomainError) return c.json({ ...result, bankPayment: await D.getBankPayment(db, bankPaymentId), sent: false, dispatchError: { code: e.code, details: e.details } });
         throw e;
       }
+    }
+    // Forge merge after an approved merge.main card: the gate is re-checked for the approved head SHA, then the forge merges that SHA only.
+    if (decision === 'approve' && result.card.action_class === 'merge.main' && (result.card.params as { forgeMergeId?: string }).forgeMergeId) {
+      const x = await deps.forge.dispatchMerge(String((result.card.params as { forgeMergeId?: string }).forgeMergeId), { kind: 'owner', id: a.id });
+      return c.json({ ...result, forgeMerge: x.merge, merged: x.merged });
     }
     return c.json(result);
   });

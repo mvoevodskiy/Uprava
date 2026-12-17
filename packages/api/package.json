@@ -17,6 +17,7 @@
     "@uprava/opa": "workspace:*",
     "hono": "^5.0.0",
     "@uprava/bank": "workspace:*",
-    "@uprava/bank-import": "workspace:*"
+    "@uprava/bank-import": "workspace:*",
+    "@uprava/forge": "workspace:*"
   }
 }

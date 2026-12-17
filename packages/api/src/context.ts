@@ -3,6 +3,7 @@ import type { I18n, PaymentProvider, DecisionChannel } from '@uprava/core';
 import type { Db } from '@uprava/db';
 import type { OpaEvaluator } from '@uprava/opa';
 import type { BankProvider } from './bank-provider';
+import type { ForgeProvider } from './forge-provider';
 
 /** Secret store port: TOTP secrets etc. are referenced, never stored in tables. */
 export interface SecretStore { get(ref: string): Buffer | undefined }
@@ -19,6 +20,8 @@ export interface Deps {
   payments: PaymentProvider;
   /** Bank adapter resolved from settings (mock by default). */
   bank: BankProvider;
+  /** Forge adapters (GitFlic / GitLab) per repository, plus the gated merge dispatcher. */
+  forge: ForgeProvider;
   secrets: SecretStore;
   i18n: I18n;
   telegramBotToken: string;

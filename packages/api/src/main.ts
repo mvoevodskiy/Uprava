@@ -16,6 +16,7 @@ import ru from '../../core/locales/ru.json' with { type: 'json' };
 import en from '../../core/locales/en.json' with { type: 'json' };
 import { createApp } from './app';
 import { createBankProvider } from './bank-provider';
+import { createForgeProvider } from './forge-provider';
 import { InMemorySecretStore, type Deps } from './context';
 import { seedDev } from './dev-seed';
 
@@ -62,6 +63,8 @@ const exec: ExecutionPort = env.UPRAVA_EXEC_ADAPTER === 'paperclip'
 if (env.TBANK_TOKEN) secrets.set(env.TBANK_TOKEN_REF ?? 'vault://tbank/business-token', Buffer.from(env.TBANK_TOKEN));
 if (env.TBANK_MTLS_CERT_PEM && env.TBANK_MTLS_KEY_PEM) { secrets.set('vault://tbank/mtls-cert', Buffer.from(env.TBANK_MTLS_CERT_PEM)); secrets.set('vault://tbank/mtls-key', Buffer.from(env.TBANK_MTLS_KEY_PEM)); }
 const bank = createBankProvider({ db, env, secrets });
+// Forge tokens / webhook secrets: refs on each repository (env:NAME works out of the box; vault:// refs come from the secret store).
+const forge = createForgeProvider({ db, env, secrets });
 const payments = new MockTBankAdapter(env.TBANK_TERMINAL_KEY ?? 'MockTerminal', env.TBANK_PASSWORD ?? 'mock-password');
 
 let dev: Deps['dev'];
@@ -82,7 +85,7 @@ if (devSeed) {
 function makeDeps(d: Deps['dev']): Deps {
   return {
     db, opa: createOpaEvaluator(env), exec, secrets, holdingId, ownerId, dev: d,
-    payments, bank, telegramBotToken: env.TELEGRAM_BOT_TOKEN ?? '',
+    payments, bank, forge, telegramBotToken: env.TELEGRAM_BOT_TOKEN ?? '',
     i18n: new I18n({ dictionaries: { ru, en }, enabled: ['ru', 'en'], portalDefault: 'ru', fallback: 'ru', userOverride: true }),
   };
 }

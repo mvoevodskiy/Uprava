@@ -67,6 +67,7 @@ function Repos({ companies }: { companies: any[] }) {
   const repos = useLoad<{ items: any[] }>('repos');
   const [f, setF] = useState({ companyId: '', name: '', hosting: 'gitflic_cloud', sshUrl: '', baseUrl: '' });
   const act = useAction();
+  const [sel, setSel] = useState<string | null>(null);
   const selfHosted = f.hosting.endsWith('_self_hosted');
   const coName = (id: string) => companies.find((c) => c.id === id)?.name ?? '—';
   return <VStack gap={4}>
@@ -74,7 +75,9 @@ function Repos({ companies }: { companies: any[] }) {
       { key: 'name', header: t('ui.repos.name'), width: proportional(1), renderCell: (r: any) => <VStack gap={0}><Text type="label">{r.name}</Text><Text type="supporting">{coName(r.company_id)}</Text></VStack> },
       { key: 'hosting', header: t('ui.repos.hosting'), width: pixel(200), renderCell: (r: any) => <VStack gap={0}><Badge label={t(`ui.hosting.${r.hosting}`)} />{r.forge_base_url && <Text type="supporting">{r.forge_base_url}</Text>}</VStack> },
       { key: 'ssh', header: 'SSH', width: proportional(2), renderCell: (r: any) => <Text type="code">{r.ssh_url}</Text> },
+      { key: 'forge', header: t('ui.repos.forge'), width: pixel(160), renderCell: (r: any) => r.hosting !== 'github' ? <Button label={r.forge_project_path ?? t('ui.common.open')} size="sm" variant="ghost" onClick={() => setSel(r.id)} /> : <Text type="supporting">—</Text> },
     ]} /></Card>
+    {sel && <ForgePanel repoId={sel} isOwner={isOwner} />}
     {isOwner && <Card padding={5}><VStack gap={3}>
       <HStack hAlign="between"><Heading level={3}>{t('ui.repos.add')}</Heading><SettingLink k="repo.hosting.default" /></HStack>
       <Grid columns={4} gap={3} className="g-4">
@@ -139,4 +142,41 @@ function Autonomy({ companies }: { companies: any[] }) {
     ]} /></Card>
     <ErrorBanner error={act.error ?? auto.error} />
   </VStack>;
+}
+
+/** Forge config + merge requests through Uprava's gate (GitFlic and GitLab alike). */
+function ForgePanel({ repoId, isOwner }: { repoId: string; isOwner: boolean }) {
+  const { t } = useI18n(); const { nav } = useApp();
+  const cfg = useLoad<any>('repos/' + repoId + '/forge', [repoId]);
+  const mrs = useLoad<{ items: any[] }>(cfg.data?.projectPath ? 'repos/' + repoId + '/merge-requests' : null, [repoId, cfg.data?.projectPath]);
+  const act = useAction();
+  const [f, setF] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState<string | null>(null);
+  const c = cfg.data;
+  const val = (k: string, d: unknown) => f[k] ?? (Array.isArray(d) ? d.join(', ') : (d as string | null) ?? '');
+  const save = () => act.run(async () => { await api('PATCH', 'repos/' + repoId + '/forge', f); setF({}); cfg.reload(); });
+  const check = () => act.run(async () => { const r = await api('POST', 'repos/' + repoId + '/forge/check'); setMsg(t('ui.repos.forge_connected', { user: r.identity.username })); });
+  const merge = (iid: number) => act.run(async () => {
+    const r = await api('POST', 'repos/' + repoId + '/merge-requests/' + iid + '/merge');
+    setMsg(r.decision === 'card' || r.decision === 'existing' ? t('ui.repos.mr_card', { code: r.card?.code ?? '' }) : t('ui.repos.mr_merged', { sha: r.merge?.merge_commit_sha ?? '' }));
+    if (r.card) nav('decisions', r.card.id);
+    mrs.reload();
+  });
+  if (!c) return <Loading />;
+  const fields: Array<[string, string, unknown]> = [['projectPath', 'ui.repos.project_path', c.projectPath], ['apiUrl', 'ui.repos.api_url', c.apiUrlOverride], ['tokenRef', 'ui.repos.token_ref', c.tokenRef],
+    ['webhookSecretRef', 'ui.repos.webhook_secret_ref', c.webhookSecretRef], ...(c.kind === 'gitlab' ? [['webhookSigningRef', 'ui.repos.webhook_signing_ref', c.webhookSigningRef] as [string, string, unknown]] : []),
+    ['caRef', 'ui.repos.ca_ref', c.caRef], ['webhookAllowlist', 'ui.repos.allowlist', c.webhookAllowlist], ['mergeTargets', 'ui.repos.merge_targets', c.mergeTargets]];
+  return <Card padding={5}><VStack gap={3}>
+    <HStack hAlign="between"><Heading level={3}>{t('ui.repos.forge')}: {c.kind ?? '—'}</Heading><SettingLink k="forge.merge.require_pipeline" /></HStack>
+    <Text type="supporting">{t('ui.repos.forge_hint')}</Text>
+    <Text type="code">{c.apiUrl ?? '—'}</Text>
+    <Text type="supporting">{t('ui.repos.webhook_url')}: {c.webhookPath}</Text>
+    {isOwner && <Grid columns={3} gap={3} className="g-3">{fields.map(([k, label, d]) => <TextInput key={k} label={t(label)} value={val(k, d)} onChange={(v) => setF({ ...f, [k]: v })} />)}</Grid>}
+    <ErrorBanner error={act.error} />
+    {msg && <Banner status="info" title={msg} />}
+    {isOwner && <HStack hAlign="end" gap={2}><Button label={t('ui.repos.forge_check')} variant="secondary" onClick={() => void check()} /><Button label={t('ui.common.save')} variant="primary" onClick={() => void save()} /></HStack>}
+    <Heading level={4}>{t('ui.repos.open_mrs')}</Heading>
+    {(mrs.data?.items ?? []).length === 0 && <Text type="supporting">{t('ui.repos.mr_empty')}</Text>}
+    {(mrs.data?.items ?? []).map((m: any) => <HStack key={m.iid} hAlign="between"><Text type="body">!{m.iid} {m.title} ({m.sourceBranch} → {m.targetBranch})</Text><Button label={t('ui.repos.mr_merge')} size="sm" variant="secondary" onClick={() => void merge(m.iid)} /></HStack>)}
+  </VStack></Card>;
 }

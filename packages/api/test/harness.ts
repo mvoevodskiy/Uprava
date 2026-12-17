@@ -9,13 +9,15 @@ import { createApp } from '../src/app';
 import { InMemorySecretStore } from '../src/context';
 import { createBankProvider } from '../src/bank-provider';
 import type { HttpTransport } from '@uprava/bank';
+import type { HttpTransport as ForgeTransport } from '@uprava/forge';
+import { createForgeProvider } from '../src/forge-provider';
 
 export const BOT = '7000000001:TEST-bot-token';
 export const OWNER_TG = 4242;
 export const OBSERVER_TG = 5151;
 export const TOTP_SECRET = Buffer.from('uprava-owner-totp-secret-20bytes');
 
-export async function makeHarness(opts: { bankTransport?: HttpTransport } = {}) {
+export async function makeHarness(opts: { bankTransport?: HttpTransport; forgeTransport?: ForgeTransport; forgeEnv?: Record<string, string> } = {}) {
   const db: Db = await createPgliteDb();
   await migrate(db, { withRoles: true });
   // UPRAVA_TEST_DB_ROLE=uprava_app runs the whole API as the least-privilege runtime role, as in production (deploy/).
@@ -30,8 +32,9 @@ export async function makeHarness(opts: { bankTransport?: HttpTransport } = {}) 
   const exec = new MockExecutionAdapter({ now: clock });
   const bankEnv: Record<string, string | undefined> = {};
   const bankProvider = createBankProvider({ db, env: bankEnv, secrets, transport: opts.bankTransport });
+  const forgeProvider = createForgeProvider({ db, env: { ...(opts.forgeEnv ?? {}) }, secrets, transport: opts.forgeTransport });
   const app = createApp({
-    db, opa: new CliOpaEvaluator(), exec, payments: bank, bank: bankProvider, secrets, telegramBotToken: BOT,
+    db, opa: new CliOpaEvaluator(), exec, payments: bank, bank: bankProvider, forge: forgeProvider, secrets, telegramBotToken: BOT,
     i18n: new I18n({ dictionaries: { ru, en }, enabled: ['ru', 'en'], portalDefault: 'ru', fallback: 'ru', userOverride: true }),
     holdingId, ownerId, clock,
   });

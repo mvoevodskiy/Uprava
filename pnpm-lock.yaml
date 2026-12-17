@@ -44,6 +44,9 @@ importers:
       '@uprava/execution-port':
         specifier: workspace:*
         version: link:../execution-port
+      '@uprava/forge':
+        specifier: workspace:*
+        version: link:../forge
       '@uprava/opa':
         specifier: workspace:*
         version: link:../opa
@@ -91,6 +94,8 @@ importers:
         version: 8.23.1
 
   packages/execution-port: {}
+
+  packages/forge: {}
 
   packages/opa: {}
 

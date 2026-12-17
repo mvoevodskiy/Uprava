@@ -1,11 +1,12 @@
 import { Hono, type Context } from 'hono';
 import { BankError } from '@uprava/bank';
 import { ImportError } from '@uprava/bank-import';
+import { ForgeError } from '@uprava/forge';
 import { DomainError, findSession, getAgent, getPerson, readableCompanyIds } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
 import { registerRoutes, registerUiRoutes } from './routes';
 
-const PUBLIC = [/^\/health$/, /^\/ready$/, /^\/api\/v1\/auth\/(login|telegram)$/, /^\/api\/v1\/treasury\/webhooks\/tbank$/];
+const PUBLIC = [/^\/health$/, /^\/ready$/, /^\/api\/v1\/auth\/(login|telegram)$/, /^\/api\/v1\/treasury\/webhooks\/tbank$/, /^\/api\/v1\/forge\/webhooks\/[^/]+$/];
 /** Public reads: approved UI dictionaries (needed before sign-in) and dev-only helpers (404 unless deps.dev). */
 const PUBLIC_GET = [/^\/api\/v1\/i18n\/dictionaries\/[a-z]{2}(-[A-Z]{2})?$/, /^\/api\/v1\/i18n\/languages$/, /^\/api\/v1\/dev\/accounts$/];
 const PUBLIC_POST = [/^\/api\/v1\/dev\/miniapp-login$/];
@@ -22,6 +23,15 @@ export function errorBody(deps: Deps, locale: string, code: string, details: Rec
   return { error: { code, message, details } };
 }
 
+/** Forge errors → HTTP: config problems are 503/422, forge-side failures 502, state conflicts 409. */
+function forgeHttpStatus(code: string): 404 | 409 | 422 | 502 | 503 {
+  if (code === 'forge.not_configured') return 503;
+  if (code === 'forge.unsupported' || code === 'forge.validation') return 422;
+  if (code === 'forge.not_found') return 404;
+  if (code === 'forge.sha_mismatch' || code === 'forge.not_mergeable' || code === 'forge.conflict' || code === 'forge.gate_failed') return 409;
+  return 502;
+}
+
 export function createApp(deps: Deps) {
   const app = new Hono<Env>();
   const now = () => (deps.clock ? deps.clock() : new Date());
@@ -30,6 +40,7 @@ export function createApp(deps: Deps) {
     const locale = c.get('locale') ?? pickLocale(c, deps);
     if (err instanceof DomainError) return c.json(errorBody(deps, locale, err.code, err.details), err.status);
     if (err instanceof BankError) return c.json(errorBody(deps, locale, err.code, { bankErrorId: err.opts.bankErrorId, bankErrorCode: err.opts.bankErrorCode, definitive: err.opts.definitive }), err.code === 'bank.not_configured' ? 503 : 502);
+    if (err instanceof ForgeError) return c.json(errorBody(deps, locale, err.code, { status: err.opts.status ?? null, retryable: !!err.opts.retryable, ...(err.opts.details ?? {}) }), forgeHttpStatus(err.code));
     if (err instanceof ImportError) return c.json(errorBody(deps, locale, err.code, { line: err.line }), 422);
     if (err instanceof SyntaxError) return c.json(errorBody(deps, locale, 'validation', { message: 'invalid JSON' }), 400);
     console.error(err);

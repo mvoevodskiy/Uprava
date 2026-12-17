@@ -131,6 +131,15 @@ test_merge_main_self_only_l3_non_protected if {
 	d2.require_card
 }
 
+# Forge merge gate (GitFlic / GitLab): a red pipeline or too few independent reviews always needs an owner card, even at L3.
+test_merge_main_needs_green_and_reviews if {
+	d1 := authz.decision with input as req(object.union(merge("L3", false), {"tests_green": false}))
+	d1.require_card
+	not d1.allow
+	d2 := authz.decision with input as req(object.union(merge("L3", false), {"independent_reviews": 0}))
+	d2.require_card
+}
+
 test_observer_cannot_act if {
 	r := object.union(req({"class": "research", "within_budget": true}), {"actor": {"kind": "observer", "id": "o"}})
 	d := authz.decision with input as r
