@@ -65,6 +65,14 @@ services:
       UPRAVA_OWNER_TG_ID: "${UPRAVA_OWNER_TG_ID:-}"
       UPRAVA_OWNER_TOTP_SECRET: "${UPRAVA_OWNER_TOTP_SECRET:-}"
       TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
+      # Telegram bot channel for decision cards: on only when TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET are both set.
+      # Secret token: 16-256 characters of A-Z a-z 0-9 _ -; Telegram sends it back as X-Telegram-Bot-Api-Secret-Token.
+      TELEGRAM_WEBHOOK_SECRET: "${TELEGRAM_WEBHOOK_SECRET:-}"
+      # Owner's private chat with the bot; empty = the owner's telegram id (UPRAVA_OWNER_TG_ID)
+      UPRAVA_OWNER_TG_CHAT_ID: "${UPRAVA_OWNER_TG_CHAT_ID:-}"
+      # Public HTTPS address of Uprava through the webhook proxy; needed to register the webhook
+      UPRAVA_PUBLIC_URL: "${UPRAVA_PUBLIC_URL:-}"
+      TELEGRAM_DISPATCH_INTERVAL_MS: "${TELEGRAM_DISPATCH_INTERVAL_MS:-5000}"
       UPRAVA_EXEC_ADAPTER: "${UPRAVA_EXEC_ADAPTER:-mock}"
       PAPERCLIP_URL: "${PAPERCLIP_URL:-}"
       PAPERCLIP_API_TOKEN: "${PAPERCLIP_API_TOKEN:-}"
@@ -129,6 +137,25 @@ services:
     networks: [backend]
     logging: *logging
 
+  # Log shipping to Loki on uprava-observe (deploy/alloy/ship.alloy). Nothing is published; the UI stays inside the container.
+  alloy:
+    image: grafana/alloy:v1.11.3
+    restart: unless-stopped
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy/data", "--server.http.listen-addr=127.0.0.1:12345", "--disable-reporting"]
+    environment:
+      LOKI_URL: "http://${OBSERVE_HOST_IP:-192.168.33.214}:3100/loki/api/v1/push"
+      HOSTNAME_LABEL: "uprava-core"
+      KEEP_PROJECTS: "uprava-core"
+    volumes:
+      - ../alloy/ship.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    networks: [backend]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    cpus: 0.5
+    logging: *logging
+
 networks:
   backend:
     driver: bridge
@@ -136,3 +163,4 @@ networks:
 volumes:
   caddy_data:
   caddy_config:
+  alloy_data:

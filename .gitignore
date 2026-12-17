@@ -14,3 +14,7 @@ secrets/
 !deploy/observe/secrets/
 deploy/observe/secrets/*
 !deploy/observe/secrets/metrics_token.example
+
+# per-site Prometheus node targets (e.g. new runner VMs) live only on .214; the example is tracked
+deploy/observe/prometheus/targets/*.yml
+!deploy/observe/prometheus/targets/*.yml.example

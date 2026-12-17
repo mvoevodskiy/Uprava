@@ -20,6 +20,7 @@ import { createForgeProvider } from './forge-provider';
 import { InMemorySecretStore, type Deps } from './context';
 import { seedDev } from './dev-seed';
 import { logEvent } from './metrics';
+import { createTelegramService, telegramConfigFromEnv } from './telegram';
 
 const env = process.env;
 const devSeed = env.UPRAVA_DEV_SEED === '1';
@@ -64,6 +65,8 @@ const exec: ExecutionPort = env.UPRAVA_EXEC_ADAPTER === 'paperclip'
 if (env.TBANK_TOKEN) secrets.set(env.TBANK_TOKEN_REF ?? 'vault://tbank/business-token', Buffer.from(env.TBANK_TOKEN));
 if (env.TBANK_MTLS_CERT_PEM && env.TBANK_MTLS_KEY_PEM) { secrets.set('vault://tbank/mtls-cert', Buffer.from(env.TBANK_MTLS_CERT_PEM)); secrets.set('vault://tbank/mtls-key', Buffer.from(env.TBANK_MTLS_KEY_PEM)); }
 const bank = createBankProvider({ db, env, secrets });
+// Telegram bot channel for decision cards: on when TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET are both set.
+const telegram = telegramConfigFromEnv(env);
 // Forge tokens / webhook secrets: refs on each repository (env:NAME works out of the box; vault:// refs come from the secret store).
 const forge = createForgeProvider({ db, env, secrets });
 const payments = new MockTBankAdapter(env.TBANK_TERMINAL_KEY ?? 'MockTerminal', env.TBANK_PASSWORD ?? 'mock-password');
@@ -86,11 +89,23 @@ if (devSeed) {
 function makeDeps(d: Deps['dev']): Deps {
   return {
     db, opa: createOpaEvaluator(env), exec, secrets, holdingId, ownerId, dev: d,
-    payments, bank, forge, telegramBotToken: env.TELEGRAM_BOT_TOKEN ?? '',
+    payments, bank, forge, telegramBotToken: env.TELEGRAM_BOT_TOKEN ?? '', telegram,
     i18n: new I18n({ dictionaries: { ru, en }, enabled: ['ru', 'en'], portalDefault: 'ru', fallback: 'ru', userOverride: true }),
   };
 }
-const app = createApp(makeDeps(dev));
+const prodDeps = makeDeps(dev);
+const app = createApp(prodDeps);
+// Telegram bot outbox: new cards → owner chat, decided / expired cards → message rewritten without buttons.
+let tgTimer: ReturnType<typeof setInterval> | undefined;
+if (telegram) {
+  const tgSvc = createTelegramService(prodDeps, () => new Date());
+  let busy = false;
+  tgTimer = setInterval(() => {
+    if (busy) return; busy = true;
+    tgSvc.dispatch().catch((e) => logEvent('warn', 'telegram_dispatch_failed', { error: e instanceof Error ? e.name : 'error' })).finally(() => { busy = false; });
+  }, Math.max(1000, Number(env.TELEGRAM_DISPATCH_INTERVAL_MS ?? 5000)));
+  tgTimer.unref();
+}
 const port = Number(env.PORT ?? 3100);
 const server = serve({ fetch: app.fetch, port, hostname: env.HOST ?? '127.0.0.1' });
 // docker stop → SIGTERM: stop accepting, let in-flight requests finish, close the pool
@@ -98,7 +113,8 @@ let stopping = false;
 for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => {
   if (stopping) return; stopping = true;
   logEvent('info', 'shutdown', { signal: sig });
+  if (tgTimer) clearInterval(tgTimer);
   const force = setTimeout(() => process.exit(1), 10_000); force.unref();
   server.close(() => { void db.close().finally(() => process.exit(0)); });
 });
-logEvent('info', 'listening', { host: env.HOST ?? '127.0.0.1', port, db: db.kind, dev_seed: devSeed, metrics_protected: !!(env.UPRAVA_METRICS_TOKEN || env.UPRAVA_METRICS_ALLOW) });
+logEvent('info', 'listening', { host: env.HOST ?? '127.0.0.1', port, telegram_bot: !!telegram, db: db.kind, dev_seed: devSeed, metrics_protected: !!(env.UPRAVA_METRICS_TOKEN || env.UPRAVA_METRICS_ALLOW) });

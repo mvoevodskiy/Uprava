@@ -164,6 +164,15 @@ try {
     allow422 = false;
     await page.screenshot({ path: shots + '/6c-desktop-forge-gitlab.png', fullPage: true });
   });
+  await step('settings → Telegram: bot status and setup checklist', async () => {
+    await page.goto(BASE + '/#/settings');
+    await page.getByRole('button', { name: 'Telegram', exact: true }).first().click();
+    await page.getByText('Карточки решений в Telegram').waitFor();
+    await page.getByText('Что осталось настроить').waitFor();
+    await page.getByText('/api/v1/telegram/webhook').first().waitFor();
+    expect2(await page.getByTestId('telegram-webhook').isDisabled(), 'webhook registration disabled without a public HTTPS address');
+    await page.screenshot({ path: shots + '/6d-desktop-telegram.png', fullPage: true });
+  });
   await step('audit chain verify', async () => {
     await page.goto(`${BASE}/#/audit`);
     await page.getByTestId('verify').click();

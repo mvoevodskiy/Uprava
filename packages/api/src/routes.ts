@@ -7,6 +7,7 @@ import type { Actor, Deps, Env } from './context';
 import { registerBankRoutes } from './bank-routes';
 import { metricsFor } from './metrics';
 import { forgePatchFrom, hasForgePatch, registerForgeRoutes } from './forge-routes';
+import { registerTelegramRoutes } from './telegram';
 
 type C = Context<Env>;
 
@@ -402,13 +403,14 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   app.get('/api/v1/cards/:id', async (c) => { const x = await D.getCard(db, c.req.param('id')); canRead(c.get('actor'), x.company_id); return c.json(x); });
 
   /** Two-tap step 1. */
+  const firstTapFlow = (a: Actor, cardId: string) => db.tx(async (q) => {
+    const x = await D.confirmFirstTap(q, cardId, now());
+    await audit(q, a, 'card.first_tap', 'decision_card', x.id, { companyId: x.company_id, payload: { code: x.code, deadline: x.second_tap_deadline } });
+    return x;
+  });
   app.post('/api/v1/cards/:id/confirm', async (c) => {
     const a = c.get('actor'); requireOwner(a);
-    const r = await db.tx(async (q) => {
-      const x = await D.confirmFirstTap(q, c.req.param('id'), now());
-      await audit(q, a, 'card.first_tap', 'decision_card', x.id, { companyId: x.company_id, payload: { code: x.code, deadline: x.second_tap_deadline } });
-      return x;
-    });
+    const r = await firstTapFlow(a, c.req.param('id'));
     return c.json({ card: r, secondTapDeadline: r.second_tap_deadline, paramsHash: r.params_hash });
   });
 
@@ -453,12 +455,11 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   }
 
   /** Two-tap step 2 / decision. Approval re-checks OPA (expiry, params, TOTP, switches) before the effect. */
-  app.post('/api/v1/cards/:id/decide', async (c) => {
-    const a = c.get('actor'); requireOwner(a);
-    const b = await body(c);
+  /** Owner decision on a card: shared by POST /cards/:id/decide (web / Mini App) and the Telegram bot buttons. */
+  async function decideFlow(a: Actor, cardId: string, b: Record<string, unknown>): Promise<Record<string, unknown>> {
     const decision = str(b.decision, 'decision') as D.Decide['decision'];
     if (!['approve', 'reject', 'return'].includes(decision)) throw new DomainError('validation', 422, { field: 'decision' });
-    const pre = await D.getCard(db, c.req.param('id'));
+    const pre = await D.getCard(db, cardId);
     const totpVerified = b.totp !== undefined ? await checkTotp(a.personId!, b.totp) : false;
     if (b.totp !== undefined && !totpVerified) throw new DomainError('card.totp_required', 403, { reason: 'invalid_code' });
     const result = await db.tx(async (q) => {
@@ -497,20 +498,26 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
       try {
         const r = await D.dispatchBankPayment(db, { bank: await deps.bank.get(), holdingId: deps.holdingId, actor: { kind: 'owner', id: a.id } }, bankPaymentId);
         metricsFor(db).bankOps.inc({ kind: 'payment_send', result: r.sent ? 'sent' : 'not_sent' });
-        return c.json({ ...result, bankPayment: r.payment, sent: r.sent });
+        return { ...result, bankPayment: r.payment, sent: r.sent };
       } catch (e) {
         metricsFor(db).bankOps.inc({ kind: 'payment_send', result: 'error' });
-        if (e instanceof DomainError) return c.json({ ...result, bankPayment: await D.getBankPayment(db, bankPaymentId), sent: false, dispatchError: { code: e.code, details: e.details } });
+        if (e instanceof DomainError) return { ...result, bankPayment: await D.getBankPayment(db, bankPaymentId), sent: false, dispatchError: { code: e.code, details: e.details } };
         throw e;
       }
     }
     // Forge merge after an approved merge.main card: the gate is re-checked for the approved head SHA, then the forge merges that SHA only.
     if (decision === 'approve' && result.card.action_class === 'merge.main' && (result.card.params as { forgeMergeId?: string }).forgeMergeId) {
       const x = await deps.forge.dispatchMerge(String((result.card.params as { forgeMergeId?: string }).forgeMergeId), { kind: 'owner', id: a.id });
-      return c.json({ ...result, forgeMerge: x.merge, merged: x.merged });
+      return { ...result, forgeMerge: x.merge, merged: x.merged };
     }
-    return c.json(result);
+    return result;
+  }
+  app.post('/api/v1/cards/:id/decide', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    return c.json(await decideFlow(a, c.req.param('id'), await body(c)));
   });
+
+  registerTelegramRoutes(app, deps, now, { requireOwner, audit }, { firstTap: firstTapFlow, decide: decideFlow });
 
   /** «Всегда разрешать» from an owner-approved card: 90 days, reminder 7 days before. */
   app.post('/api/v1/cards/:id/always-allow', async (c) => {

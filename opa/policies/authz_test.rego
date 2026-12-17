@@ -106,6 +106,20 @@ test_miniapp_money_at_threshold_no_totp if {
 	authz.allow with input as object.union(req(a), {"card": c})
 }
 
+test_bot_money_above_threshold_denied_without_totp if {
+	c := object.union(owner_card, {"channel": "telegram_bot"})
+	a := {"class": "payment.outgoing", "level": "L1", "amount_minor": 50000001, "company_id": "a"}
+	d := authz.decision with input as object.union(req(a), {"card": c})
+	"totp_required" in d.reasons
+	not authz.allow with input as object.union(req(a), {"card": c})
+}
+
+test_bot_money_at_threshold_allowed if {
+	c := object.union(owner_card, {"channel": "telegram_bot"})
+	a := {"class": "payment.outgoing", "level": "L1", "amount_minor": 50000000, "company_id": "a"}
+	authz.allow with input as object.union(req(a), {"card": c})
+}
+
 rule := {"company_id": "a", "action_type": "spend", "max_amount_minor": 9000000, "expires_at_ns": 5000}
 
 test_always_allow_rule_applies_only_at_l3 if {

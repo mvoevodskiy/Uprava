@@ -12,6 +12,7 @@ import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import { ErrorBanner, PageHead, fmtSetting, useAction, useApp, useLoad , useFmtDate } from '../ui';
+import { canRegisterWebhook, telegramMissing, type TelegramStatus } from '../telegram';
 
 /** Editable text ⇄ stored value: money in rubles, bps in percent, other numbers as-is. */
 function toInput(v: unknown, type?: string) {
@@ -39,11 +40,12 @@ export function Settings() {
   return <VStack gap={4}>
     <PageHead title={t('ui.settings.title')} subtitle={t('ui.settings.subtitle')} actions={!isOwner && <Badge label={t('ui.settings.read_only')} variant="warning" />} />
     <TabList value={tab} onChange={(v: string) => setTab(v)}>
-      <Tab value="all" label={t('ui.settings.tab_all')} /><Tab value="company" label={t('ui.settings.tab_company')} /><Tab value="history" label={t('ui.settings.tab_history')} />
+      <Tab value="all" label={t('ui.settings.tab_all')} /><Tab value="company" label={t('ui.settings.tab_company')} /><Tab value="history" label={t('ui.settings.tab_history')} />{isOwner && <Tab value="telegram" label={t('ui.telegram.tab')} />}
     </TabList>
     {tab === 'all' && <SettingsTable focus={arg} />}
     {tab === 'company' && <CompanyTab />}
     {tab === 'history' && <History />}
+    {tab === 'telegram' && isOwner && <TelegramTab />}
   </VStack>;
 }
 
@@ -110,5 +112,38 @@ function History() {
       { key: 'r', header: t('ui.settings.risk'), width: pixel(140), renderCell: (x: any) => x.raises_risk ? <Badge label={t('ui.settings.raises')} variant="warning" /> : <Text type="supporting">—</Text> },
       { key: 'x', header: '', width: pixel(140), renderCell: (x: any) => <Button label={t('ui.settings.rollback')} size="sm" variant="secondary" onClick={() => void act.run(async () => { setRes(await api('POST', `settings/history/${x.id}/rollback`)); h.reload(); refreshCounts(); })} /> },
     ]} /></Card>
+  </VStack>;
+}
+
+/** Telegram bot channel: decision cards in the owner's chat with two-tap approve / reject / return. */
+function TelegramTab() {
+  const { t } = useI18n(); const fmtDate = useFmtDate();
+  const st = useLoad<TelegramStatus>('telegram/status');
+  const act = useAction(); const [res, setRes] = useState<any>(null);
+  const s = st.data;
+  const missing = s ? telegramMissing(s) : [];
+  return <VStack gap={3}>
+    <ErrorBanner error={act.error ?? st.error} />
+    {s && (missing.length === 0
+      ? <Banner status="success" title={t('ui.telegram.ready')} description={t('ui.telegram.ready_hint')} />
+      : <Banner status="warning" title={t('ui.telegram.missing')} description={<VStack gap={1}>{missing.map((m) => <Text key={m} type="supporting">• {t('ui.telegram.step.' + m)}</Text>)}</VStack>} />)}
+    {res?.dispatch && <Banner status="info" title={t('ui.telegram.dispatched', { sent: res.dispatch.sent, closed: res.dispatch.closed, failed: res.dispatch.failed })} />}
+    {res?.webhook && <Banner status="success" title={t('ui.telegram.webhook_registered')} description={<Text type="code">{res.webhook.url}</Text>} />}
+    {s && <Card padding={4}><VStack gap={2}>
+      <Heading level={3}>{t('ui.telegram.title')}</Heading>
+      <Text type="supporting">{t('ui.telegram.hint')}</Text>
+      <HStack gap={2}>
+        <Badge label={t(s.configured ? 'ui.telegram.bot_on' : 'ui.telegram.bot_off')} variant={s.configured ? 'success' : 'warning'} />
+        <Badge label={t(s.ownerChatBound ? 'ui.telegram.chat_bound' : 'ui.telegram.chat_unbound')} variant={s.ownerChatBound ? 'success' : 'warning'} />
+        <Badge label={t(s.notifyCards ? 'ui.telegram.notify_on' : 'ui.telegram.notify_off')} variant={s.notifyCards ? 'info' : 'warning'} />
+      </HStack>
+      <Text type="supporting">{t('ui.telegram.webhook')}: <Text type="code">{(s.publicUrl ?? '…') + s.webhookPath}</Text></Text>
+      <Text type="supporting">{t('ui.telegram.outbox', { sent: s.outbox.counts.sent, closed: s.outbox.counts.closed, failed: s.outbox.counts.failed, pending: s.outbox.counts.pending })}</Text>
+      {s.outbox.lastError && <Text type="supporting">{t('ui.telegram.last_error')}: <Text type="code">{s.outbox.lastError}</Text>{s.outbox.lastErrorAt ? ' · ' + fmtDate(s.outbox.lastErrorAt) : ''}</Text>}
+      <HStack gap={2}>
+        <Button label={t('ui.telegram.dispatch')} size="sm" variant="primary" isDisabled={!s.configured || act.busy} onClick={() => void act.run(async () => { setRes({ dispatch: await api('POST', 'telegram/dispatch') }); st.reload(); })} data-testid="telegram-dispatch" />
+        <Button label={t('ui.telegram.register_webhook')} size="sm" variant="secondary" isDisabled={!canRegisterWebhook(s) || act.busy} onClick={() => void act.run(async () => { setRes({ webhook: await api('POST', 'telegram/webhook/setup') }); st.reload(); })} data-testid="telegram-webhook" />
+      </HStack>
+    </VStack></Card>}
   </VStack>;
 }

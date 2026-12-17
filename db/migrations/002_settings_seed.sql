@@ -46,6 +46,7 @@ INSERT INTO system_settings (key, section, value_type, scope, risky, risk_direct
   ('preview.ttl', 'agents', 'duration_s', 'global', false, 'none', '86400'::jsonb, '3600'::jsonb, NULL, NULL),
   ('run.wallclock', 'agents', 'duration_s', 'global', true, 'increase', '1800'::jsonb, '60'::jsonb, NULL, NULL),
   ('digest.times', 'notify', 'time_list', 'global', false, 'none', '["09:00","18:00"]'::jsonb, NULL, NULL, NULL),
+  ('telegram.notify.cards', 'notify', 'bool', 'global', false, 'none', 'true'::jsonb, NULL, NULL, NULL),
   ('quiet.hours', 'notify', 'time_range', 'user', false, 'none', '{"start":"23:00","end":"08:00"}'::jsonb, NULL, NULL, NULL),
   ('runner.parallel', 'subs', 'int', 'global', false, 'none', '3'::jsonb, '1'::jsonb, '16'::jsonb, NULL),
   ('subs.quota.warn', 'subs', 'bps', 'global', false, 'none', '8000'::jsonb, '0'::jsonb, '10000'::jsonb, NULL),

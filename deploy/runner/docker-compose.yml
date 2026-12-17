@@ -1,0 +1,87 @@
+# uprava-runner: sandbox VM for live AI-agent work (code edits, local tests, branch previews). Modest starter resources.
+# Agents are untrusted: their containers run without root on the host (userns-remap or rootless Docker, see deploy/README.md),
+# with a read-only root filesystem, no capabilities, CPU / memory / PID limits and a workspace on the big disk.
+# Docker data-root lives on the big disk (deploy/scripts/setup-docker-dataroot.sh /var/lib/uprava-runner).
+# This VM has no deploy keys, registry credentials or CI secrets: image builds and publishing belong to ci-runner.
+name: uprava-runner
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  # Template for one agent run. Started on demand by the execution adapter (or by hand for a check):
+  #   docker compose --profile sandbox run --rm sandbox <command>
+  # Each run gets its own throw-away container; only RUNNER_WORK_DIR/<run> persists, on the big disk.
+  sandbox:
+    profiles: ["sandbox"]
+    image: "${RUNNER_SANDBOX_IMAGE:-node:24-bookworm-slim}"
+    user: "${RUNNER_UID:-1000}:${RUNNER_GID:-1000}"
+    working_dir: /work
+    environment:
+      HOME: /tmp/home
+      CI: "true"
+      NODE_OPTIONS: "--max-old-space-size=${RUNNER_NODE_HEAP_MB:-1536}"
+    volumes:
+      - "${RUNNER_WORK_DIR:-/var/lib/uprava-runner/work}:/work"
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=${RUNNER_TMP_SIZE:-1g}
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    init: true
+    cpus: ${RUNNER_CPUS:-1.5}
+    mem_limit: ${RUNNER_MEMORY:-2g}
+    memswap_limit: ${RUNNER_MEMORY:-2g}
+    pids_limit: ${RUNNER_PIDS:-512}
+    ulimits:
+      nofile: { soft: 4096, hard: 8192 }
+    networks: [sandbox]
+    logging: *logging
+
+  # Host metrics for Prometheus on .214; published only on this VM's internal address.
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.10.2
+    restart: unless-stopped
+    command: ["--path.rootfs=/host"]
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    ports:
+      - "${RUNNER_BIND_IP:?set RUNNER_BIND_IP}:9100:9100"
+    # with userns-remap on this daemon, host-level collectors must stay in the host user namespace
+    userns_mode: host
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 128m
+    cpus: 0.25
+    logging: *logging
+
+  # Log shipping to Loki on uprava-observe (deploy/alloy/ship.alloy). Nothing is published; the UI stays inside the container.
+  alloy:
+    image: grafana/alloy:v1.11.3
+    restart: unless-stopped
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy/data", "--server.http.listen-addr=127.0.0.1:12345", "--disable-reporting"]
+    environment:
+      LOKI_URL: "http://${OBSERVE_HOST_IP:-192.168.33.214}:3100/loki/api/v1/push"
+      HOSTNAME_LABEL: "uprava-runner"
+      KEEP_PROJECTS: "${RUNNER_LOG_PROJECTS:-uprava-runner}"
+    volumes:
+      - ../alloy/ship.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    userns_mode: host
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    cpus: 0.5
+    logging: *logging
+
+networks:
+  # Agent egress (package registries, forge, model APIs). Set RUNNER_SANDBOX_INTERNAL=true to cut it off completely.
+  sandbox:
+    driver: bridge
+    internal: ${RUNNER_SANDBOX_INTERNAL:-false}
+
+volumes:
+  alloy_data:

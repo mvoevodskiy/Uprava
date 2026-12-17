@@ -1,0 +1,84 @@
+# uprava-ci-runner: GitFlic CI agent (registry.gitflic.ru/company/gitflic/runner) for the GitFlic Free server on .215.
+# Docs: docs.gitflic.ru → «Запуск агента в Docker контейнере», «Описание конфигурационного файла».
+# Starter resources are modest, so jobs run one at a time (CONCURRENCY_MODE=DEFAULT). Raise to CUSTOM + a limit later.
+#
+# Docker access for jobs (choose one, see deploy/README.md):
+#   * default: the host Docker socket is mounted, DIDENABLE=false, PRIVILEGED=false. Jobs start sibling containers on this
+#     daemon. Socket access is root-equivalent on this VM, which is why ci-runner is a separate VM without agent workloads.
+#   * Docker-in-Docker: DIDENABLE=true and PRIVILEGED=true (job containers become privileged). Use only for trusted projects.
+# Docker data-root lives on the big disk (deploy/scripts/setup-docker-dataroot.sh /var/lib/uprava-ci).
+name: uprava-ci-runner
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  gitflic-runner:
+    image: "registry.gitflic.ru/company/gitflic/runner:${GITFLIC_RUNNER_VERSION:-latest}"
+    restart: unless-stopped
+    environment:
+      REG_URL: "${GITFLIC_REG_URL:?set GITFLIC_REG_URL (Admin panel → CI/CD → agents)}"
+      REG_TOKEN: "${GITFLIC_REG_TOKEN:?set GITFLIC_REG_TOKEN}"
+      NAME: "${GITFLIC_RUNNER_NAME:-uprava-ci-runner}"
+      TAGS: "${GITFLIC_RUNNER_TAGS:-docker,uprava}"
+      LOG_LEVEL: "${GITFLIC_RUNNER_LOG_LEVEL:-INFO}"
+      IN_SESSION: "true"
+      DIDENABLE: "${GITFLIC_DIND:-false}"
+      PRIVILEGED: "${GITFLIC_PRIVILEGED:-false}"
+      CONCURRENCY_MODE: "${GITFLIC_CONCURRENCY_MODE:-DEFAULT}"
+      LIMIT_OF_CONCURRENCY_TO_PROCESS_JOBS: "${GITFLIC_CONCURRENCY_LIMIT:-1}"
+      DOCKER_REGISTRY_URL: "${GITFLIC_DOCKER_REGISTRY_URL:-https://registry.gitflic.ru}"
+      DOCKER_REGISTRY_USERNAME: "${GITFLIC_DOCKER_REGISTRY_USERNAME:-}"
+      DOCKER_REGISTRY_PASSWORD: "${GITFLIC_DOCKER_REGISTRY_PASSWORD:-}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - gitflic_runner_config:/gitflic-runner/config
+      - gitflic_runner_log:/gitflic-runner/log
+    # GitFlic recommends host networking for the agent (self-signed certificates, direct access to .215).
+    network_mode: host
+    security_opt: ["no-new-privileges:true"]
+    # limits the agent process itself; job containers are separate and are limited in .gitflic-ci.yaml / by the VM size
+    mem_limit: 768m
+    cpus: 1
+    logging: *logging
+
+  # Host metrics for Prometheus on .214; published only on this VM's internal address.
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.10.2
+    restart: unless-stopped
+    command: ["--path.rootfs=/host"]
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    ports:
+      - "${CI_BIND_IP:?set CI_BIND_IP}:9100:9100"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 128m
+    cpus: 0.25
+    logging: *logging
+
+  # Log shipping to Loki on uprava-observe (deploy/alloy/ship.alloy). Nothing is published; the UI stays inside the container.
+  alloy:
+    image: grafana/alloy:v1.11.3
+    restart: unless-stopped
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy/data", "--server.http.listen-addr=127.0.0.1:12345", "--disable-reporting"]
+    environment:
+      LOKI_URL: "http://${OBSERVE_HOST_IP:-192.168.33.214}:3100/loki/api/v1/push"
+      HOSTNAME_LABEL: "uprava-ci-runner"
+      KEEP_PROJECTS: "${CI_LOG_PROJECTS:-uprava-ci-runner}"
+    volumes:
+      - ../alloy/ship.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    cpus: 0.5
+    logging: *logging
+
+volumes:
+  gitflic_runner_config:
+  gitflic_runner_log:
+  alloy_data:

@@ -1,0 +1,86 @@
+# GitLab Runner for client installations that use GitLab CE / Self-Hosted (the owner's contour uses GitFlic, see
+# docker-compose.gitflic-runner.yml). Docker executor; jobs run one at a time (concurrent = 1 in a fresh config.toml).
+#
+# Register once (runner authentication token glrt-… from GitLab → Admin → CI/CD → Runners → New instance runner):
+#   docker compose -f docker-compose.gitlab-runner.yml --profile register run --rm register
+# then start: docker compose -f docker-compose.gitlab-runner.yml up -d
+#
+# Docker access for jobs: by default jobs talk to the host daemon through the mounted socket (root-equivalent on this VM).
+# For docker:dind services set GITLAB_RUNNER_PRIVILEGED=true before registering (job containers become privileged).
+name: uprava-ci-runner
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  gitlab-runner:
+    image: "gitlab/gitlab-runner:${GITLAB_RUNNER_VERSION:-v18.6.1}"
+    restart: unless-stopped
+    volumes:
+      - gitlab_runner_config:/etc/gitlab-runner
+      - /var/run/docker.sock:/var/run/docker.sock
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 1
+    logging: *logging
+
+  # One-off registration; writes /etc/gitlab-runner/config.toml into the gitlab_runner_config volume.
+  register:
+    profiles: ["register"]
+    image: "gitlab/gitlab-runner:${GITLAB_RUNNER_VERSION:-v18.6.1}"
+    restart: "no"
+    command:
+      - register
+      - --non-interactive
+      - --url=${GITLAB_URL:?set GITLAB_URL}
+      - --token=${GITLAB_RUNNER_TOKEN:?set GITLAB_RUNNER_TOKEN}
+      - --name=${GITLAB_RUNNER_NAME:-uprava-ci-runner}
+      - --executor=docker
+      - --docker-image=${GITLAB_RUNNER_DEFAULT_IMAGE:-alpine:3.22}
+      - --docker-privileged=${GITLAB_RUNNER_PRIVILEGED:-false}
+      - --docker-volumes=/var/run/docker.sock:/var/run/docker.sock
+      - --docker-memory=${GITLAB_RUNNER_JOB_MEMORY:-3g}
+      - --docker-cpus=${GITLAB_RUNNER_JOB_CPUS:-1.5}
+    volumes:
+      - gitlab_runner_config:/etc/gitlab-runner
+    logging: *logging
+
+  # Host metrics for Prometheus on .214; published only on this VM's internal address.
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.10.2
+    restart: unless-stopped
+    command: ["--path.rootfs=/host"]
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    ports:
+      - "${CI_BIND_IP:?set CI_BIND_IP}:9100:9100"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 128m
+    cpus: 0.25
+    logging: *logging
+
+  # Log shipping to Loki on uprava-observe (deploy/alloy/ship.alloy). Nothing is published; the UI stays inside the container.
+  alloy:
+    image: grafana/alloy:v1.11.3
+    restart: unless-stopped
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy/data", "--server.http.listen-addr=127.0.0.1:12345", "--disable-reporting"]
+    environment:
+      LOKI_URL: "http://${OBSERVE_HOST_IP:-192.168.33.214}:3100/loki/api/v1/push"
+      HOSTNAME_LABEL: "uprava-ci-runner"
+      KEEP_PROJECTS: "${CI_LOG_PROJECTS:-uprava-ci-runner}"
+    volumes:
+      - ../alloy/ship.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    cpus: 0.5
+    logging: *logging
+
+volumes:
+  gitlab_runner_config:
+  alloy_data:

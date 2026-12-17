@@ -108,6 +108,8 @@ export async function decideCard(q: Queryable, id: string, d: Decide): Promise<C
         throw new DomainError('card.window_passed', 409, { code: c.code });
       }
     }
+    // the bot cannot take a TOTP code: such cards are approved only in the Mini App (with TOTP) or the web cabinet
+    if (c.requires_totp && d.via === 'telegram_bot') throw new DomainError('card.totp_required', 403, { code: c.code, channel: 'telegram_bot' });
     if (c.requires_totp && d.via === 'telegram_miniapp' && !d.totpVerified) throw new DomainError('card.totp_required', 403, { code: c.code });
   }
   const status: CardStatus = d.decision === 'approve' ? 'APPROVED' : d.decision === 'reject' ? 'REJECTED' : 'RETURNED';

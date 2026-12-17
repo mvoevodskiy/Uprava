@@ -1,0 +1,62 @@
+// Grafana Alloy log shipper for uprava-core, runner and ci-runner.
+// Reads container logs from the local Docker daemon and pushes them to Loki on uprava-observe (192.168.33.214:3100).
+// Environment (set in each compose file):
+//   LOKI_URL        e.g. http://192.168.33.214:3100/loki/api/v1/push
+//   HOSTNAME_LABEL  VM name for the "vm" label (uprava-core, uprava-runner, uprava-ci-runner)
+//   KEEP_PROJECTS   regex of Docker Compose project names to ship; other containers are skipped
+//                   (agent sandboxes and CI job containers have their own projects / no project and are opt-in).
+// Labels stay low-cardinality: vm, project, service, container, stream. Request ids and paths stay in the log line.
+
+discovery.docker "local" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "15s"
+}
+
+discovery.relabel "local" {
+  targets = discovery.docker.local.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = sys.env("KEEP_PROJECTS")
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "project"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    target_label  = "stream"
+  }
+  rule {
+    target_label = "vm"
+    replacement  = sys.env("HOSTNAME_LABEL")
+  }
+}
+
+loki.source.docker "local" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.local.targets
+  relabel_rules = discovery.relabel.local.rules
+  forward_to    = [loki.write.observe.receiver]
+}
+
+loki.write "observe" {
+  endpoint {
+    url = sys.env("LOKI_URL")
+    // Loki on .214 is in the private network; a short outage is buffered in memory and retried.
+    min_backoff_period = "1s"
+    max_backoff_period = "1m"
+    max_backoff_retries = 20
+  }
+  external_labels = { contour = "uprava" }
+}

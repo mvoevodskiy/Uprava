@@ -4,6 +4,7 @@ import type { Db } from '@uprava/db';
 import type { OpaEvaluator } from '@uprava/opa';
 import type { BankProvider } from './bank-provider';
 import type { ForgeProvider } from './forge-provider';
+import type { TelegramConfig } from './telegram';
 
 /** Secret store port: TOTP secrets etc. are referenced, never stored in tables. */
 export interface SecretStore { get(ref: string): Buffer | undefined }
@@ -25,6 +26,8 @@ export interface Deps {
   secrets: SecretStore;
   i18n: I18n;
   telegramBotToken: string;
+  /** Telegram bot channel for decision cards (notifications + inline approve / reject); undefined = off. */
+  telegram?: TelegramConfig;
   holdingId: string;
   ownerId: string;
   clock?: () => Date;

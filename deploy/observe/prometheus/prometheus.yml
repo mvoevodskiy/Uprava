@@ -20,6 +20,10 @@ scrape_configs:
         labels: { vm: uprava-data }
       - targets: ["192.168.33.215:9100"]
         labels: { vm: uprava-git }
+    # New VMs (runner, ci-runner): add them to prometheus/targets/*.yml (see node-runners.yml.example); no restart needed.
+    file_sd_configs:
+      - files: ["/etc/prometheus/targets/*.yml"]
+        refresh_interval: 1m
 
   - job_name: cadvisor
     static_configs:

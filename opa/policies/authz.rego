@@ -24,6 +24,10 @@ limited_classes := {
 
 money_classes := {"spend", "refund", "invoice.create", "hire.temp", "capital.transfer", "treasury.owner_payout", "spend.over_limit", "payment.outgoing"}
 
+# Channels where money above the TOTP threshold needs a verified TOTP code. The bot cannot take a code at all, so for
+# telegram_bot such an approval is always denied and the owner finishes it in the Mini App or the web cabinet.
+totp_channels := {"telegram_miniapp", "telegram_bot"}
+
 commercial_external := {"spend", "sales.outbound", "hire.temp", "marketing.paid"}
 
 level_rank := {"L1": 1, "L2": 2, "L3": 3}
@@ -80,7 +84,7 @@ reasons contains "card_params_changed" if {
 
 reasons contains "totp_required" if {
 	input.card.status == "APPROVED"
-	input.card.channel == "telegram_miniapp"
+	input.card.channel in totp_channels
 	act.class in money_classes
 	act.amount_minor > input.settings.totp_threshold_minor
 	not input.card.totp_verified == true
