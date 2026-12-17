@@ -48,13 +48,36 @@ export function createRunnerApp(deps: RunnerServerDeps): Hono {
     return c.json({ company, id: company.id }, 201);
   });
 
+  const parseBudget = (v: unknown): number | null | undefined => {
+    if (v === undefined) return undefined;
+    if (v === null) return null;
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : undefined;
+  };
+
   app.patch('/api/companies/:id/budgets', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { budgetMonthlyCents?: number };
-    const cents = Number(body.budgetMonthlyCents);
-    if (!Number.isFinite(cents) || cents < 0) return c.json({ error: 'invalid budgetMonthlyCents' }, 400);
-    const updated = store.setCompanyBudget(c.req.param('id'), cents);
-    if (!updated) return c.json({ error: 'company not found' }, 404);
-    return c.json({ company: updated });
+    const body = (await c.req.json().catch(() => ({}))) as { budgetMonthlyCents?: number; budgetDailyCents?: number | null };
+    const monthly = body.budgetMonthlyCents === undefined ? undefined : parseBudget(body.budgetMonthlyCents);
+    const daily = parseBudget(body.budgetDailyCents);
+    if ((monthly === undefined && daily === undefined) || (body.budgetMonthlyCents !== undefined && monthly === undefined)
+      || (body.budgetDailyCents !== undefined && daily === undefined)) {
+      return c.json({ error: 'invalid budgetMonthlyCents or budgetDailyCents' }, 400);
+    }
+    const id = c.req.param('id');
+    if (!store.getCompany(id)) return c.json({ error: 'company not found' }, 404);
+    if (typeof monthly === 'number') store.setCompanyBudget(id, monthly);
+    if (daily !== undefined) store.setCompanyDailyBudget(id, daily);
+    const updated = store.getCompany(id)!;
+    return c.json({ company: updated, budget: store.budgetStatus(updated) });
+  });
+
+  app.get('/api/companies/:id/budgets', (c) => {
+    const company = store.getCompany(c.req.param('id'));
+    if (!company) return c.json({ error: 'company not found' }, 404);
+    return c.json({
+      budget: store.budgetStatus(company),
+      agents: store.listAgents(company.id).map((a) => ({ id: a.id, name: a.name, budget: store.budgetStatus(a) })),
+    });
   });
 
   app.get('/api/companies/:id/agents', (c) => {
@@ -106,12 +129,19 @@ export function createRunnerApp(deps: RunnerServerDeps): Hono {
   app.post('/api/agents/:id/terminate', changeAgentStatus('terminated'));
 
   app.patch('/api/agents/:id/budgets', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { budgetMonthlyCents?: number };
-    const cents = Number(body.budgetMonthlyCents);
-    if (!Number.isFinite(cents) || cents < 0) return c.json({ error: 'invalid budgetMonthlyCents' }, 400);
-    const updated = store.setAgentBudget(c.req.param('id'), cents);
-    if (!updated) return c.json({ error: 'agent not found' }, 404);
-    return c.json({ agent: updated });
+    const body = (await c.req.json().catch(() => ({}))) as { budgetMonthlyCents?: number; budgetDailyCents?: number | null };
+    const monthly = body.budgetMonthlyCents === undefined ? undefined : parseBudget(body.budgetMonthlyCents);
+    const daily = parseBudget(body.budgetDailyCents);
+    if ((monthly === undefined && daily === undefined) || (body.budgetMonthlyCents !== undefined && monthly === undefined)
+      || (body.budgetDailyCents !== undefined && daily === undefined)) {
+      return c.json({ error: 'invalid budgetMonthlyCents or budgetDailyCents' }, 400);
+    }
+    const id = c.req.param('id');
+    if (!store.getAgent(id)) return c.json({ error: 'agent not found' }, 404);
+    if (typeof monthly === 'number') store.setAgentBudget(id, monthly);
+    if (daily !== undefined) store.setAgentDailyBudget(id, daily);
+    const updated = store.getAgent(id)!;
+    return c.json({ agent: updated, budget: store.budgetStatus(updated) });
   });
 
   app.post('/api/agents/:id/skills/sync', async (c) => {
@@ -159,24 +189,23 @@ export function createRunnerApp(deps: RunnerServerDeps): Hono {
     return c.json({ issue: updated });
   });
 
-  app.post('/api/agents/:id/wakeup', async (c) => {
-    const agent = store.getAgent(c.req.param('id'));
-    if (!agent) return c.json({ error: 'agent not found' }, 404);
+  type StartBody = { idempotencyKey?: string; payload?: Record<string, unknown>; agentId?: string };
+
+  /**
+   * Shared run start path for POST /api/agents/:id/wakeup and POST /api/companies/:cid/runs.
+   * Hard budget gate: daily or monthly limit of the company or the agent -> 402 budget_exceeded, nothing starts.
+   */
+  const startRunForAgent = async (c: any, agentId: string, expectedCompanyId?: string) => {
+    const agent = store.getAgent(agentId);
+    if (!agent || (expectedCompanyId !== undefined && agent.companyId !== expectedCompanyId)) {
+      return c.json({ error: 'agent not found' }, 404);
+    }
     if (agent.status !== 'active') return c.json({ error: `agent is ${agent.status}` }, 400);
 
     const company = store.getCompany(agent.companyId);
     if (!company) return c.json({ error: 'company not found' }, 404);
-    if (company.budgetMonthlyCents !== null && company.spentCents >= company.budgetMonthlyCents) {
-      return c.json({ error: 'company budget exhausted' }, 400);
-    }
-    if (agent.budgetMonthlyCents !== null && agent.spentCents >= agent.budgetMonthlyCents) {
-      return c.json({ error: 'agent budget exhausted' }, 400);
-    }
 
-    const body = (await c.req.json().catch(() => ({}))) as {
-      idempotencyKey?: string;
-      payload?: Record<string, unknown>;
-    };
+    const body = (await c.req.json().catch(() => ({}))) as StartBody;
     const key = c.req.header('idempotency-key') ?? body.idempotencyKey;
     if (key) {
       const hit = store.getIdempotent(`wakeup:${key}`);
@@ -185,6 +214,9 @@ export function createRunnerApp(deps: RunnerServerDeps): Hono {
         return c.json({ ...b, deduplicated: true }, 200);
       }
     }
+
+    const violation = store.checkBudget(company, agent);
+    if (violation) return c.json(violation, 402);
 
     const run = store.createRun(agent.companyId, agent.id, body.payload ?? {});
     const resBody = { run: { id: run.id, companyId: run.companyId, status: run.status }, deduplicated: false };
@@ -213,6 +245,16 @@ export function createRunnerApp(deps: RunnerServerDeps): Hono {
     });
 
     return c.json(resBody, 202);
+  };
+
+  app.post('/api/agents/:id/wakeup', (c) => startRunForAgent(c, c.req.param('id')));
+
+  app.post('/api/companies/:cid/runs', async (c) => {
+    const cid = c.req.param('cid');
+    if (!store.getCompany(cid)) return c.json({ error: 'company not found' }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as StartBody;
+    if (!body.agentId) return c.json({ error: 'agentId is required' }, 400);
+    return startRunForAgent(c, body.agentId, cid);
   });
 
   app.get('/api/heartbeat-runs/:id', (c) => {

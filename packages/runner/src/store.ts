@@ -10,7 +10,14 @@ export interface RunnerCompany {
   name: string;
   description: string;
   budgetMonthlyCents: number | null;
+  /** Daily budget (UTC day). null = fall back to the runner default, then unlimited. */
+  budgetDailyCents: number | null;
+  /** Lifetime spend (all periods), kept for backward compatibility. */
   spentCents: number;
+  /** Spend per UTC month, key `YYYY-MM`. */
+  spentByMonth: Record<string, number>;
+  /** Spend per UTC day, key `YYYY-MM-DD`. */
+  spentByDay: Record<string, number>;
   createdAt: string;
 }
 
@@ -24,7 +31,10 @@ export interface RunnerAgent {
   capabilities: string;
   status: RunnerAgentStatus;
   budgetMonthlyCents: number | null;
+  budgetDailyCents: number | null;
   spentCents: number;
+  spentByMonth: Record<string, number>;
+  spentByDay: Record<string, number>;
   skills: Array<{ documentVersionId: string; contentHash: string; syncedAt: string }>;
   createdAt: string;
 }
@@ -71,6 +81,51 @@ interface PersistedState {
 
 const SAFE_ID = /^[a-zA-Z0-9._-]+$/;
 
+export type BudgetPeriod = 'daily' | 'monthly';
+export type BudgetScope = 'company' | 'agent';
+
+export interface BudgetViolation {
+  error: 'budget_exceeded';
+  period: BudgetPeriod;
+  scope: BudgetScope;
+  limitCents: number;
+  spentCents: number;
+  /** UTC period key: `YYYY-MM-DD` for daily, `YYYY-MM` for monthly. */
+  periodKey: string;
+  message: string;
+}
+
+export interface RunnerStoreOptions {
+  /** Default daily budget applied to companies/agents without their own budgetDailyCents. null = unlimited. */
+  defaultDailyBudgetCents?: number | null;
+  /** Clock injection for deterministic tests of day/month rollover. */
+  now?: () => Date;
+}
+
+export function utcMonthKey(d: Date): string {
+  return d.toISOString().slice(0, 7);
+}
+
+export function utcDayKey(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+type Budgeted = Pick<RunnerCompany, 'spentCents' | 'spentByMonth' | 'spentByDay'>;
+
+/**
+ * Fills period buckets for records persisted before period accounting existed.
+ * Legacy lifetime spend is attributed to the current period (conservative: it can only block, never under-count).
+ */
+function normalizeBudgeted(e: Budgeted & { budgetDailyCents?: number | null }, now: Date): void {
+  if (e.budgetDailyCents === undefined) e.budgetDailyCents = null;
+  if (!e.spentByMonth || typeof e.spentByMonth !== 'object') {
+    e.spentByMonth = e.spentCents > 0 ? { [utcMonthKey(now)]: e.spentCents } : {};
+  }
+  if (!e.spentByDay || typeof e.spentByDay !== 'object') {
+    e.spentByDay = e.spentCents > 0 ? { [utcDayKey(now)]: e.spentCents } : {};
+  }
+}
+
 export class RunnerStore {
   private state: PersistedState = {
     companies: {},
@@ -80,10 +135,16 @@ export class RunnerStore {
     idempotency: {},
   };
 
+  private readonly defaultDailyBudgetCents: number | null;
+  private readonly now: () => Date;
+
   constructor(
     readonly workRoot: string,
     private readonly stateFile?: string,
+    options: RunnerStoreOptions = {},
   ) {
+    this.defaultDailyBudgetCents = options.defaultDailyBudgetCents ?? null;
+    this.now = options.now ?? (() => new Date());
     mkdirSync(workRoot, { recursive: true });
     if (stateFile) {
       try {
@@ -100,6 +161,9 @@ export class RunnerStore {
         // Fresh state file on first boot
       }
     }
+    const now = this.now();
+    for (const c of Object.values(this.state.companies)) normalizeBudgeted(c, now);
+    for (const a of Object.values(this.state.agents)) normalizeBudgeted(a, now);
   }
 
   private flush(): void {
@@ -135,7 +199,10 @@ export class RunnerStore {
       name,
       description,
       budgetMonthlyCents: null,
+      budgetDailyCents: null,
       spentCents: 0,
+      spentByMonth: {},
+      spentByDay: {},
       createdAt: new Date().toISOString(),
     };
     this.state.companies[company.id] = company;
@@ -149,6 +216,71 @@ export class RunnerStore {
     c.budgetMonthlyCents = cents;
     this.flush();
     return c;
+  }
+
+  setCompanyDailyBudget(companyId: string, cents: number | null): RunnerCompany | undefined {
+    const c = this.state.companies[companyId];
+    if (!c) return undefined;
+    c.budgetDailyCents = cents;
+    this.flush();
+    return c;
+  }
+
+  setAgentDailyBudget(agentId: string, cents: number | null): RunnerAgent | undefined {
+    const a = this.state.agents[agentId];
+    if (!a) return undefined;
+    a.budgetDailyCents = cents;
+    this.flush();
+    return a;
+  }
+
+  /** Current period spend snapshot for a company or agent (UTC keys). */
+  budgetStatus(target: RunnerCompany | RunnerAgent) {
+    const now = this.now();
+    const month = utcMonthKey(now);
+    const day = utcDayKey(now);
+    return {
+      month,
+      day,
+      spentMonthlyCents: target.spentByMonth[month] ?? 0,
+      spentDailyCents: target.spentByDay[day] ?? 0,
+      budgetMonthlyCents: target.budgetMonthlyCents,
+      budgetDailyCents: target.budgetDailyCents ?? this.defaultDailyBudgetCents,
+    };
+  }
+
+  /**
+   * Hard budget gate for new runs. Checks daily limits first, then monthly, company before agent.
+   * A limit is exhausted when period spend >= limit (limit 0 blocks immediately).
+   */
+  checkBudget(company: RunnerCompany, agent: RunnerAgent): BudgetViolation | null {
+    const now = this.now();
+    const month = utcMonthKey(now);
+    const day = utcDayKey(now);
+    const checks: Array<{ scope: BudgetScope; e: RunnerCompany | RunnerAgent }> = [
+      { scope: 'company', e: company },
+      { scope: 'agent', e: agent },
+    ];
+    for (const { scope, e } of checks) {
+      const dailyLimit = e.budgetDailyCents ?? this.defaultDailyBudgetCents;
+      const spentDaily = e.spentByDay[day] ?? 0;
+      if (dailyLimit !== null && dailyLimit !== undefined && spentDaily >= dailyLimit) {
+        return {
+          error: 'budget_exceeded', period: 'daily', scope, limitCents: dailyLimit, spentCents: spentDaily, periodKey: day,
+          message: `${scope} daily budget exhausted for ${day} (UTC): spent ${spentDaily}c of ${dailyLimit}c`,
+        };
+      }
+    }
+    for (const { scope, e } of checks) {
+      const spentMonthly = e.spentByMonth[month] ?? 0;
+      if (e.budgetMonthlyCents !== null && spentMonthly >= e.budgetMonthlyCents) {
+        return {
+          error: 'budget_exceeded', period: 'monthly', scope, limitCents: e.budgetMonthlyCents, spentCents: spentMonthly, periodKey: month,
+          message: `${scope} monthly budget exhausted for ${month} (UTC): spent ${spentMonthly}c of ${e.budgetMonthlyCents}c`,
+        };
+      }
+    }
+    return null;
   }
 
   listAgents(companyId: string): RunnerAgent[] {
@@ -177,7 +309,10 @@ export class RunnerStore {
       capabilities: input.capabilities,
       status: 'active',
       budgetMonthlyCents: null,
+      budgetDailyCents: null,
       spentCents: 0,
+      spentByMonth: {},
+      spentByDay: {},
       skills: [],
       createdAt: new Date().toISOString(),
     };
@@ -299,14 +434,21 @@ export class RunnerStore {
     const r = this.state.runs[runId];
     if (!r) return undefined;
     const seq = (r.events.at(-1)?.seq ?? 0) + 1;
-    const ev: RunnerEvent = { seq, runId, eventType, message, payload, createdAt: new Date().toISOString() };
+    const ev: RunnerEvent = { seq, runId, eventType, message, payload, createdAt: this.now().toISOString() };
     r.events.push(ev);
     r.updatedAt = ev.createdAt;
     if (eventType === 'cost' && typeof payload?.costCents === 'number') {
       const c = this.state.companies[r.companyId];
       const a = this.state.agents[r.agentId];
-      if (c) c.spentCents += payload.costCents;
-      if (a) a.spentCents += payload.costCents;
+      const at = new Date(ev.createdAt);
+      const month = utcMonthKey(at);
+      const day = utcDayKey(at);
+      for (const e of [c, a]) {
+        if (!e) continue;
+        e.spentCents += payload.costCents;
+        e.spentByMonth[month] = (e.spentByMonth[month] ?? 0) + payload.costCents;
+        e.spentByDay[day] = (e.spentByDay[day] ?? 0) + payload.costCents;
+      }
     }
     this.flush();
     return ev;

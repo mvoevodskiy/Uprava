@@ -11,7 +11,11 @@ const workRoot = env.RUNNER_WORK_DIR ?? '/var/lib/uprava-runner/work';
 const stateFile = env.RUNNER_STATE_FILE ?? '/var/lib/uprava-runner/state.json';
 const apiToken = env.RUNNER_API_TOKEN;
 
-const store = new RunnerStore(workRoot, stateFile);
+const rawDefaultDaily = env.RUNNER_DEFAULT_DAILY_BUDGET_CENTS?.trim();
+const defaultDailyBudgetCents = rawDefaultDaily && Number.isFinite(Number(rawDefaultDaily)) && Number(rawDefaultDaily) >= 0
+  ? Number(rawDefaultDaily)
+  : null;
+const store = new RunnerStore(workRoot, stateFile, { defaultDailyBudgetCents });
 const sandboxExecutor = createDockerSandboxExecutor({
   image: env.RUNNER_SANDBOX_IMAGE ?? 'node:24-bookworm-slim',
   cpus: env.RUNNER_CPUS ?? '1.5',
@@ -50,6 +54,7 @@ serve({ fetch: app.fetch, hostname: host, port }, () => {
     port,
     workRoot,
     authEnabled: Boolean(apiToken),
+    defaultDailyBudgetCents,
     llmEnabled,
     llmModel: llmEnabled ? (env.RUNNER_LLM_MODEL ?? 'gpt-4o-mini') : null,
   }));
