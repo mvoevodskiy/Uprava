@@ -23,6 +23,16 @@
 		max_size 60MB
 	}
 
+	# Only Prometheus on uprava-observe may read /metrics; everyone else gets 404.
+	@metrics path /metrics /metrics/*
+	handle @metrics {
+		@observe remote_ip {$METRICS_SCRAPE_IP:192.168.33.214}
+		handle @observe {
+			reverse_proxy api:3100
+		}
+		respond 404
+	}
+
 	@api path /api/* /health /ready
 	handle @api {
 		reverse_proxy api:3100

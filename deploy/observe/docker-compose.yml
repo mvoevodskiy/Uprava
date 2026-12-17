@@ -18,6 +18,7 @@ services:
       - --web.enable-lifecycle
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./secrets:/etc/prometheus/secrets:ro
       - prom_data:/prometheus
     ports:
       - "${OBSERVE_BIND_IP:-192.168.33.214}:9090:9090"
@@ -67,6 +68,7 @@ services:
       GF_DATE_FORMATS_DEFAULT_TIMEZONE: Europe/Moscow
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards/json:ro
       - grafana_data:/var/lib/grafana
     ports:
       - "${OBSERVE_BIND_IP:-192.168.33.214}:3000:3000"

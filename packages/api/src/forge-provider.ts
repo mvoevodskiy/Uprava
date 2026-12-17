@@ -1,3 +1,4 @@
+import { metricsFor } from './metrics';
 /**
  * Builds the ForgePort for a repository row on every use (config edits apply without a restart) and runs gated merges.
  * Secrets are looked up by reference at call time: env:NAME → environment, anything else → the secret store.
@@ -48,7 +49,9 @@ export function createForgeProvider(o: { db: Db; env: Record<string, string | un
 
   async function dispatchMerge(mergeId: string, actor: { kind: string; id: string }) {
     const m = await D.getForgeMerge(o.db, mergeId);
-    if (m.status === 'merged') return { merge: m, merged: false };
+    const provider = (await D.getRepositoryForge(o.db, m.repository_id).catch(() => null))?.hosting ?? 'unknown';
+    const count = (result: string) => metricsFor(o.db).forgeEvents.inc({ provider, kind: 'merge', result });
+    if (m.status === 'merged') { count('already_merged'); return { merge: m, merged: false }; }
     if (m.status !== 'approved') throw new D.DomainError('forge.merge_not_approved', 409, { status: m.status });
     const repo = await D.getRepositoryForge(o.db, m.repository_id);
     const audit = (decision: 'executed' | 'failed', payload: Record<string, unknown>) => D.appendAudit(o.db, { actorKind: actor.kind === 'agent' ? 'agent' : actor.kind === 'owner' ? 'owner' : 'system', actorId: actor.id, action: 'forge.merge', objectType: 'forge_merge', objectId: m.id, companyId: m.company_id, decision, channel: 'system', payload });
@@ -57,7 +60,7 @@ export function createForgeProvider(o: { db: Db; env: Record<string, string | un
       if (!c.gate.pass) {
         const r = await D.setForgeMergeStatus(o.db, m.id, { status: 'failed', errorCode: 'forge.gate_failed', gate: c.gate });
         await audit('failed', { mrIid: m.mr_iid, headSha: m.head_sha, reasons: c.gate.reasons });
-        return { merge: r, merged: false };
+        { count('failed'); return { merge: r, merged: false }; }
       }
       const f = await port(repo);
       const squash = await D.getSetting<boolean>(o.db, 'forge.merge.squash', { companyId: m.company_id });
@@ -65,12 +68,12 @@ export function createForgeProvider(o: { db: Db; env: Record<string, string | un
       const done = await f.mergeMergeRequest(projectPath(repo), m.mr_iid, { expectedSha: m.head_sha, squash, removeSourceBranch });
       const r = await D.setForgeMergeStatus(o.db, m.id, { status: 'merged', mergeCommitSha: done.mergeCommitSha, errorCode: null });
       await audit('executed', { mrIid: m.mr_iid, headSha: m.head_sha, mergeCommitSha: done.mergeCommitSha, forge: f.kind });
-      return { merge: r, merged: true };
+      count('merged'); return { merge: r, merged: true };
     } catch (e) {
       if (!(e instanceof ForgeError)) throw e;
       const r = await D.setForgeMergeStatus(o.db, m.id, { status: e.opts.retryable ? 'approved' : 'failed', errorCode: e.code });
       await audit('failed', { mrIid: m.mr_iid, headSha: m.head_sha, errorCode: e.code, status: e.opts.status ?? null });
-      return { merge: r, merged: false };
+      { count('failed'); return { merge: r, merged: false }; }
     }
   }
 

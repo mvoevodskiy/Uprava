@@ -5,6 +5,7 @@ import * as D from '@uprava/db';
 import { DomainError, type Queryable } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
 import { registerBankRoutes } from './bank-routes';
+import { metricsFor } from './metrics';
 import { forgePatchFrom, hasForgePatch, registerForgeRoutes } from './forge-routes';
 
 type C = Context<Env>;
@@ -495,8 +496,10 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
       const bankPaymentId = String((result.card.params as { bankPaymentId?: string }).bankPaymentId);
       try {
         const r = await D.dispatchBankPayment(db, { bank: await deps.bank.get(), holdingId: deps.holdingId, actor: { kind: 'owner', id: a.id } }, bankPaymentId);
+        metricsFor(db).bankOps.inc({ kind: 'payment_send', result: r.sent ? 'sent' : 'not_sent' });
         return c.json({ ...result, bankPayment: r.payment, sent: r.sent });
       } catch (e) {
+        metricsFor(db).bankOps.inc({ kind: 'payment_send', result: 'error' });
         if (e instanceof DomainError) return c.json({ ...result, bankPayment: await D.getBankPayment(db, bankPaymentId), sent: false, dispatchError: { code: e.code, details: e.details } });
         throw e;
       }

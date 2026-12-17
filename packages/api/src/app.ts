@@ -5,6 +5,7 @@ import { ForgeError } from '@uprava/forge';
 import { DomainError, findSession, getAgent, getPerson, readableCompanyIds } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
 import { registerRoutes, registerUiRoutes } from './routes';
+import { instrumentOpa, logEvent, metricsAccessFromEnv, metricsFor, observabilityMiddleware, registerMetricsRoute, type MetricsAccess } from './metrics';
 
 const PUBLIC = [/^\/health$/, /^\/ready$/, /^\/api\/v1\/auth\/(login|telegram)$/, /^\/api\/v1\/treasury\/webhooks\/tbank$/, /^\/api\/v1\/forge\/webhooks\/[^/]+$/];
 /** Public reads: approved UI dictionaries (needed before sign-in) and dev-only helpers (404 unless deps.dev). */
@@ -32,8 +33,19 @@ function forgeHttpStatus(code: string): 404 | 409 | 422 | 502 | 503 {
   return 502;
 }
 
-export function createApp(deps: Deps) {
+export interface AppOptions {
+  /** /metrics protection; default from UPRAVA_METRICS_TOKEN / UPRAVA_METRICS_ALLOW. */
+  metricsAccess?: MetricsAccess;
+  /** structured JSON request logs (default on unless UPRAVA_LOG_REQUESTS=0) */
+  requestLog?: boolean;
+  logWrite?: (line: string) => void;
+}
+
+export function createApp(depsIn: Deps, opts: AppOptions = {}) {
   const app = new Hono<Env>();
+  const metrics = metricsFor(depsIn.db);
+  const deps: Deps = { ...depsIn, opa: instrumentOpa(depsIn.opa, metrics) };
+  app.use('*', observabilityMiddleware(metrics, { log: opts.requestLog ?? (process.env.UPRAVA_LOG_REQUESTS ? process.env.UPRAVA_LOG_REQUESTS !== '0' : !process.env.VITEST), write: opts.logWrite }));
   const now = () => (deps.clock ? deps.clock() : new Date());
 
   app.onError((err, c) => {
@@ -43,7 +55,8 @@ export function createApp(deps: Deps) {
     if (err instanceof ForgeError) return c.json(errorBody(deps, locale, err.code, { status: err.opts.status ?? null, retryable: !!err.opts.retryable, ...(err.opts.details ?? {}) }), forgeHttpStatus(err.code));
     if (err instanceof ImportError) return c.json(errorBody(deps, locale, err.code, { line: err.line }), 422);
     if (err instanceof SyntaxError) return c.json(errorBody(deps, locale, 'validation', { message: 'invalid JSON' }), 400);
-    console.error(err);
+    // message only (no stack locals / bodies); the request line with request_id is logged by the middleware
+    logEvent('error', 'unhandled_error', { route: c.req.path, method: c.req.method, error: err instanceof Error ? err.name : typeof err, error_message: err instanceof Error ? err.message.slice(0, 300) : undefined }, opts.logWrite);
     return c.json(errorBody(deps, locale, 'internal'), 500);
   });
   app.notFound((c) => c.json(errorBody(deps, pickLocale(c, deps), 'not_found'), 404));
@@ -51,6 +64,7 @@ export function createApp(deps: Deps) {
   // ── authentication: bearer session → actor (owner / observer / agent) ──
   app.use('*', async (c, next) => {
     c.set('locale', pickLocale(c, deps));
+    if (c.req.path === '/metrics') return next(); // own protection: UPRAVA_METRICS_TOKEN / UPRAVA_METRICS_ALLOW
     if (PUBLIC.some((r) => r.test(c.req.path))) return next();
     if (c.req.method === 'GET' && PUBLIC_GET.some((r) => r.test(c.req.path)) && !c.req.header('authorization')) return next();
     if (c.req.method === 'POST' && PUBLIC_POST.some((r) => r.test(c.req.path))) return next();
@@ -92,6 +106,8 @@ export function createApp(deps: Deps) {
     const ok = Object.values(checks).every(Boolean);
     return c.json({ ok, checks }, ok ? 200 : 503);
   });
+
+  registerMetricsRoute(app, deps.db, metrics, opts.metricsAccess ?? metricsAccessFromEnv(), deps.version);
 
   registerRoutes(app, deps, now);
   registerUiRoutes(app, deps, now);

@@ -8,6 +8,7 @@ import * as D from '@uprava/db';
 import { DomainError, type Queryable } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
 import type { Helpers } from './routes';
+import { metricsFor } from './metrics';
 
 const strList = (v: unknown, field: string): string[] | undefined => {
   if (v === undefined) return undefined;
@@ -110,6 +111,7 @@ export function registerForgeRoutes(app: Hono<Env>, deps: Deps, now: () => Date,
     const r = await readRepo(a, c.req.param('id'));
     const iid = iidOf(c);
     const chk = await deps.forge.check(r, iid);
+    metricsFor(db).forgeEvents.inc({ provider: r.hosting, kind: 'gate_check', result: chk.gate.pass ? 'pass' : 'fail' });
     const merges = (await D.listForgeMerges(db, r.id)).filter((m) => m.mr_iid === iid);
     return c.json({ ...chk, merges });
   });
@@ -132,6 +134,7 @@ export function registerForgeRoutes(app: Hono<Env>, deps: Deps, now: () => Date,
     const r = await readRepo(a, c.req.param('id'));
     const iid = iidOf(c);
     const chk = await deps.forge.check(r, iid);
+    metricsFor(db).forgeEvents.inc({ provider: r.hosting, kind: 'gate_check', result: chk.gate.pass ? 'pass' : 'fail' });
     if (!chk.gate.pass) {
       await audit(db, a, 'forge.merge.gate', 'repository', r.id, { companyId: r.company_id, decision: 'deny', payload: { iid, headSha: chk.gate.headSha, reasons: chk.gate.reasons, pipeline: chk.pipeline.status } });
       throw new DomainError('forge.gate_failed', 409, { reasons: chk.gate.reasons, headSha: chk.gate.headSha, pipeline: chk.pipeline });
@@ -160,6 +163,7 @@ export function registerForgeRoutes(app: Hono<Env>, deps: Deps, now: () => Date,
       await audit(q, a, 'forge.merge.deny', 'forge_merge', merge.id, { companyId: r.company_id, decision: 'deny', opaDecisionId: d.decisionId, payload: { reasons: d.reasons } });
       return { merge: m, decision: 'deny' as const, card: null, reasons: d.reasons as string[], opaDecisionId: d.decisionId as string };
     });
+    if (out.decision !== 'allow') metricsFor(db).forgeEvents.inc({ provider: r.hosting, kind: 'merge', result: out.decision });
     if (out.decision === 'deny') throw new DomainError('opa.denied', 403, { reasons: out.reasons, opaDecisionId: out.opaDecisionId });
     if (out.decision === 'allow') {
       const x = await deps.forge.dispatchMerge(out.merge.id, a);
@@ -207,6 +211,7 @@ export function registerForgeRoutes(app: Hono<Env>, deps: Deps, now: () => Date,
     });
     if (!verdict.valid) {
       await D.appendAudit(db, { actorKind: 'system', actorId: 'forge-webhook', action: 'forge.webhook.reject', objectType: 'repository', objectId: repo.id, companyId: repo.company_id, decision: 'deny', channel: 'system', payload: { reason: verdict.reason, forge: kind, ip: remoteIp } });
+      metricsFor(db).forgeEvents.inc({ provider: kind, kind: 'webhook', result: 'rejected' });
       throw new DomainError('forge.webhook_unauthorized', 401);
     }
     let payload: unknown;
@@ -220,6 +225,7 @@ export function registerForgeRoutes(app: Hono<Env>, deps: Deps, now: () => Date,
       if (!x.duplicate) await D.appendAudit(q, { actorKind: 'system', actorId: 'forge-webhook', action: 'forge.webhook', objectType: 'forge_webhook_delivery', objectId: x.id, companyId: repo.company_id, decision: 'executed', channel: 'system', payload: { forge: kind, method: verdict.method, event } });
       return x;
     });
+    metricsFor(db).forgeEvents.inc({ provider: kind, kind: 'webhook', result: rec.duplicate ? 'duplicate' : 'accepted' });
     return c.json({ accepted: !rec.duplicate, duplicate: rec.duplicate, event }, rec.duplicate ? 200 : 202);
   });
 }

@@ -31,5 +31,14 @@ scrape_configs:
       - targets: ["192.168.33.211:9187"]
         labels: { vm: uprava-data }
 
-  # Uprava API: /health is public; no metrics endpoint yet, so only up/down via blackbox is not configured.
-  # The API is probed by Caddy health; add a metrics route later if needed.
+  # Uprava API on uprava-core: /metrics via Caddy on :80, which proxies it only for requests from .214.
+  # If UPRAVA_METRICS_TOKEN is set on core, put the same token into deploy/observe/secrets/metrics_token
+  # (chmod 600); Prometheus sends it as "Authorization: Bearer <token>". An empty file means no token.
+  - job_name: uprava-api
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/metrics_token
+    static_configs:
+      - targets: ["192.168.33.210:80"]
+        labels: { vm: uprava-core }

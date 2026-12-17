@@ -9,3 +9,8 @@ coverage/
 secrets/
 *.age
 .verify-shots/
+
+# metrics token for Prometheus lives only on the server; the example and the directory are tracked
+!deploy/observe/secrets/
+deploy/observe/secrets/*
+!deploy/observe/secrets/metrics_token.example

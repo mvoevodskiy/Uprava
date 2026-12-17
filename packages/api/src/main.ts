@@ -19,6 +19,7 @@ import { createBankProvider } from './bank-provider';
 import { createForgeProvider } from './forge-provider';
 import { InMemorySecretStore, type Deps } from './context';
 import { seedDev } from './dev-seed';
+import { logEvent } from './metrics';
 
 const env = process.env;
 const devSeed = env.UPRAVA_DEV_SEED === '1';
@@ -35,7 +36,7 @@ if (migrateUrl || env.UPRAVA_MIGRATE_ONLY === '1') {
     const role = env.DATABASE_MIGRATE_ROLE;
     if (role) { if (!/^[a-z_][a-z0-9_]*$/.test(role)) throw new Error('bad DATABASE_MIGRATE_ROLE'); await mdb.exec(`SET ROLE ${role}`); }
     const applied = await migrate(mdb);
-    console.log(`migrations: ${applied.length ? applied.join(', ') : 'up to date'}`);
+    logEvent('info', 'migrations', { applied });
   } finally { await mdb.close(); }
   if (env.UPRAVA_MIGRATE_ONLY === '1') process.exit(0);
 }
@@ -79,7 +80,7 @@ if (devSeed) {
     obs = await createObserver(db, holdingId, { displayName: 'Анна Ким', password: observerPassword, companyIds: luch ? [luch.id] : [] });
   }
   dev.accounts.push({ personId: obs.id, displayName: 'Анна Ким', role: 'observer', password: observerPassword });
-  if (seeded) console.log('dev seed: holding data created');
+  if (seeded) logEvent('info', 'dev_seed', { created: true });
 }
 
 function makeDeps(d: Deps['dev']): Deps {
@@ -96,8 +97,8 @@ const server = serve({ fetch: app.fetch, port, hostname: env.HOST ?? '127.0.0.1'
 let stopping = false;
 for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => {
   if (stopping) return; stopping = true;
-  console.log(`${sig}: shutting down`);
+  logEvent('info', 'shutdown', { signal: sig });
   const force = setTimeout(() => process.exit(1), 10_000); force.unref();
   server.close(() => { void db.close().finally(() => process.exit(0)); });
 });
-console.log(`uprava-api listening on http://${env.HOST ?? '127.0.0.1'}:${port} (db: ${db.kind}${devSeed ? ', dev seed' : ''})`);
+logEvent('info', 'listening', { host: env.HOST ?? '127.0.0.1', port, db: db.kind, dev_seed: devSeed, metrics_protected: !!(env.UPRAVA_METRICS_TOKEN || env.UPRAVA_METRICS_ALLOW) });

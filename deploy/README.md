@@ -32,6 +32,8 @@ deploy/
   observe/loki/loki.yml            хранение 14 дней
   observe/alloy/config.alloy       логи контейнеров → Loki
   observe/grafana/provisioning/    источники Prometheus и Loki
+  observe/grafana/dashboards/      дашборд «Управа — обзор»
+  observe/secrets/                 metrics_token.example (сам metrics_token только на сервере)
   git/docker-compose.gitflic.yml   GitFlic Free
   git/docker-compose.gitlab.yml    GitLab CE
   git/.env.example
@@ -79,7 +81,7 @@ API при старте сам применяет миграции через `D
    docker compose up -d
    ```
    Grafana: `http://192.168.33.214:3000`, Prometheus: `:9090`, Loki принимает логи на `:3100`.
-   Сбор метрик узла с других ВМ (`:9100` в `prometheus.yml`) заработает после установки node-exporter на @.210@, @.211@ и @.215@; до этого эти цели будут в состоянии down, на остальное это не влияет.
+   node-exporter на @.210@, @.211@ и @.215@ поднимается вместе с compose этих ВМ (см. «Метрики, логи и дашборд»).
 5. **uprava-git.** После переноса data-root и очистки старого GitLab:
    ```sh
    cd deploy/git
@@ -100,6 +102,27 @@ API при старте сам применяет миграции через `D
 | 9187 | .211 | .214 (Prometheus) |
 | 3000, 9090, 3100 | .214 | администратор, отправители логов |
 | 8080, 2222 | .215 | веб и SSH GitFlic |
+
+## Метрики, логи и дашборд
+
+**`/metrics` API.** API отдаёт метрики в формате Prometheus на `GET /metrics`: запросы и задержка по шаблонам маршрутов (`uprava_http_requests_total`, `uprava_http_request_duration_seconds`), решения OPA по классу действия и исходу allow / card / deny (`uprava_opa_decisions_total`), карточки решений по статусу, живой подсчёт из базы (`uprava_decision_cards_total`), операции банка sync / import / payment (`uprava_bank_operations_total`), события форджей webhook / gate_check / merge (`uprava_forge_events_total`), доступность базы (`uprava_db_ready`) и показатели процесса. Внешних библиотек для этого нет.
+
+Защита `/metrics`:
+- **Caddy** на .210 пропускает `/metrics` только от адреса `METRICS_SCRAPE_IP` (по умолчанию `192.168.33.214`), всем остальным отвечает 404. Prometheus на .214 собирает `http://192.168.33.210/metrics` через Caddy, порт API 3100 наружу не публикуется.
+- **`UPRAVA_METRICS_TOKEN`** (deploy/core/.env, необязательно): если задан, API требует заголовок `Authorization: Bearer <токен>`. То же значение кладётся на .214 в `deploy/observe/secrets/metrics_token` (`chmod 600`); Prometheus отправляет его сам. Каталог `secrets/` в git не попадает: в репозитории лежит только `metrics_token.example`. Создать файл:
+  ```sh
+  cd deploy/observe
+  cp secrets/metrics_token.example secrets/metrics_token && chmod 600 secrets/metrics_token
+  # если токен задан, вписать его одной строкой: printf '%s' "$TOKEN" > secrets/metrics_token
+  ```
+  Если токен не используется, оставьте `metrics_token` пустым: Prometheus тогда не шлёт заголовок.
+- **`UPRAVA_METRICS_ALLOW`** (необязательно): список IP или IPv4-подсетей через запятую, которым разрешён `/metrics`. Нужен при прямом доступе к порту API, например при локальном запуске. За Caddy оставьте пустым: API видит адрес контейнера Caddy, а не клиента.
+
+**Логи.** API пишет в stdout по одной строке JSON на запрос: `timestamp`, `level`, `msg`, `request_id`, `method`, `route`, `path`, `status`, `duration_ms`. Строка запроса, заголовки, тела и токены в лог не попадают. `UPRAVA_LOG_REQUESTS=0` отключает эти записи. Входящий `X-Request-Id` сохраняется, если состоит из безопасных символов, и возвращается в ответе. Чтобы логи контейнеров .210 попадали в Loki на .214, запустите на .210 такой же Alloy с `LOKI_URL=http://192.168.33.214:3100/loki/api/v1/push`; в текущем compose core его пока нет.
+
+**node-exporter** работает на всех четырёх ВМ и публикует `:9100` только на внутреннем адресе своей ВМ: .210, .211 и .215 — сервисы в compose core, data и git (оба шаблона), .214 — в compose observe. Prometheus уже перечисляет все четыре цели в задании `node`, а также `postgres-exporter` на .211:9187 и API.
+
+**Дашборд Grafana** «Управа — обзор» (`deploy/observe/grafana/dashboards/uprava-overview.json`) подключается автоматически из папки Uprava: RPS, задержка p50/p95/p99 и 5xx API, решения OPA и карточки, ждущие владельца, операции банка и события форджей, CPU / RAM / диски всех ВМ и состояние целей сбора.
 
 ## Секреты
 

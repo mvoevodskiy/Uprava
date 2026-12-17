@@ -5,6 +5,7 @@ import * as D from '@uprava/db';
 import { DomainError, type Queryable } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
 import type { Helpers } from './routes';
+import { metricsFor } from './metrics';
 
 export function registerBankRoutes(app: Hono<Env>, deps: Deps, now: () => Date, h: Helpers): void {
   const { db } = deps;
@@ -40,6 +41,7 @@ export function registerBankRoutes(app: Hono<Env>, deps: Deps, now: () => Date, 
     const to = b.to ? new Date(str(b.to, 'to')) : undefined;
     if (Number.isNaN(from.getTime()) || (to && Number.isNaN(to.getTime()))) throw new DomainError('validation', 422, { field: 'from' });
     const bank = await deps.bank.get();
+    const metrics = metricsFor(db);
     const total = { total: 0, inserted: 0, duplicates: 0, matched: 0, unmatched: 0 };
     let cursor: string | undefined; let pages = 0;
     do {
@@ -48,6 +50,7 @@ export function registerBankRoutes(app: Hono<Env>, deps: Deps, now: () => Date, 
       for (const k of Object.keys(total) as Array<keyof typeof total>) total[k] += r[k];
       cursor = page.nextCursor; pages++;
     } while (cursor && pages < 50);
+    metrics.bankOps.inc({ kind: 'sync', result: cursor ? 'truncated' : 'done' });
     await audit(db, a, 'bank.statement.sync', 'bank_account', accountNumber, { decision: 'executed', payload: { ...total, pages, adapter: bank.kind } });
     return c.json({ ...total, pages, truncated: !!cursor });
   });
@@ -65,6 +68,7 @@ export function registerBankRoutes(app: Hono<Env>, deps: Deps, now: () => Date, 
         csvMapping: (b.csvMapping && typeof b.csvMapping === 'object' ? b.csvMapping : undefined) as Partial<CsvMapping> | undefined,
       });
     } catch (e) {
+      metricsFor(db).bankOps.inc({ kind: 'import', result: 'rejected' });
       if (e instanceof ImportError) throw new DomainError(e.code, 422, { line: e.line, message: e.message });
       throw e;
     }
@@ -73,6 +77,7 @@ export function registerBankRoutes(app: Hono<Env>, deps: Deps, now: () => Date, 
       await audit(q, a, 'bank.import', 'bank_import', x.importId, { decision: 'executed', payload: { format: parsed.format, sha256: parsed.fileSha256, duplicateFile: x.duplicateFile, ...x.result } });
       return x;
     });
+    metricsFor(db).bankOps.inc({ kind: 'import', result: r.duplicateFile ? 'duplicate' : 'imported' });
     return c.json({ format: parsed.format, encoding: parsed.encoding, accounts: parsed.accounts, skipped: parsed.skipped, fileSha256: parsed.fileSha256, ...r }, r.duplicateFile ? 200 : 201);
   });
 
@@ -116,9 +121,11 @@ export function registerBankRoutes(app: Hono<Env>, deps: Deps, now: () => Date, 
       await audit(q, a, 'bank.payment.deny', 'bank_payment', payment.id, { companyId, decision: 'deny', opaDecisionId: d.decisionId, payload: { reasons: d.reasons } });
       return { payment: await D.getBankPayment(q, payment.id), decision: 'deny' as const, card: null, reasons: d.reasons, opaDecisionId: d.decisionId };
     });
+    metricsFor(db).bankOps.inc({ kind: 'payment', result: out.decision });
     if (out.decision === 'deny') throw new DomainError('opa.denied', 403, { reasons: out.reasons, opaDecisionId: out.opaDecisionId });
     if (out.decision === 'allow') {
       const r = await D.dispatchBankPayment(db, await dispatchDeps(a), out.payment.id);
+      metricsFor(db).bankOps.inc({ kind: 'payment_send', result: r.sent ? 'sent' : 'not_sent' });
       return c.json({ decision: 'allow', payment: r.payment, sent: r.sent }, 201);
     }
     return c.json({ decision: out.decision, payment: out.payment, card: out.card }, out.decision === 'card' ? 202 : 200);
@@ -134,6 +141,7 @@ export function registerBankRoutes(app: Hono<Env>, deps: Deps, now: () => Date, 
   app.post('/api/v1/bank/payments/:id/send', async (c) => {
     const a = c.get('actor'); requireOwner(a);
     const r = await D.dispatchBankPayment(db, await dispatchDeps(a), c.req.param('id'));
+    metricsFor(db).bankOps.inc({ kind: 'payment_send', result: r.sent ? 'sent' : 'not_sent' });
     return c.json({ payment: r.payment, sent: r.sent });
   });
   app.post('/api/v1/bank/payments/:id/refresh', async (c) => {

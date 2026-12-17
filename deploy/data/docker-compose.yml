@@ -66,6 +66,24 @@ services:
     networks: [data]
     logging: *logging
 
+
+  # Host metrics for Prometheus on .214; published only on this VM's internal address.
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.10.2
+    restart: unless-stopped
+    command: ["--path.rootfs=/host"]
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    ports:
+      - "${DATA_BIND_IP:-192.168.33.211}:9100:9100"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 128m
+    networks: [data]
+    logging: *logging
+
 networks:
   data:
     driver: bridge
