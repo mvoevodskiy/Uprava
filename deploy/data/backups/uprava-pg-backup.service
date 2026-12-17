@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily PostgreSQL backup and off-box replication for Uprava (uprava-data)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=aigent
+ExecStart=/var/lib/uprava-data/backups/run-backup.sh

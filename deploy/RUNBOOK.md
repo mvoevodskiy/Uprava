@@ -34,7 +34,7 @@ curl -fsS http://192.168.33.210/ready
 
 ## 4. Бэкапы и восстановление PostgreSQL (`.211`)
 
-- **Расписание:** ежедневно в `03:15 MSK` через `uprava-pg-backup.timer`, хранение 14 дней в `/var/lib/uprava-data/backups/`.
+- **Расписание:** ежедневно в `03:15 MSK` через `uprava-pg-backup.timer`, хранение 14 дней в `/var/lib/uprava-data/backups/` + автоматическое off-box копирование на `vm214` (`/var/backups/uprava-pg-offbox/`, хранение 30 дней) с проверкой SHA-256.
 - **Ручной бэкап:** `/var/lib/uprava-data/backups/run-backup.sh`
 - **Восстановление на чистый том:**
   ```bash

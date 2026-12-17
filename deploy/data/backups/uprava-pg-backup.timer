@@ -1,0 +1,9 @@
+[Unit]
+Description=Run Uprava PostgreSQL backup daily at 03:15 MSK
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
