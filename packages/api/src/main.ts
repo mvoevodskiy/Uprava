@@ -21,6 +21,7 @@ import { InMemorySecretStore, type Deps } from './context';
 import { seedDev } from './dev-seed';
 import { logEvent } from './metrics';
 import { createTelegramService, telegramConfigFromEnv } from './telegram';
+import { HeartbeatScheduler } from './heartbeat';
 
 const env = process.env;
 const devSeed = env.UPRAVA_DEV_SEED === '1';
@@ -86,15 +87,21 @@ if (devSeed) {
   if (seeded) logEvent('info', 'dev_seed', { created: true });
 }
 
+// Autonomous cycle (ROADMAP 3.3): one scheduler shared by the timer and the manual trigger endpoint.
+const heartbeat = new HeartbeatScheduler({ db, exec } as Deps, () => new Date());
+
 function makeDeps(d: Deps['dev']): Deps {
   return {
-    db, opa: createOpaEvaluator(env), exec, secrets, holdingId, ownerId, dev: d,
+    db, opa: createOpaEvaluator(env), exec, secrets, holdingId, ownerId, dev: d, heartbeat,
     payments, bank, forge, telegramBotToken: env.TELEGRAM_BOT_TOKEN ?? '', telegram,
     i18n: new I18n({ dictionaries: { ru, en }, enabled: ['ru', 'en'], portalDefault: 'ru', fallback: 'ru', userOverride: true }),
   };
 }
 const prodDeps = makeDeps(dev);
 const app = createApp(prodDeps);
+// UPRAVA_HEARTBEAT_SCHEDULER=0 disables the background loop (manual triggers still work).
+const heartbeatEnabled = env.UPRAVA_HEARTBEAT_SCHEDULER !== '0';
+if (heartbeatEnabled) heartbeat.start(Number(env.UPRAVA_HEARTBEAT_TICK_MS ?? 5000));
 // Telegram bot outbox: new cards → owner chat, decided / expired cards → message rewritten without buttons.
 let tgTimer: ReturnType<typeof setInterval> | undefined;
 if (telegram) {
@@ -114,7 +121,8 @@ for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => {
   if (stopping) return; stopping = true;
   logEvent('info', 'shutdown', { signal: sig });
   if (tgTimer) clearInterval(tgTimer);
+  heartbeat.stop();
   const force = setTimeout(() => process.exit(1), 10_000); force.unref();
   server.close(() => { void db.close().finally(() => process.exit(0)); });
 });
-logEvent('info', 'listening', { host: env.HOST ?? '127.0.0.1', port, telegram_bot: !!telegram, db: db.kind, dev_seed: devSeed, metrics_protected: !!(env.UPRAVA_METRICS_TOKEN || env.UPRAVA_METRICS_ALLOW) });
+logEvent('info', 'listening', { host: env.HOST ?? '127.0.0.1', port, telegram_bot: !!telegram, heartbeat_scheduler: heartbeatEnabled, db: db.kind, dev_seed: devSeed, metrics_protected: !!(env.UPRAVA_METRICS_TOKEN || env.UPRAVA_METRICS_ALLOW) });

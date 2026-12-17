@@ -684,5 +684,19 @@
   "ui.section.system": "Система",
   "ui.section.workshop": "Цех",
   "ui.runs.stop": "Остановить",
-  "ui.agents.kill": "Аварийный стоп"
+  "ui.agents.kill": "Аварийный стоп",
+  "ui.agents.heartbeat": "Heartbeat",
+  "ui.agents.heartbeat_off": "выключен",
+  "ui.agents.heartbeat_on": "каждые {seconds} с",
+  "ui.agents.heartbeat_next": "следующий: {at}",
+  "ui.agents.heartbeat_last": "последний: {at}",
+  "ui.agents.heartbeat_enable": "Включить",
+  "ui.agents.heartbeat_disable": "Выключить",
+  "ui.agents.heartbeat_interval": "Интервал, с",
+  "ui.agents.heartbeat_save": "Сохранить интервал",
+  "ui.agents.heartbeat_run": "Запустить сейчас",
+  "errors.agent.not_active": "Агент не активен (на паузе или завершён)",
+  "errors.heartbeat.overlap": "У агента уже есть активный прогон",
+  "errors.heartbeat.budget_exceeded": "Запуск отклонён: бюджет исчерпан",
+  "errors.heartbeat.runtime_error": "Среда исполнения отклонила запуск"
 }

@@ -8,6 +8,7 @@ import { registerBankRoutes } from './bank-routes';
 import { metricsFor } from './metrics';
 import { forgePatchFrom, hasForgePatch, registerForgeRoutes } from './forge-routes';
 import { registerTelegramRoutes } from './telegram';
+import { HeartbeatScheduler, getHeartbeatAgent, hasHeartbeatPatch, heartbeatView, parseHeartbeatPatch, updateHeartbeat, type HeartbeatAgentRow } from './heartbeat';
 
 type C = Context<Env>;
 
@@ -288,8 +289,9 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   // ── agents & autonomy ──
   app.get('/api/v1/agents', async (c) => {
     const a = c.get('actor'); const companyId = c.req.query('companyId'); if (companyId) canRead(a, companyId);
-    const items = await D.listAgents(db, companyId);
-    return c.json({ items: a.kind === 'owner' ? items : items.filter((x) => (a.readable ?? [a.companyId]).includes(x.company_id)) });
+    const items = (await D.listAgents(db, companyId)) as HeartbeatAgentRow[];
+    const visible = a.kind === 'owner' ? items : items.filter((x) => (a.readable ?? [a.companyId]).includes(x.company_id));
+    return c.json({ items: visible.map((x) => ({ ...x, ...heartbeatView(x) })) });
   });
   app.post('/api/v1/agents', async (c) => {
     const a = c.get('actor'); requireOwner(a);
@@ -301,20 +303,56 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     });
     return c.json(r, 201);
   });
-  app.get('/api/v1/agents/:id', async (c) => { const x = await D.getAgent(db, c.req.param('id')); canRead(c.get('actor'), x.company_id); return c.json(x); });
+  app.get('/api/v1/agents/:id', async (c) => {
+    const x = await getHeartbeatAgent(db, c.req.param('id')); canRead(c.get('actor'), x.company_id);
+    return c.json({ ...x, ...heartbeatView(x) });
+  });
+
+  const heartbeat = deps.heartbeat ?? new HeartbeatScheduler(deps, now);
+
+  /** Heartbeat settings of one agent (owner or readers of its company). */
+  app.get('/api/v1/agents/:id/heartbeat', async (c) => {
+    const x = await getHeartbeatAgent(db, c.req.param('id')); canRead(c.get('actor'), x.company_id);
+    return c.json({ agentId: x.id, status: x.status, schedulerActive: heartbeat.active, ...heartbeatView(x) });
+  });
+  app.patch('/api/v1/agents/:id/heartbeat', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const patch = parseHeartbeatPatch(await body(c));
+    if (!hasHeartbeatPatch(patch)) throw new DomainError('validation', 422, { message: 'heartbeatEnabled, heartbeatIntervalSeconds or heartbeatPrompt required' });
+    const x = await db.tx(async (q) => {
+      const r = await updateHeartbeat(q, c.req.param('id'), patch, now());
+      await audit(q, a, 'agent.heartbeat.configure', 'agent', r.id, { companyId: r.company_id, payload: { ...patch } });
+      return r;
+    });
+    return c.json({ agentId: x.id, status: x.status, ...heartbeatView(x) });
+  });
+  /** Manual heartbeat trigger by the owner (same overlap / Kill Switch / budget guards as the scheduler). */
+  app.post('/api/v1/agents/:id/heartbeat', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const out = await heartbeat.triggerManually(c.req.param('id'), { kind: 'owner', id: a.id });
+    if (out.result === 'skipped' && out.reason === 'overlap') throw new DomainError('heartbeat.overlap', 409, { activeRunId: out.activeRunId });
+    if (out.result === 'failed') throw new DomainError(out.budgetExceeded ? 'heartbeat.budget_exceeded' : 'heartbeat.runtime_error', out.budgetExceeded ? 409 : 502, { reason: out.reason });
+    return c.json(out, out.result === 'started' ? 201 : 200);
+  });
   app.patch('/api/v1/agents/:id', async (c) => {
     const a = c.get('actor'); requireOwner(a);
     const b = await body(c);
     const status = optStr(b.status) as 'active' | 'paused' | 'terminated' | undefined;
     if (status && !['active', 'paused', 'terminated'].includes(status)) throw new DomainError('validation', 422, { field: 'status' });
+    const hbPatch = parseHeartbeatPatch(b);
     const r = await db.tx(async (q) => {
-      const x = await D.updateAgent(q, c.req.param('id'), { status });
+      let x = await D.updateAgent(q, c.req.param('id'), { status });
       const revokedTokens = (status === 'paused' || status === 'terminated') ? await D.revokeAgentSessions(q, x.id) : 0;
       await audit(q, a, 'agent.update', 'agent', x.id, { companyId: x.company_id, payload: { status, revokedTokens } });
+      if (hasHeartbeatPatch(hbPatch)) {
+        x = await updateHeartbeat(q, x.id, hbPatch, now());
+        await audit(q, a, 'agent.heartbeat.configure', 'agent', x.id, { companyId: x.company_id, payload: { ...hbPatch } });
+      }
       return x;
     });
     if (status && r.exec_agent_id) await deps.exec.agent.setStatus({ idempotencyKey: `agent-status:${r.id}:${status}:${now().getTime()}`, agentId: r.exec_agent_id as never, status });
-    return c.json(r);
+    const hb = await getHeartbeatAgent(db, r.id);
+    return c.json({ ...hb, ...heartbeatView(hb) });
   });
   /** Emergency Kill Switch for an agent: pauses or terminates it, revokes all active tokens, and stops active runs in the execution runtime. */
   app.post('/api/v1/agents/:id/kill', async (c) => {

@@ -5,6 +5,7 @@ import { Card } from '@astryxdesign/core/Card';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
+import { Switch } from '@astryxdesign/core/Switch';
 import { Banner } from '@astryxdesign/core/Banner';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Selector } from '@astryxdesign/core/Selector';
@@ -12,7 +13,7 @@ import { TabList, Tab } from '@astryxdesign/core/TabList';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { api, ApiError } from '../api';
 import { useI18n } from '../i18n';
-import { ErrorBanner, Loading, PageHead, SettingLink, useAction, useApp, useLoad } from '../ui';
+import { ErrorBanner, Loading, PageHead, SettingLink, useAction, useApp, useFmtDate, useLoad } from '../ui';
 
 export function Companies() {
   const { t } = useI18n();
@@ -95,6 +96,29 @@ function Repos({ companies }: { companies: any[] }) {
   </VStack>;
 }
 
+function HeartbeatCell({ a, onChanged }: { a: any; onChanged: () => void }) {
+  const { t } = useI18n(); const { isOwner } = useApp(); const fmtDate = useFmtDate();
+  const act = useAction();
+  const [interval, setIntervalS] = useState(String(a.heartbeatIntervalSeconds ?? 3600));
+  const enabled = a.heartbeatEnabled === true;
+  const save = (body: Record<string, unknown>) => act.run(async () => { await api('PATCH', `agents/${a.id}/heartbeat`, body); onChanged(); });
+  return <VStack gap={1}>
+    <HStack gap={2} vAlign="center">
+      {isOwner && <Switch label={t('ui.agents.heartbeat')} isLabelHidden value={enabled} isDisabled={act.busy || a.status === 'terminated'}
+        onChange={(on: boolean) => void save({ heartbeatEnabled: on, ...(on ? { heartbeatIntervalSeconds: Number(interval) || 3600 } : {}) })} data-testid={`heartbeat-${a.id}`} />}
+      <Badge label={enabled ? t('ui.agents.heartbeat_on', { seconds: a.heartbeatIntervalSeconds }) : t('ui.agents.heartbeat_off')} />
+    </HStack>
+    {enabled && a.nextHeartbeatAt && <Text type="supporting">{t('ui.agents.heartbeat_next', { at: fmtDate(a.nextHeartbeatAt) })}</Text>}
+    {a.lastHeartbeatAt && <Text type="supporting">{t('ui.agents.heartbeat_last', { at: fmtDate(a.lastHeartbeatAt) })}{a.heartbeatLastResult ? ` · ${a.heartbeatLastResult}` : ''}</Text>}
+    {isOwner && a.status === 'active' && <HStack gap={2} vAlign="end">
+      <TextInput label={t('ui.agents.heartbeat_interval')} isLabelHidden value={interval} onChange={(v: string) => setIntervalS(v)} />
+      {enabled && Number(interval) !== a.heartbeatIntervalSeconds && <Button label={t('ui.agents.heartbeat_save')} size="sm" onClick={() => void save({ heartbeatIntervalSeconds: Number(interval) })} />}
+      <Button label={t('ui.agents.heartbeat_run')} size="sm" isDisabled={act.busy} onClick={() => void act.run(async () => { await api('POST', `agents/${a.id}/heartbeat`, {}); onChanged(); })} />
+    </HStack>}
+    <ErrorBanner error={act.error} />
+  </VStack>;
+}
+
 function Agents({ companies }: { companies: any[] }) {
   const { t } = useI18n(); const { isOwner } = useApp();
   const agents = useLoad<{ items: any[] }>('agents');
@@ -107,6 +131,7 @@ function Agents({ companies }: { companies: any[] }) {
       { key: 'r', header: t('ui.agents.role'), width: proportional(1), renderCell: (a: any) => <Text type="code">{a.role_key}</Text> },
       { key: 'c', header: t('ui.common.company'), width: proportional(1), renderCell: (a: any) => <Text type="body">{coName(a.company_id)}</Text> },
       { key: 's', header: t('ui.agents.status'), width: pixel(120), renderCell: (a: any) => <Badge label={a.status ?? 'active'} /> },
+      { key: 'hb', header: t('ui.agents.heartbeat'), width: proportional(1.8), renderCell: (a: any) => <HeartbeatCell a={a} onChanged={() => agents.reload()} /> },
     ]} /></Card>
     {isOwner && <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.agents.add')}</Heading>
       <Grid columns={3} gap={3} className="g-3">

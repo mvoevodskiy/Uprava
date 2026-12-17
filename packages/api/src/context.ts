@@ -31,6 +31,8 @@ export interface Deps {
   holdingId: string;
   ownerId: string;
   clock?: () => Date;
+  /** Heartbeat scheduler (ROADMAP 3.3); when absent, routes create a private instance without a timer. */
+  heartbeat?: import('./heartbeat').HeartbeatScheduler;
   version?: string;
   /** Local development only (UPRAVA_DEV_SEED=1): demo accounts, Mini App sign-in without Telegram, TOTP helper. Never set in production. */
   dev?: { accounts: Array<{ personId: string; displayName: string; role: 'owner' | 'observer'; password: string }>; totpRef?: string };
