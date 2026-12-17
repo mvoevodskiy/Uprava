@@ -224,12 +224,14 @@ export function createRunnerApp(deps: RunnerServerDeps): Hono {
   app.post('/api/heartbeat-runs/:id/cancel', (c) => {
     const run = store.getRun(c.req.param('id'));
     if (!run) return c.json({ error: 'run not found' }, 404);
-    executor.cancel(run.id);
-    if (run.status === 'queued' || run.status === 'running') {
+    const killed = executor.cancel(run.id);
+    const current = store.getRun(run.id)!;
+    if (killed && (current.status === 'queued' || current.status === 'running')) {
       store.setRunStatus(run.id, 'cancelled');
       store.appendEvent(run.id, 'cancelled', 'cancelled via kill switch');
     }
-    return c.json({ cancelled: true, status: store.getRun(run.id)?.status });
+    const after = store.getRun(run.id)!;
+    return c.json({ cancelled: after.status === 'cancelled', status: after.status });
   });
 
   app.get('/api/heartbeat-runs/:id/events', (c) => {

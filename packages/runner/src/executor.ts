@@ -23,6 +23,11 @@ export interface DockerExecutorConfig {
   pidsLimit?: number;
   network?: string;
   entrypointCmd?: string[];
+  /**
+   * Stub sandbox only: keep the container alive this many seconds (bounded by the run wall clock)
+   * so a live Kill Switch can be exercised. 0 = exit right away.
+   */
+  holdSeconds?: number;
 }
 
 /**
@@ -31,6 +36,15 @@ export interface DockerExecutorConfig {
  */
 export function createDockerSandboxExecutor(cfg: DockerExecutorConfig): RunExecutor {
   const active = new Map<string, { proc: ChildProcess; containerName: string; timer: NodeJS.Timeout; cancelled: boolean }>();
+  // Runs stopped by cancel(): kept until the docker client exits so 'close' does not overwrite 'cancelled' with 'failed'.
+  const cancelledRuns = new Set<string>();
+
+  const killContainer = (containerName: string) => new Promise<void>((resolve) => {
+    // Resolves when the daemon confirms the kill (container is stopped), not merely when the CLI was spawned.
+    const k = spawn('docker', ['kill', containerName], { stdio: 'ignore' });
+    k.on('close', () => resolve());
+    k.on('error', () => resolve());
+  });
 
   return {
     start(run, cb) {
@@ -58,7 +72,10 @@ export function createDockerSandboxExecutor(cfg: DockerExecutorConfig): RunExecu
       ];
       if (cfg.network) args.push('--network', cfg.network);
       args.push(cfg.image);
-      args.push(...(cfg.entrypointCmd ?? ['node', '-e', 'console.log("uprava-sandbox-ready")']));
+      const hold = Math.max(0, Math.min(3600, Math.floor(cfg.holdSeconds ?? 0)));
+      if (cfg.entrypointCmd) args.push(...cfg.entrypointCmd);
+      else if (hold > 0) args.push('sh', '-c', 'echo uprava-sandbox-ready; exec sleep ' + hold);
+      else args.push('node', '-e', 'console.log("uprava-sandbox-ready")');
 
       const proc = spawn('docker', args, { stdio: ['ignore', 'pipe', 'pipe'] });
       cb.onStarted();
@@ -66,8 +83,7 @@ export function createDockerSandboxExecutor(cfg: DockerExecutorConfig): RunExecu
       const timer = setTimeout(() => {
         const entry = active.get(run.id);
         if (!entry || entry.cancelled) return;
-        spawn('docker', ['kill', containerName], { stdio: 'ignore' });
-        proc.kill('SIGKILL');
+        void killContainer(containerName).then(() => proc.kill('SIGKILL'));
         active.delete(run.id);
         cb.onFailed(`wall-clock timeout after ${wallSec}s`, true);
       }, wallSec * 1000);
@@ -91,7 +107,7 @@ export function createDockerSandboxExecutor(cfg: DockerExecutorConfig): RunExecu
         clearTimeout(timer);
         const entry = active.get(run.id);
         active.delete(run.id);
-        if (entry?.cancelled) return;
+        if (entry?.cancelled || cancelledRuns.delete(run.id)) return;
         cb.onFailed(`spawn error: ${err.message}`, true);
       });
 
@@ -99,7 +115,10 @@ export function createDockerSandboxExecutor(cfg: DockerExecutorConfig): RunExecu
         clearTimeout(timer);
         const entry = active.get(run.id);
         active.delete(run.id);
-        if (entry?.cancelled) return;
+        if (entry?.cancelled || cancelledRuns.delete(run.id)) {
+          cb.onCancelled();
+          return;
+        }
         if (code === 0) cb.onFinished(lastLine || 'completed');
         else cb.onFailed(`sandbox exited with code ${code ?? 'signal'}`, false);
       });
@@ -109,10 +128,10 @@ export function createDockerSandboxExecutor(cfg: DockerExecutorConfig): RunExecu
       const entry = active.get(runId);
       if (!entry) return false;
       entry.cancelled = true;
+      cancelledRuns.add(runId);
       clearTimeout(entry.timer);
-      active.delete(runId);
-      spawn('docker', ['kill', entry.containerName], { stdio: 'ignore' });
-      entry.proc.kill('SIGKILL');
+      // Wait for the daemon to kill the sandbox container, then stop the attached docker client.
+      void killContainer(entry.containerName).then(() => entry.proc.kill('SIGKILL'));
       return true;
     },
   };

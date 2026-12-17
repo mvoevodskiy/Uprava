@@ -17,6 +17,7 @@ const executor = createDockerSandboxExecutor({
   memory: env.RUNNER_MEMORY ?? '2g',
   pidsLimit: Number(env.RUNNER_PIDS ?? 256),
   network: env.RUNNER_SANDBOX_NETWORK,
+  holdSeconds: Number(env.RUNNER_SANDBOX_HOLD_SECONDS ?? 0),
 });
 
 const app = createRunnerApp({ store, executor, apiToken });
