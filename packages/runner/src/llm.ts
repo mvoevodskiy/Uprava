@@ -237,7 +237,8 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
       const agentInfo = opts.getAgent?.(run.agentId);
       const roleKey = (agentInfo?.role ?? 'agent').toLowerCase();
       const payloadModel = typeof run.payload.model === 'string' && run.payload.model.trim() ? run.payload.model.trim() : undefined;
-      const model = (useProxy ? payloadModel : undefined) ?? cfg.roleModels?.[roleKey] ?? cfg.model;
+      const proxyModel = payloadModel ?? cfg.roleModels?.[roleKey];
+      const model = useProxy ? (proxyModel ?? '') : (payloadModel ?? cfg.roleModels?.[roleKey] ?? cfg.model);
       const prompt = typeof run.payload.prompt === 'string' && run.payload.prompt.trim()
         ? run.payload.prompt.trim()
         : JSON.stringify(run.payload);
@@ -315,7 +316,7 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
               agentId: run.agentId,
               runId: run.id,
               ...(payloadProviderId ? { providerId: payloadProviderId } : {}),
-              model,
+              ...(proxyModel ? { model: proxyModel } : {}),
               messages,
               ...(optsCall.withTools ? { tools: AGENT_TOOL_DEFINITIONS, toolChoice: optsCall.toolChoice ?? 'auto' } : {}),
             }),
@@ -341,9 +342,22 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
 
         const proxyData = useProxy ? (data as unknown as ProxyCompletionResponse) : undefined;
         if (!res.ok) {
-          const errObj = (data as unknown as { error?: { message?: string; detail?: string; status?: number }; detail?: string; status?: number });
-          const detail = errObj.error?.detail || errObj.error?.message || errObj.detail || rawText.slice(0, 240) || `HTTP ${res.status}`;
-          const upstreamStatus = typeof errObj.error?.status === 'number' ? errObj.error.status : typeof errObj.status === 'number' ? errObj.status : undefined;
+          const errObj = (data as unknown as {
+            error?: string | { message?: string; detail?: string; status?: number };
+            message?: string;
+            details?: { detail?: string; status?: number };
+            detail?: string;
+            status?: number;
+          });
+          const errNested = typeof errObj.error === 'object' && errObj.error ? errObj.error : undefined;
+          const detail = errObj.details?.detail || errNested?.detail || errNested?.message || errObj.detail || errObj.message || rawText.slice(0, 240) || `HTTP ${res.status}`;
+          const upstreamStatus = typeof errObj.details?.status === 'number'
+            ? errObj.details.status
+            : typeof errNested?.status === 'number'
+              ? errNested.status
+              : typeof errObj.status === 'number'
+                ? errObj.status
+                : undefined;
           return {
             status: res.status,
             rawText,
