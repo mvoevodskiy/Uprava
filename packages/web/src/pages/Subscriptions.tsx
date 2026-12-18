@@ -252,10 +252,10 @@ function ImportTab({ kind, providerId, onConnected }: { kind: SubscriptionKind; 
   return <VStack gap={3}>
     <TextArea label={t('ui.subs.import_json', { file })} value={authJson} onChange={(v: string) => setAuthJson(v)} rows={6} description={t('ui.subs.import_hint')} />
     <HStack><Button label={t('ui.subs.import_submit')} variant="primary" size="sm" isDisabled={!authJson.trim()} isLoading={act.busy} onClick={() => void submit(false)} data-testid="sub-import-submit" /></HStack>
-    {kind === 'grok_build' && <>
-      <TextInput label={t('ui.subs.import_api_key')} value={apiKey} onChange={(v: string) => setApiKey(v)} type="password" isOptional description={t('ui.subs.import_api_key_hint')} />
-      <HStack><Button label={t('ui.subs.import_api_key_submit')} variant="secondary" size="sm" isDisabled={apiKey.trim().length < 8} isLoading={act.busy} onClick={() => void submit(true)} /></HStack>
-    </>}
+    <>
+      <TextInput label={t(kind === 'codex' ? 'ui.subs.import_api_key_openai' : 'ui.subs.import_api_key')} value={apiKey} onChange={(v: string) => setApiKey(v)} type="password" isOptional description={t('ui.subs.import_api_key_hint')} />
+      <HStack><Button label={t('ui.subs.import_api_key_submit')} variant="secondary" size="sm" isDisabled={apiKey.trim().length < 8} isLoading={act.busy} onClick={() => void submit(true)} data-testid={'sub-import-api-key-' + kind} /></HStack>
+    </>
     <ErrorBanner error={act.error} />
   </VStack>;
 }

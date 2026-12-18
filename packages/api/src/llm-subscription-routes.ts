@@ -138,9 +138,10 @@ export function registerLlmSubscriptionRoutes(app: Hono<Env>, deps: Deps, now: (
     return c.json({ status: 'disconnected', revoked: r.revoked, provider: D.publicSubscription(r.provider) });
   });
 
-  app.post('/api/v1/llm/subscriptions/:id/set-uprava-default', async (c) => {
+  const setDefault = async (c: C) => {
     const a = c.get('actor'); requireOwner(a);
-    const p = await load(c);
+    // Any model_providers row of any type may be the default, not only Codex / Grok subscriptions.
+    const p = await D.getSubscriptionProvider(db, c.req.param('id') ?? '');
     const b = await body(c);
     const enable = b.enabled !== false;
     if (enable && (!p.credentials_sealed || p.auth_status === 'disconnected')) throw new DomainError('llm.not_connected', 409, { providerId: p.id });
@@ -150,8 +151,10 @@ export function registerLlmSubscriptionRoutes(app: Hono<Env>, deps: Deps, now: (
       else if (p.is_uprava_default) await D.setUpravaDefaultProvider(q, null);
       await audit(q, a, 'llm_subscription.set_uprava_default', 'model_provider', p.id, { payload: { slug: p.slug, providerType: p.provider_type, enabled: enable } });
     });
-    return c.json({ provider: await view(p.id), upravaDefaultProviderId: (await D.getUpravaDefaultProvider(db))?.id ?? null });
-  });
+    return c.json({ provider: D.publicSubscription(await D.getSubscriptionProvider(db, p.id)), upravaDefaultProviderId: (await D.getUpravaDefaultProvider(db))?.id ?? null });
+  };
+  app.post('/api/v1/llm/subscriptions/:id/set-uprava-default', setDefault);
+  app.post('/api/v1/llm/subscriptions/:id/default', setDefault);
 
   const completionBody = async (c: C) => {
     const b = await body(c);

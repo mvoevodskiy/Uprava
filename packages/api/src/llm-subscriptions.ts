@@ -433,9 +433,28 @@ async function markRefreshFailure(deps: Deps, p: D.SubscriptionProviderRow, stat
 export function storedCredentials(deps: Deps, p: D.SubscriptionProviderRow): StoredCredentials | undefined { return credsOf(deps, p); }
 
 /** Returns usable credentials, refreshing the access token when it expires in < 2 minutes. */
+/** Resolves an external secret reference (env:NAME) to a key, for providers registered before direct key entry. */
+function keyFromRef(ref: string | null | undefined): string | undefined {
+  const m = /^env:(?:\/\/)?([A-Za-z_][A-Za-z0-9_]*)$/.exec(ref ?? '');
+  const v = m ? process.env[m[1]!] : undefined;
+  return v && v.trim() ? v.trim() : undefined;
+}
+
+const OPENAI_COMPATIBLE_DEFAULTS: Record<string, string> = {
+  codex: OPENAI_API,
+  grok_build: XAI_API,
+  qwen: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+};
+
 export async function freshCredentials(deps: Deps, p: D.SubscriptionProviderRow, now: Date, force = false): Promise<StoredCredentials> {
-  const c = credsOf(deps, p);
-  if (!c || p.auth_status === 'disconnected') throw new DomainError('llm.not_connected', 409, { providerId: p.id });
+  let c = credsOf(deps, p);
+  if (!c) {
+    const k = keyFromRef(p.secret_ref);
+    if (k) c = { mode: 'api_key', apiKey: k };
+  }
+  // A key resolved from an env: reference has no stored connection state; treat it as usable.
+  const fromRef = !p.credentials_sealed && !!c;
+  if (!c || (p.auth_status === 'disconnected' && !fromRef)) throw new DomainError('llm.not_connected', 409, { providerId: p.id });
   if (c.mode === 'oauth' && c.refreshToken && (force || (c.expiresAt !== undefined && c.expiresAt - now.getTime() < REFRESH_MARGIN_MS))) {
     return refreshCredentials(deps, p, c);
   }
@@ -524,7 +543,43 @@ async function chatCompletions(deps: Deps, url: string, headers: Record<string, 
   return { status: res.status, json };
 }
 
+function chatResult(r: { status: number; json: any }, model: string) {
+  if (r.status !== 200) return { status: r.status };
+  const content = r.json?.choices?.[0]?.message?.content;
+  const text = typeof content === 'string' ? content : Array.isArray(content) ? content.map((x: any) => x?.text ?? '').join('') : '';
+  return { status: 200, result: { text, model: typeof r.json?.model === 'string' ? r.json.model : model, usage: usageOf(r.json?.usage) } };
+}
+
+/** Anthropic Messages API (claude providers without an OpenAI-compatible base URL). */
+async function anthropicMessages(deps: Deps, base: string, apiKey: string, model: string, input: CompletionInput) {
+  const { system, rest } = splitMessages(input.messages);
+  const body: Record<string, unknown> = { model, max_tokens: input.maxTokens ?? 4096, messages: rest.map((m) => ({ role: m.role, content: m.content })) };
+  if (system) body.system = system;
+  const url = base.replace(/\/+$/, '') + '/messages';
+  let res: Response;
+  try { res = await f(deps)(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(body), signal: AbortSignal.timeout(180_000) }); }
+  catch { throw new DomainError('llm.upstream_unreachable', 502, { host: new URL(url).host }); }
+  if (res.status !== 200) { await res.text(); return { status: res.status }; }
+  const j: any = await res.json().catch(() => undefined);
+  const text = Array.isArray(j?.content) ? j.content.map((x: any) => (x?.type === 'text' && typeof x.text === 'string' ? x.text : '')).join('') : '';
+  return { status: 200, result: { text, model: typeof j?.model === 'string' ? j.model : model, usage: usageOf(j?.usage) } };
+}
+
+/** Providers other than Codex / Grok subscriptions: OpenAI-compatible chat completions with the stored API key. */
+async function inferGeneric(deps: Deps, p: D.SubscriptionProviderRow, c: StoredCredentials, input: CompletionInput): Promise<{ status: number; detail?: string; result?: { text: string; model: string; usage: CompletionResult['usage'] } }> {
+  const key = c.mode === 'api_key' ? c.apiKey : c.accessToken;
+  if (!key) throw new DomainError('llm.not_connected', 409, { providerId: p.id });
+  const model = (input.model && input.model.trim()) || p.model_name || '';
+  if (!model) throw new DomainError('llm.model_required', 409, { providerId: p.id });
+  const base = (p.base_url || OPENAI_COMPATIBLE_DEFAULTS[p.provider_type] || (p.provider_type === 'claude' ? 'https://api.anthropic.com/v1' : '')).replace(/\/+$/, '');
+  if (!base) throw new DomainError('provider.base_url_required', 409, { providerId: p.id, field: 'baseUrl' });
+  if (p.provider_type === 'claude' && !/\/chat\/completions$/.test(base) && /(^|\.)anthropic\.com$/.test(new URL(base).host)) return anthropicMessages(deps, base, key, model, input);
+  const url = /\/chat\/completions$/.test(base) ? base : base + '/chat/completions';
+  return chatResult(await chatCompletions(deps, url, { authorization: 'Bearer ' + key }, model, input), model);
+}
+
 async function inferOnce(deps: Deps, p: D.SubscriptionProviderRow, c: StoredCredentials, input: CompletionInput) {
+  if (p.provider_type !== 'codex' && p.provider_type !== 'grok_build') return inferGeneric(deps, p, c, input);
   const kind = kindOf(p);
   const model = (input.model && input.model.trim()) || p.model_name || SLOT_DEFAULTS[kind].model;
   if (kind === 'codex' && c.mode === 'oauth') {
@@ -553,7 +608,6 @@ async function inferOnce(deps: Deps, p: D.SubscriptionProviderRow, c: StoredCred
 export async function completeWithProvider(deps: Deps, providerId: string, input: CompletionInput, now: Date): Promise<CompletionResult> {
   let p = await D.getSubscriptionProvider(deps.db, providerId);
   if (!p.enabled) throw new DomainError('llm.provider_disabled', 409, { providerId });
-  kindOf(p);
   if (!input.messages.length) throw new DomainError('validation', 422, { field: 'messages' });
   let c = await freshCredentials(deps, p, now);
   let r = await inferOnce(deps, p, c, input);
@@ -563,7 +617,7 @@ export async function completeWithProvider(deps: Deps, providerId: string, input
   }
   if (r.status !== 200 || !r.result) {
     await D.updateSubscription(deps.db, p.id, { lastError: 'inference_failed_http_' + r.status });
-    throw new DomainError('llm.inference_failed', 502, { providerId, status: r.status, ...(r.detail ? { detail: r.detail } : {}) });
+    throw new DomainError('llm.inference_failed', 502, { providerId, status: r.status, ...('detail' in r && r.detail ? { detail: r.detail } : {}) });
   }
   p = await D.getSubscriptionProvider(deps.db, providerId);
   return { ...r.result, providerId: p.id, providerType: p.provider_type };
@@ -571,7 +625,8 @@ export async function completeWithProvider(deps: Deps, providerId: string, input
 
 // ── test connection ──
 export async function testConnection(deps: Deps, p: D.SubscriptionProviderRow, now: Date) {
-  const kind = kindOf(p);
+  const generic = p.provider_type !== 'codex' && p.provider_type !== 'grok_build';
+  const kind: SubscriptionKind = generic ? 'codex' : kindOf(p);
   const c0 = await freshCredentials(deps, p, now);
   let c = c0;
   let url: string;
@@ -580,6 +635,12 @@ export async function testConnection(deps: Deps, p: D.SubscriptionProviderRow, n
     url = CODEX_BACKEND + '/models?client_version=' + encodeURIComponent(runtime(deps).codexClientVersion ?? '0.55.0');
     headers = { authorization: 'Bearer ' + c.accessToken, originator: 'codex_cli_rs' };
     if (c.accountId) headers['chatgpt-account-id'] = c.accountId;
+  } else if (generic) {
+    const base = (p.base_url || OPENAI_COMPATIBLE_DEFAULTS[p.provider_type] || (p.provider_type === 'claude' ? 'https://api.anthropic.com/v1' : '')).replace(/\/+$/, '');
+    if (!base) throw new DomainError('provider.base_url_required', 409, { providerId: p.id, field: 'baseUrl' });
+    url = base.replace(/\/chat\/completions$/, '') + '/models';
+    headers = p.provider_type === 'claude' && /(^|\.)anthropic\.com$/.test(new URL(base).host)
+      ? { 'x-api-key': c.apiKey ?? '', 'anthropic-version': '2023-06-01' } : { authorization: 'Bearer ' + (c.apiKey ?? c.accessToken) };
   } else if (kind === 'codex') { url = OPENAI_API + '/models'; headers = { authorization: 'Bearer ' + c.apiKey }; }
   else if (c.mode === 'api_key') { url = XAI_API + '/models'; headers = { authorization: 'Bearer ' + c.apiKey }; }
   else { url = GROK_PROXY + '/models'; headers = { authorization: 'Bearer ' + c.accessToken, 'x-xai-token-auth': 'xai-grok-cli', ...grokHeaders(deps) }; }

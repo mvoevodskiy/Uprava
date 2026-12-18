@@ -7,6 +7,7 @@ import type { Actor, Deps, Env } from './context';
 import { registerBankRoutes } from './bank-routes';
 import { metricsFor } from './metrics';
 import { unseal } from './totp-seal';
+import { sealJson } from './secret-seal';
 import { forgePatchFrom, hasForgePatch, registerForgeRoutes } from './forge-routes';
 import { registerTelegramRoutes } from './telegram';
 import { createDigestService, registerDigestRoutes } from './digest';
@@ -233,7 +234,23 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     monthlyCostLimitMinor: b.monthlyCostLimitMinor === null ? null : optInt(b.monthlyCostLimitMinor, 'monthlyCostLimitMinor'),
   });
   const providerAudit = (x: D.ProviderRow) => ({ slug: x.slug, providerType: x.provider_type, authMode: x.auth_mode, baseUrl: x.base_url, modelName: x.model_name,
-    enabled: x.enabled, priority: x.priority, companyId: x.company_id, hasSecret: !!x.secret_ref, extraParamKeys: Object.keys(x.extra_params ?? {}) });
+    enabled: x.enabled, priority: x.priority, companyId: x.company_id, hasSecret: !!x.secret_ref || !!x.credentials_sealed, extraParamKeys: Object.keys(x.extra_params ?? {}) });
+  /** Direct API key from the UI: trimmed, 8..512 chars. Undefined when the field is absent or empty (keep the stored key). */
+  const providerApiKey = (b: Record<string, unknown>): string | undefined => {
+    if (b.apiKey === undefined || b.apiKey === null || b.apiKey === '') return undefined;
+    if (typeof b.apiKey !== 'string') throw new DomainError('validation', 422, { field: 'apiKey', minLength: 8, maxLength: 512 });
+    const k = b.apiKey.trim();
+    if (!k) return undefined;
+    if (k.length < 8 || k.length > 512) throw new DomainError('validation', 422, { field: 'apiKey', minLength: 8, maxLength: 512 });
+    return k;
+  };
+  const internalRef = (slug: string) => `vault://providers/${slug}`;
+  /** Seals the key and stores it in credentials_sealed; secret_ref gets the safe internal reference unless an external one was given. */
+  const saveProviderKey = async (q: Queryable, row: D.ProviderRow, key: string, externalRef: string | null | undefined) => {
+    const ref = externalRef && externalRef !== internalRef(row.slug) ? externalRef
+      : row.secret_ref && !row.secret_ref.startsWith('vault://providers/') ? row.secret_ref : internalRef(row.slug);
+    return D.storeProviderApiKey(q, row.id, sealJson(deps, { mode: 'api_key', apiKey: key }), ref);
+  };
   app.get('/api/v1/providers', async (c) => {
     const a = c.get('actor');
     const companyIds = seesAll(a) ? null : (a.kind === 'agent' ? [a.companyId!] : a.readable ?? []);
@@ -250,10 +267,15 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const a = c.get('actor'); requireOwner(a);
     const b = await body(c);
     const i = providerInput(b);
+    const apiKey = providerApiKey(b);
+    const slug = str(b.slug, 'slug');
+    // A pasted key replaces the manual secret reference: store the internal reference so validation and the api_key CHECK pass.
+    if (apiKey && !i.secretRef) i.secretRef = internalRef(slug);
     requireCompanyScope(a, i.companyId ?? null);
     const x = await db.tx(async (q) => {
-      const r = await D.createProvider(q, { ...i, slug: str(b.slug, 'slug'), name: str(b.name, 'name'), providerType: str(b.providerType, 'providerType'), authMode: str(b.authMode, 'authMode') });
-      await audit(q, a, 'provider.create', 'model_provider', r.id, { companyId: r.company_id, payload: providerAudit(r) });
+      let r = await D.createProvider(q, { ...i, slug, name: str(b.name, 'name'), providerType: str(b.providerType, 'providerType'), authMode: apiKey ? 'api_key' : str(b.authMode, 'authMode') });
+      if (apiKey) r = await saveProviderKey(q, r, apiKey, i.secretRef);
+      await audit(q, a, 'provider.create', 'model_provider', r.id, { companyId: r.company_id, payload: { ...providerAudit(r), directCredentialSaved: !!apiKey } });
       return r;
     });
     return c.json(D.publicProvider(x), 201);
@@ -264,11 +286,14 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const cur = await D.getProvider(db, c.req.param('id'));
     requireCompanyScope(a, cur.company_id);
     const i = providerInput(b);
+    const apiKey = providerApiKey(b);
+    if (apiKey && !i.secretRef && !cur.secret_ref) i.secretRef = internalRef(cur.slug);
     if (i.companyId !== undefined) requireCompanyScope(a, i.companyId);
     if ((b.slug !== undefined && b.slug !== cur.slug) || (b.providerType !== undefined && b.providerType !== cur.provider_type)) throw new DomainError('provider.immutable_field', 422, { fields: ['slug', 'providerType'] });
     const x = await db.tx(async (q) => {
-      const r = await D.updateProvider(q, c.req.param('id'), i);
-      await audit(q, a, 'provider.update', 'model_provider', r.id, { companyId: r.company_id, payload: providerAudit(r) });
+      let r = await D.updateProvider(q, c.req.param('id'), apiKey ? { ...i, authMode: 'api_key' } : i);
+      if (apiKey) r = await saveProviderKey(q, r, apiKey, i.secretRef);
+      await audit(q, a, 'provider.update', 'model_provider', r.id, { companyId: r.company_id, payload: { ...providerAudit(r), directCredentialSaved: !!apiKey } });
       return r;
     });
     return c.json(D.publicProvider(x));
@@ -284,6 +309,21 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
       return r;
     });
     return c.json(D.publicProvider(x));
+  });
+  /** Any enabled provider of any type may become the Uprava default (clears the previous default in the same transaction). */
+  app.post('/api/v1/providers/:id/default', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const cur = await D.getProvider(db, c.req.param('id'));
+    requireCompanyScope(a, cur.company_id);
+    const b = await body(c);
+    const enable = b.enabled !== false;
+    if (enable && !cur.enabled) throw new DomainError('llm.provider_disabled', 409, { providerId: cur.id });
+    await db.tx(async (q) => {
+      if (enable) await D.setUpravaDefaultProvider(q, cur.id);
+      else if (cur.is_uprava_default) await D.setUpravaDefaultProvider(q, null);
+      await audit(q, a, 'provider.set_default', 'model_provider', cur.id, { companyId: cur.company_id, payload: { slug: cur.slug, providerType: cur.provider_type, enabled: enable } });
+    });
+    return c.json({ provider: D.publicProvider(await D.getProvider(db, cur.id)), upravaDefaultProviderId: (await D.getUpravaDefaultProvider(db))?.id ?? null });
   });
   app.get('/api/v1/agents/:id/providers', async (c) => {
     const a = c.get('actor');

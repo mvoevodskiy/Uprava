@@ -12,6 +12,9 @@ export interface ProviderRow {
   created_at: Date; updated_at: Date;
   /** Subscription connection state (migration 013); not a secret. */
   auth_status?: 'disconnected' | 'pending' | 'connected' | 'expired' | 'error';
+  credentials_sealed?: string | null;
+  subscription_auth_mode?: string;
+  is_uprava_default?: boolean;
 }
 export interface BindingRow { agent_id: string; provider_id: string; priority: number; created_at: Date }
 
@@ -75,12 +78,24 @@ export const listAgentProviders = (q: Queryable, agentId: string) =>
   q.query<ProviderRow & { binding_priority: number }>(`SELECT p.*, b.priority AS binding_priority FROM agent_provider_bindings b JOIN model_providers p ON p.id = b.provider_id
     WHERE b.agent_id = $1 ORDER BY b.priority, p.priority`, [agentId]);
 
+
+/** Stores an API key sealed by the API layer (AES-256-GCM). The plaintext never reaches this module's callers' responses. */
+export async function storeProviderApiKey(q: Queryable, id: string, sealed: string, secretRef: string): Promise<ProviderRow> {
+  await q.query(`UPDATE model_providers SET credentials_sealed = $2, secret_ref = $3, auth_mode = 'api_key',
+    subscription_auth_mode = 'api_key', auth_status = 'connected', account_label = COALESCE(account_label, 'API key'), last_error = NULL
+    WHERE id = $1`, [id, sealed, secretRef]);
+  return getProvider(q, id);
+}
+
 /** Public shape for API and audit: the reference is shown only as "set / not set" plus its scheme. */
 export function publicProvider(r: ProviderRow) {
   return {
     id: r.id, slug: r.slug, name: r.name, providerType: r.provider_type, authMode: r.auth_mode, baseUrl: r.base_url, modelName: r.model_name,
-    secretRef: r.secret_ref, hasSecret: !!r.secret_ref, extraParams: r.extra_params, enabled: r.enabled, priority: r.priority, companyId: r.company_id,
+    secretRef: r.secret_ref, extraParams: r.extra_params, enabled: r.enabled, priority: r.priority, companyId: r.company_id,
     rateLimitPerMin: r.rate_limit_per_min, monthlyCostLimitMinor: r.monthly_cost_limit_minor == null ? null : Number(r.monthly_cost_limit_minor),
     createdAt: r.created_at, updatedAt: r.updated_at, authStatus: r.auth_status ?? null,
+    hasSecret: !!r.secret_ref || !!r.credentials_sealed,
+    hasCredentials: !!r.credentials_sealed,
+    isUpravaDefault: !!r.is_uprava_default,
   };
 }
