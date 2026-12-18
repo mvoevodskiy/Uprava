@@ -69,7 +69,7 @@ describe('GitFlic adapter', () => {
     ]);
     const mr = await a.createMergeRequest('mvoevodskiy/uprava', { sourceBranch: 'feat', targetBranch: 'master', title: 'Feature', squash: true, removeSourceBranch: true });
     expect(mr.iid).toBe(3);
-    expect(JSON.parse(calls[1]!.body!)).toEqual({ title: 'Feature', description: '', sourceBranch: { id: 'feat' }, targetBranch: { id: 'master' }, sourceProject: { id: PID }, targetProject: { id: PID }, squashCommit: true, removeSourceBranch: true });
+    expect(JSON.parse(calls[1]!.body!)).toEqual({ title: 'Feature', description: 'Feature', sourceBranch: { id: 'feat' }, targetBranch: { id: 'master' }, sourceProject: { id: PID }, targetProject: { id: PID }, squashCommit: true, removeSourceBranch: true, assignedUsers: [], reviewers: [], labels: [] });
   });
 
   it('pipeline for the MR head commit: newest matching pipeline of the source branch, else none', async () => {
@@ -81,7 +81,7 @@ describe('GitFlic adapter', () => {
     ]) }) }]);
     const p = await a.getMergeRequestPipeline('o/p', mr);
     expect(calls[0]!.url.searchParams.get('branch')).toBe('feat');
-    expect(p).toMatchObject({ id: '5', status: 'success', sha: HEAD, webUrl: 'https://gitflic.ru/project/o/p/cicd/pipeline/5' });
+    expect(p).toMatchObject({ id: '5', status: 'success', sha: HEAD, webUrl: 'https://gitflic.ru/project/o/p/ci-cd/pipeline/5' });
     const none = mk([{ method: 'GET', path: /\/cicd\/pipeline$/, reply: () => ({ json: pipelines([{ localId: 1, status: 'SUCCESS', commitId: 'other' }]) }) }]);
     expect((await none.a.getMergeRequestPipeline('o/p', mr)).status).toBe('none');
     const warn = mk([{ method: 'GET', path: /\/cicd\/pipeline$/, reply: () => ({ json: pipelines([{ localId: 9, status: 'WAITING_FOR_RESOURCE', commitId: HEAD }]) }) }]);

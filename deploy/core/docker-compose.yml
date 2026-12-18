@@ -91,6 +91,11 @@ services:
       # UPRAVA_METRICS_ALLOW (client IPs) is for direct access to the API port, e.g. local runs; leave empty behind Caddy.
       UPRAVA_METRICS_TOKEN: "${UPRAVA_METRICS_TOKEN:-}"
       UPRAVA_METRICS_ALLOW: "${UPRAVA_METRICS_ALLOW:-}"
+      # Trust X-Forwarded-For from Caddy in front of the API (needed for forge webhook IP allowlists)
+      UPRAVA_TRUST_PROXY: "${UPRAVA_TRUST_PROXY:-1}"
+      # Forge credentials (referenced by env:GITFLIC_ADMIN_TOKEN / env:UPRAVA_FORGE_WEBHOOK_SECRET per repo)
+      GITFLIC_ADMIN_TOKEN: "${GITFLIC_ADMIN_TOKEN:-}"
+      UPRAVA_FORGE_WEBHOOK_SECRET: "${UPRAVA_FORGE_WEBHOOK_SECRET:-}"
       # JSON request logs go to stdout → Alloy → Loki
       UPRAVA_LOG_REQUESTS: "${UPRAVA_LOG_REQUESTS:-1}"
     extra_hosts: ["postgres:${DATA_HOST_IP:-192.168.33.211}"]

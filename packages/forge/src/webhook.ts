@@ -139,9 +139,11 @@ export function normalizeGitflicEvent(payload: unknown): ForgeEvent {
     const ref = s(pl.ref);
     return { kind: 'pipeline', status: GITFLIC_PIPE[action] ?? gitflicPipelineStatus(pl.status), projectPath, pipelineId: s(pl.local_id) ?? s(pl.id), sha: s(pl.commit_id) ?? s(o(pl.commit).id), ref: ref?.replace(/^refs\/heads\//, '') ?? null, mrIid: null };
   }
-  if (action === 'BRANCH_UPDATE' || action === 'BRANCH_CREATE') {
+  if (action === 'BRANCH_UPDATE' || action === 'BRANCH_CREATE' || action === 'PUSH') {
     const b = o(p.branch);
-    return { kind: 'push', projectPath, ref: s(b.title) ?? s(b.name) ?? s(p.ref), after: s(b.hash) ?? s(p.after) ?? s(o(p.commit).id) };
+    const push = o(p.push);
+    const rawRef = s(push.ref) ?? s(b.title) ?? s(b.name) ?? s(p.ref);
+    return { kind: 'push', projectPath, ref: rawRef?.replace(/^refs\/heads\//, '') ?? null, after: s(push.after) ?? s(b.hash) ?? s(p.after) ?? s(o(p.commit).id) };
   }
   return { kind: 'other', projectPath, name: action || 'unknown' };
 }

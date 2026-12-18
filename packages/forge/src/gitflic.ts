@@ -122,8 +122,9 @@ export class GitFlicAdapter implements ForgePort {
     const project = await this.getProject(path);
     const title = i.draft && !isDraftTitle(i.title) ? 'Draft: ' + i.title : i.title;
     const { data } = await this.c.request<Record<string, any>>('POST', this.proj(path) + '/merge-request', { body: {
-      title, description: i.description ?? '', sourceBranch: { id: i.sourceBranch }, targetBranch: { id: i.targetBranch },
+      title, description: i.description?.trim() ? i.description : title, sourceBranch: { id: i.sourceBranch }, targetBranch: { id: i.targetBranch },
       sourceProject: { id: project.id }, targetProject: { id: project.id }, squashCommit: i.squash ?? false, removeSourceBranch: i.removeSourceBranch ?? false,
+      assignedUsers: [], reviewers: [], labels: [],
     } });
     if (!isObj(data)) throw new ForgeError('forge.bad_response', 'merge request expected');
     return this.mapMr(path, data);
@@ -140,7 +141,7 @@ export class GitFlicAdapter implements ForgePort {
     if (!hit) return none;
     return {
       id: asStr(hit.localId) ?? asStr(hit.id), status: gitflicPipelineStatus(hit.status), sha: asStr(hit.commitId), ref: asStr(hit.ref),
-      webUrl: hit.localId != null ? this.web + '/project/' + path + '/cicd/pipeline/' + hit.localId : null, finishedAt: asStr(hit.finishedAt),
+      webUrl: hit.localId != null ? this.web + '/project/' + path + '/ci-cd/pipeline/' + hit.localId : null, finishedAt: asStr(hit.finishedAt),
     };
   }
 

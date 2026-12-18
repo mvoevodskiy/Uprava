@@ -97,6 +97,8 @@ describe('event normalisation', () => {
     expect(normalizeGitflicEvent({ action: 'MERGE', project, merge_request: { local_id: 3 } })).toMatchObject({ kind: 'merge_request', action: 'merged' });
     expect(normalizeGitflicEvent({ action: 'PIPELINE_FAIL', project, pipeline: { local_id: 2, commit_id: SHA, ref: 'refs/heads/develop' } }))
       .toEqual({ kind: 'pipeline', status: 'failed', projectPath: 'mvoevodskiy/uprava', pipelineId: '2', sha: SHA, ref: 'develop', mrIid: null });
+    expect(normalizeGitflicEvent({ action: 'BRANCH_UPDATE', project, push: { before: 'a'.repeat(40), after: SHA, ref: 'refs/heads/feat/smoke' } }))
+      .toEqual({ kind: 'push', projectPath: 'mvoevodskiy/uprava', ref: 'feat/smoke', after: SHA });
     expect(normalizeGitflicEvent({ action: 'TEST_WEBHOOK', project_id: 'x' })).toEqual({ kind: 'test', projectPath: null });
     expect(normalizeGitflicEvent({ action: 'ISSUE_CREATE', project })).toMatchObject({ kind: 'other', name: 'ISSUE_CREATE' });
   });
