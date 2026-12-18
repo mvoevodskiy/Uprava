@@ -28,7 +28,7 @@
   "errors.validation": "Check the request fields",
   "errors.not_found": "Not found",
   "errors.timezone.invalid": "Unknown time zone",
-  "errors.provider.invalid_slug": "Slug: lowercase letters, digits and dashes, 2–48 chars",
+  "errors.provider.invalid_slug": "Internal code (slug): lowercase Latin letters, digits and hyphens only, 2–48 chars, no slashes (put paths like /v1/chat/completions in Base URL)",
   "errors.provider.invalid_name": "Provider name is required",
   "errors.provider.invalid_type": "Unknown provider type",
   "errors.provider.invalid_auth_mode": "Unknown auth mode",
@@ -362,7 +362,7 @@
   "ui.providers.secrets_title": "Keys are encrypted on the server",
   "ui.providers.secrets_hint": "Paste the API key itself into the “API key” field. On save the server encrypts it and puts it into the protected store. The key is never returned to or shown in the interface.",
   "ui.providers.name": "Name",
-  "ui.providers.slug": "Slug",
+  "ui.providers.slug": "Internal code (slug)",
   "ui.providers.type": "Type",
   "ui.providers.auth_mode": "Access",
   "ui.providers.model": "Model",
@@ -1077,5 +1077,6 @@
   "ui.providers.edit_title": "Edit “{name}”",
   "ui.providers.updated": "Provider “{name}” updated",
   "ui.providers.base_url_hint": "E.g. https://api.openai.com/v1 — no need to append /chat/completions, though a full endpoint URL is also accepted",
-  "ui.providers.api_key_keep_hint": "Leave empty to keep the currently stored encrypted key"
+  "ui.providers.api_key_keep_hint": "Leave empty to keep the currently stored encrypted key",
+  "ui.providers.slug_hint": "Short connection identifier: lowercase Latin letters, digits, and hyphens (e.g. lowrouter-grok). Leave empty to generate from the name."
 }

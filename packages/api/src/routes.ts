@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Context, Hono } from 'hono';
-import { SETTINGS, getDefinition, normalizeOpenAiBaseUrl, paramsHash, verifyTelegramInitData, verifyTotp, evaluateRatio, totp, type SettingValue } from '@uprava/core';
+import { SETTINGS, getDefinition, normalizeOpenAiBaseUrl, paramsHash, slugifyProviderName, verifyTelegramInitData, verifyTotp, evaluateRatio, totp, type SettingValue } from '@uprava/core';
 import * as D from '@uprava/db';
 import { DomainError, type Queryable } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
@@ -268,14 +268,25 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const b = await body(c);
     const i = providerInput(b);
     const apiKey = providerApiKey(b);
-    const slug = str(b.slug, 'slug');
+    const name = str(b.name, 'name');
+    const rawSlug = typeof b.slug === 'string' ? b.slug.trim() : '';
     const providerType = str(b.providerType, 'providerType');
     if (providerType === 'openai_compatible' && i.baseUrl) i.baseUrl = normalizeOpenAiBaseUrl(i.baseUrl);
-    // A pasted key replaces the manual secret reference: store the internal reference so validation and the api_key CHECK pass.
-    if (apiKey && !i.secretRef) i.secretRef = internalRef(slug);
     requireCompanyScope(a, i.companyId ?? null);
     const x = await db.tx(async (q) => {
-      let r = await D.createProvider(q, { ...i, slug, name: str(b.name, 'name'), providerType, authMode: apiKey ? 'api_key' : str(b.authMode, 'authMode') });
+      let slug = rawSlug;
+      if (!slug) {
+        const baseSlug = slugifyProviderName(name, providerType.replace(/_/g, '-'));
+        slug = baseSlug;
+        for (let n = 2; n <= 99; n++) {
+          const dup = await q.query('SELECT 1 FROM model_providers WHERE slug = $1', [slug]);
+          if (!dup.length) break;
+          slug = `${baseSlug.slice(0, 44)}-${n}`;
+        }
+      }
+      // A pasted key replaces the manual secret reference: store the internal reference so validation and the api_key CHECK pass.
+      const secretRef = apiKey && !i.secretRef ? internalRef(slug) : i.secretRef;
+      let r = await D.createProvider(q, { ...i, secretRef, slug, name, providerType, authMode: apiKey ? 'api_key' : str(b.authMode, 'authMode') });
       if (apiKey) r = await saveProviderKey(q, r, apiKey, i.secretRef);
       await audit(q, a, 'provider.create', 'model_provider', r.id, { companyId: r.company_id, payload: { ...providerAudit(r), directCredentialSaved: !!apiKey } });
       return r;

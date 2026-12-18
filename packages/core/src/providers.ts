@@ -95,3 +95,20 @@ export function resolveChatCompletionsUrl(baseUrl: string): string {
 export function resolveModelsUrl(baseUrl: string): string {
   return normalizeOpenAiBaseUrl(baseUrl) + '/models';
 }
+
+const RU_TRANSLIT: Record<string, string> = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y',
+  к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f',
+  х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
+};
+
+/** Generates a valid provider slug ([a-z0-9][a-z0-9-]{1,47}) from a display name (with Cyrillic transliteration). */
+export function slugifyProviderName(name: string, fallback = 'provider'): string {
+  const lowered = name.trim().toLowerCase();
+  let translit = '';
+  for (const ch of lowered) translit += RU_TRANSLIT[ch] ?? ch;
+  const cleaned = translit.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 42).replace(/-+$/g, '');
+  if (cleaned.length >= 2 && SLUG_RE.test(cleaned)) return cleaned;
+  if (cleaned.length === 1) return cleaned + '-1';
+  return fallback;
+}

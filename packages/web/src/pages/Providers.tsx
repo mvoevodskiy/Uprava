@@ -108,7 +108,7 @@ export function Providers() {
     const apiKey = f.apiKey.trim();
     setNotice(null);
     await api('POST', 'providers', {
-      slug: f.slug, name: f.name, providerType: f.providerType, authMode: apiKey ? 'api_key' : f.authMode, baseUrl: f.baseUrl || undefined, modelName: f.modelName || undefined,
+      slug: f.slug.trim() || undefined, name: f.name, providerType: f.providerType, authMode: apiKey ? 'api_key' : f.authMode, baseUrl: f.baseUrl || undefined, modelName: f.modelName || undefined,
       apiKey: apiKey || undefined, priority: Number(f.priority) || 100, companyId: f.companyId || undefined, extraParams: extra,
     });
     setF({ ...EMPTY }); if (apiKey) setNotice(t('ui.providers.key_saved')); list.reload();
@@ -189,7 +189,7 @@ export function Providers() {
       <Text type="supporting">{t('ui.providers.add_hint')}</Text>
       <Grid columns={3} gap={3} className="g-3">
         <Selector label={t('ui.providers.type')} value={f.providerType} onChange={(v: string) => setF({ ...f, providerType: v })} options={TYPES.map((x) => ({ value: x, label: t(`ui.provider_type.${x}`) }))} />
-        <TextInput label={t('ui.providers.slug')} value={f.slug} onChange={(v) => setF({ ...f, slug: v })} placeholder="grok-team-b" />
+        <TextInput label={t('ui.providers.slug')} value={f.slug} onChange={(v) => setF({ ...f, slug: v })} placeholder="lowrouter-grok" description={t('ui.providers.slug_hint')} isOptional />
         <TextInput label={t('ui.providers.name')} value={f.name} onChange={(v) => setF({ ...f, name: v })} />
         <Selector label={t('ui.providers.auth_mode')} value={f.apiKey.trim() ? 'api_key' : f.authMode} onChange={(v: string) => setF({ ...f, authMode: v })} options={AUTH.map((x) => ({ value: x, label: t(`ui.auth_mode.${x}`) }))} />
         <TextInput label={t('ui.providers.base_url')} value={f.baseUrl} onChange={(v) => setF({ ...f, baseUrl: v })} placeholder={f.providerType === 'openai_compatible' ? 'https://api.openai.com/v1' : 'https://llm.example.com/v1'} description={f.providerType === 'openai_compatible' ? t('ui.providers.base_url_hint') : undefined} />

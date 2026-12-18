@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalForge, findRawSecret, normalizeOpenAiBaseUrl, parseForgeBaseUrl, resolveChatCompletionsUrl, resolveModelsUrl, validateProvider } from '../src/index';
+import { canonicalForge, findRawSecret, normalizeOpenAiBaseUrl, parseForgeBaseUrl, resolveChatCompletionsUrl, resolveModelsUrl, slugifyProviderName, validateProvider } from '../src/index';
 
 describe('provider validation', () => {
   const base = { slug: 'grok-a', name: 'Grok', providerType: 'grok_build', authMode: 'subscription' };
@@ -36,5 +36,11 @@ describe('provider validation', () => {
       expect(resolveChatCompletionsUrl(raw)).toBe('https://api.lowrouter.ru/v1/chat/completions');
       expect(resolveModelsUrl(raw)).toBe('https://api.lowrouter.ru/v1/models');
     }
+  });
+  it('generates valid slugs from display names', () => {
+    expect(slugifyProviderName('Grok 4.7')).toBe('grok-4-7');
+    expect(slugifyProviderName('ЛоуРоутер Грок')).toBe('lourouter-grok');
+    expect(slugifyProviderName('   ')).toBe('provider');
+    expect(slugifyProviderName('A')).toBe('a-1');
   });
 });

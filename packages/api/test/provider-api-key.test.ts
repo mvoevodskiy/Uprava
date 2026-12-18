@@ -243,3 +243,22 @@ describe('provider URL normalization, full edit, and error details (T-23)', () =
     expect(r.text).not.toContain(KEY1);
   });
 });
+
+describe('optional slug auto-generation (T-23)', () => {
+  it('auto-generates a unique slug from name when slug is omitted or empty', async () => {
+    const r1 = await h.call('POST', '/api/v1/providers', {
+      token: owner,
+      body: { name: 'Grok 4.7', providerType: 'openai_compatible', authMode: 'api_key', baseUrl: 'https://api.lowrouter.ru/v1', modelName: 'grok-4.7', apiKey: KEY1 },
+    });
+    expect(r1.status).toBe(201);
+    expect(r1.json.slug).toBe('grok-4-7');
+    expect(r1.json.secretRef).toBe('vault://providers/grok-4-7');
+
+    const r2 = await h.call('POST', '/api/v1/providers', {
+      token: owner,
+      body: { slug: '  ', name: 'Grok 4.7', providerType: 'openai_compatible', authMode: 'api_key', baseUrl: 'https://api.lowrouter.ru/v1', modelName: 'grok-4.7', apiKey: KEY1 },
+    });
+    expect(r2.status).toBe(201);
+    expect(r2.json.slug).toBe('grok-4-7-2');
+  });
+});

@@ -28,7 +28,7 @@
   "errors.validation": "Проверьте поля запроса",
   "errors.not_found": "Не найдено",
   "errors.timezone.invalid": "Неизвестный часовой пояс",
-  "errors.provider.invalid_slug": "Код подключения: латиница, цифры и дефис, 2–48 символов",
+  "errors.provider.invalid_slug": "Внутренний код (slug): только строчные латинские буквы, цифры и дефис, 2–48 символов, без слешей (путь вроде /v1/chat/completions указывается в «Базовый URL»)",
   "errors.provider.invalid_name": "Укажите название подключения",
   "errors.provider.invalid_type": "Неизвестный тип провайдера",
   "errors.provider.invalid_auth_mode": "Неизвестный способ доступа",
@@ -362,7 +362,7 @@
   "ui.providers.secrets_title": "Ключи шифруются на сервере",
   "ui.providers.secrets_hint": "Вставьте сам API-ключ в поле «API-ключ». При сохранении сервер шифрует его и кладёт в защищённое хранилище. Обратно в интерфейс ключ никогда не передаётся и не показывается.",
   "ui.providers.name": "Название",
-  "ui.providers.slug": "Код",
+  "ui.providers.slug": "Внутренний код (slug)",
   "ui.providers.type": "Тип",
   "ui.providers.auth_mode": "Доступ",
   "ui.providers.model": "Модель",
@@ -1077,5 +1077,6 @@
   "ui.providers.edit_title": "Редактирование «{name}»",
   "ui.providers.updated": "Подключение «{name}» обновлено",
   "ui.providers.base_url_hint": "Например, https://api.openai.com/v1 — дописывать /chat/completions не нужно, но система примет и полный адрес",
-  "ui.providers.api_key_keep_hint": "Оставьте пустым, чтобы сохранить текущий зашифрованный ключ"
+  "ui.providers.api_key_keep_hint": "Оставьте пустым, чтобы сохранить текущий зашифрованный ключ",
+  "ui.providers.slug_hint": "Короткое имя подключения: латинские буквы, цифры и дефис (например, lowrouter-grok). Можно оставить пустым — сгенерируется из названия."
 }
