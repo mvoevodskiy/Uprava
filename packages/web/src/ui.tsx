@@ -67,7 +67,7 @@ export function ErrorBanner({ error }: { error: ApiError | null | undefined }) {
   return <Banner status="error" title={error.message || t('ui.error.generic')} description={<Text type="code" color="secondary">{error.code}</Text>} />;
 }
 
-export function Loading() { return <HStack hAlign="center" padding={6}><Spinner size="sm" /></HStack>; }
+export function Loading() { return <HStack hAlign="center" padding={6}><Spinner size="sm" aria-hidden /></HStack>; }
 
 export function PageHead({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return <HStack hAlign="between" vAlign="center" gap={3} paddingBlockEnd={4} className="page-head">

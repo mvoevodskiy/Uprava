@@ -286,7 +286,10 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
 
   app.get('/api/v1/initiatives', async (c) => {
     const companyId = c.req.query('companyId'); if (companyId) canRead(c.get('actor'), companyId);
-    return c.json({ items: await db.query('SELECT * FROM initiatives WHERE ($1::uuid IS NULL OR company_id = $1) ORDER BY created_at', [companyId ?? null]) });
+    // Initiatives of archived companies are hidden unless explicitly requested.
+    const includeArchived = c.req.query('includeArchived') === 'true';
+    return c.json({ items: await db.query(`SELECT i.* FROM initiatives i JOIN companies co ON co.id = i.company_id
+      WHERE ($1::uuid IS NULL OR i.company_id = $1) AND ($2::boolean OR co.archived_at IS NULL) ORDER BY i.created_at`, [companyId ?? null, includeArchived]) });
   });
   app.post('/api/v1/initiatives', async (c) => {
     const a = c.get('actor'); requireOwner(a);
@@ -305,7 +308,12 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   app.get('/api/v1/agents', async (c) => {
     const a = c.get('actor'); const companyId = c.req.query('companyId'); if (companyId) canRead(a, companyId);
     const items = (await D.listAgents(db, companyId)) as HeartbeatAgentRow[];
-    const visible = seesAll(a) ? items : items.filter((x) => (a.readable ?? [a.companyId]).includes(x.company_id));
+    let visible = seesAll(a) ? items : items.filter((x) => (a.readable ?? [a.companyId]).includes(x.company_id));
+    // Agents of archived companies are hidden unless explicitly requested.
+    if (c.req.query('includeArchived') !== 'true') {
+      const archived = new Set((await db.query<{ id: string }>('SELECT id FROM companies WHERE archived_at IS NOT NULL')).map((x) => x.id));
+      visible = visible.filter((x) => !archived.has(x.company_id));
+    }
     return c.json({ items: visible.map((x) => ({ ...x, ...heartbeatView(x) })) });
   });
   app.post('/api/v1/agents', async (c) => {
@@ -661,7 +669,9 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   // ── treasury ──
   app.get('/api/v1/treasury/balances', async (c) => {
     const a = c.get('actor');
-    const items = await D.balances(db, deps.holdingId);
+    const all = await D.balances(db, deps.holdingId);
+    // Zero sub-accounts of archived companies are hidden; non-zero ones stay and are flagged as archived.
+    const items = c.req.query('includeArchived') === 'true' ? all : all.filter((x) => !(x.company_archived && Number(x.balance_minor) === 0));
     return c.json({ items: seesAll(a) ? items : items.filter((x) => x.company_id && (a.readable ?? [a.companyId]).includes(x.company_id)), balanced: await D.bookIsBalanced(db) });
   });
   app.get('/api/v1/treasury/ledger', async (c) => {

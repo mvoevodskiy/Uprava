@@ -74,3 +74,12 @@ export function mutationDenied(a: Actor, method: string, path: string): boolean 
   if (role === 'auditor') return true;
   return !roleAllows(role, method, path);
 }
+
+/** Reads the accountant role may not perform: forge routes and repository merge requests. */
+export function readDenied(a: Actor, method: string, path: string): boolean {
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  const role = a.role ?? (a.kind === 'owner' ? 'owner' : 'auditor');
+  if (role !== 'accountant') return false;
+  return /^\/api\/v1\/forge(\/|$)/.test(path) || /^\/api\/v1\/forges$/.test(path)
+    || /^\/api\/v1\/repos\/[^/]+\/(merge-requests|merges|forge)(\/|$)/.test(path);
+}

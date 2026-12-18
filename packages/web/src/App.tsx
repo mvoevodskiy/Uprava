@@ -9,6 +9,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Card } from '@astryxdesign/core/Card';
+import { Badge } from '@astryxdesign/core/Badge';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { LayoutDashboard, Inbox, Building2, Wallet, Settings2, Languages, ScrollText, Landmark, Banknote, Cpu, Users, ShieldCheck, LogOut, Moon, Sun, Menu } from 'lucide-react';
 import { kabinetTheme } from './theme/kabinet.js';
@@ -121,7 +122,7 @@ function Tools({ mode, setMode, onLogout, tz = true, signedIn }: { mode: 'light'
 function TopBar({ tools }: { tools: JSX.Element }) {
   const { t } = useI18n();
   return <App.Consumer>{(c) => <HStack hAlign="between" vAlign="center" paddingBlockEnd={5}>
-    <Text type="label" color="secondary">{c?.me.holdingName || t('ui.app.holding')} · {c?.me.displayName} · {c && t('ui.role.' + roleOf(c.me))}</Text>
+    <HStack gap={2} vAlign="center"><Text type="label" color="secondary">{c?.me.holdingName || t('ui.app.holding')} · {c?.me.displayName} · {c && t('ui.role.' + roleOf(c.me))}</Text>{c && roleOf(c.me) === 'auditor' && <Badge label={t('ui.role.read_only')} data-testid="readonly-badge" />}</HStack>
     {tools}
   </HStack>}</App.Consumer>;
 }

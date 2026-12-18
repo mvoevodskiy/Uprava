@@ -11,11 +11,11 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { ErrorBanner, PageHead, StatusBadge, useAction, useApp, useLoad , useFmtDate } from '../ui';
+import { ErrorBanner, PageHead, StatusBadge, isOwnerRole, useAction, useApp, useLoad , useFmtDate } from '../ui';
 
 export function Dictionaries() {
   const fmtDate = useFmtDate();
-  const { t, locale } = useI18n(); const { isOwner } = useApp();
+  const { t, locale } = useI18n(); const { me } = useApp(); const isOwner = isOwnerRole(me);
   const langs = useLoad<{ items: any[]; portalDefault: string }>('i18n/languages');
   const [loc, setLoc] = useState('en');
   const [status, setStatus] = useState('draft');
@@ -49,21 +49,21 @@ export function Dictionaries() {
       { key: 'm', header: t('ui.dict.message'), width: proportional(1.6), renderCell: (e: any) => <VStack gap={0}><Text type="body">{e.message}</Text>{e.approved_message && e.approved_message !== e.message && <Text type="supporting">{t('ui.dict.shown_now')}: {e.approved_message}</Text>}</VStack> },
       { key: 's', header: t('ui.dict.status'), width: pixel(120), renderCell: (e: any) => <StatusBadge status={e.status} /> },
       { key: 'x', header: '', width: pixel(220), renderCell: (e: any) => <HStack gap={1}>
-        <Button label={t('ui.common.edit')} size="sm" variant="ghost" onClick={() => setDraft({ key: e.key, message: e.message })} />
+        {isOwner && <Button label={t('ui.common.edit')} size="sm" variant="ghost" onClick={() => setDraft({ key: e.key, message: e.message })} />}
         {isOwner && e.status === 'draft' && <><Button label={t('ui.dict.approve')} size="sm" variant="primary" onClick={() => void decide(e.key, true)} /><Button label={t('ui.dict.reject')} size="sm" variant="secondary" onClick={() => void decide(e.key, false)} /></>}
       </HStack> },
     ]} /></Card>
     <Grid columns={2} gap={4} className="g-2">
-      <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.dict.draft_title')}</Heading><Text type="supporting">{t('ui.dict.draft_hint')}</Text>
+      {isOwner && (<Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.dict.draft_title')}</Heading><Text type="supporting">{t('ui.dict.draft_hint')}</Text>
         <TextInput label={t('ui.dict.key')} value={draft.key} onChange={(v) => setDraft({ ...draft, key: v })} />
         <TextArea label={t('ui.dict.message')} value={draft.message} onChange={(v: string) => setDraft({ ...draft, message: v })} />
         <HStack hAlign="end"><Button label={t('ui.dict.save_draft')} variant="primary" onClick={() => void act.run(async () => { await api('PUT', `i18n/entries/${loc}/${draft.key}`, { message: draft.message }); setStatus('draft'); reload(); })} /></HStack>
-      </VStack></Card>
+      </VStack></Card>)}
       <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.dict.exchange')}</Heading>
         <Selector label={t('ui.dict.format')} value={fmt} onChange={(v: string) => setFmt(v)} options={[{ value: 'json', label: 'JSON (ICU)' }, { value: 'csv', label: 'CSV' }, { value: 'xliff', label: 'XLIFF' }]} />
         <Button label={t('ui.dict.export')} variant="secondary" onClick={() => void exportFile()} />
-        <TextArea label={t('ui.dict.import')} value={imp} onChange={(v: string) => setImp(v)} description={t('ui.dict.import_hint')} />
-        <Button label={t('ui.dict.import_btn')} variant="secondary" onClick={() => void act.run(async () => { const r = await api('POST', `i18n/import?format=${fmt}`, undefined, { raw: imp }); setMsg(t('ui.dict.imported', { count: r.drafted })); reload(); })} />
+        {isOwner && (<TextArea label={t('ui.dict.import')} value={imp} onChange={(v: string) => setImp(v)} description={t('ui.dict.import_hint')} />)}
+        {isOwner && (<Button label={t('ui.dict.import_btn')} variant="secondary" onClick={() => void act.run(async () => { const r = await api('POST', `i18n/import?format=${fmt}`, undefined, { raw: imp }); setMsg(t('ui.dict.imported', { count: r.drafted })); reload(); })} />)}
         {msg && <Banner status="success" title={msg} />}
       </VStack></Card>
     </Grid>

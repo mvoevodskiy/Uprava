@@ -57,7 +57,7 @@ export function Treasury() {
   return <VStack gap={4}>
     <PageHead title={t('ui.treasury.title')} subtitle={t('ui.treasury.subtitle')} actions={bal.data && <Badge label={bal.data.balanced ? t('ui.treasury.balanced') : t('ui.treasury.unbalanced')} variant={bal.data.balanced ? 'success' : 'error'} />} />
     <Card padding={0}><Table idKey="id" data={bal.data?.items ?? []} columns={[
-      { key: 'n', header: t('ui.treasury.account'), width: proportional(1.4), renderCell: (b: any) => <VStack gap={0}><Text type="label">{accName(b)}</Text><Text type="supporting">{t(`ui.account.${b.kind}`)}</Text></VStack> },
+      { key: 'n', header: t('ui.treasury.account'), width: proportional(1.4), renderCell: (b: any) => <VStack gap={0}><HStack gap={2} vAlign="center"><Text type="label">{accName(b)}</Text>{b.company_archived && <Badge label={t('ui.companies.archived')} variant="warning" />}</HStack><Text type="supporting">{t(`ui.account.${b.kind}`)}</Text></VStack> },
       { key: 'b', header: t('ui.treasury.balance'), width: pixel(200), align: 'end', renderCell: (b: any) => <Text type="label">{money(b.balance_minor)}</Text> },
     ]} /></Card>
     {owner && <PayoutCard ledger={ledger.data?.items ?? []} elig={elig} onCheck={checkPayout} busy={act.busy} fmtDate={fmtDate} />}

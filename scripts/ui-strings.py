@@ -2,14 +2,14 @@
 import json, re, pathlib, sys
 S = {
  'ui.app.holding': ('Холдинг «Вега»', 'Vega holding'),
- 'ui.role.owner': ('Владелец', 'Owner'), 'ui.role.observer': ('Наблюдатель', 'Observer'),
+ 'ui.role.read_only': ('Только чтение', 'Read-only'), 'ui.role.owner': ('Владелец', 'Owner'), 'ui.role.observer': ('Наблюдатель', 'Observer'),
  'ui.nav.main': ('Главное', 'Main'), 'ui.nav.manage': ('Управление', 'Governance'), 'ui.nav.more': ('Ещё', 'More'),
  'ui.nav.overview': ('Обзор холдинга', 'Holding overview'), 'ui.nav.decisions': ('Решения', 'Decisions'), 'ui.nav.companies': ('Компании', 'Companies'),
  'ui.nav.treasury': ('Касса', 'Treasury'), 'ui.nav.constitution': ('Конституция и рубильники', 'Constitution & switches'), 'ui.nav.settings': ('Настройки системы', 'System settings'),
  'ui.nav.dictionaries': ('Словари', 'Dictionaries'), 'ui.nav.audit': ('Аудит и прогоны', 'Audit & runs'),
  'ui.top.language': ('Язык', 'Language'), 'ui.top.dark': ('Тёмная тема', 'Dark theme'), 'ui.top.light': ('Светлая тема', 'Light theme'), 'ui.top.logout': ('Выйти', 'Sign out'),
  'ui.login.title': ('Вход в кабинет', 'Sign in to the cabinet'), 'ui.login.title_mini': ('Управа в Telegram', 'Uprava in Telegram'),
- 'ui.login.subtitle': ('Сессия действует 12 часов', 'The session lasts 12 hours'), 'ui.login.account': ('Учётная запись', 'Account'),
+ 'ui.login.subtitle': ('Сессия сохраняется в браузере до выхода или истечения срока', 'The session stays in this browser until you sign out or it expires'), 'ui.login.account': ('Учётная запись', 'Account'),
  'ui.login.person_id': ('ID пользователя', 'User ID'), 'ui.login.password': ('Пароль', 'Password'), 'ui.login.submit': ('Войти', 'Sign in'),
  'ui.login.demo_hint': ('Локальная разработка: пароль владельца «{owner}», наблюдателя «{observer}»', 'Local development: owner password “{owner}”, observer “{observer}”'),
  'ui.error.generic': ('Что-то пошло не так', 'Something went wrong'),

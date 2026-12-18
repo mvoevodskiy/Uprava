@@ -3,7 +3,7 @@ import { BankError } from '@uprava/bank';
 import { ImportError } from '@uprava/bank-import';
 import { ForgeError } from '@uprava/forge';
 import { DomainError, findSession, getAgent, getPerson, readableCompanyIds, effectiveRole } from '@uprava/db';
-import { mutationDenied, roleAllows } from './rbac';
+import { mutationDenied, readDenied, roleAllows } from './rbac';
 import type { Actor, Deps, Env } from './context';
 import { registerRoutes, registerUiRoutes } from './routes';
 import { registerTeamRoutes } from './team-routes';
@@ -103,6 +103,7 @@ export function createApp(depsIn: Deps, opts: AppOptions = {}) {
     // RBAC: non-owner roles are limited by role; auditors are read-only everywhere except personal settings.
     if (actor.kind === 'observer') {
       const role = actor.role ?? 'auditor';
+      if (readDenied(actor, c.req.method, c.req.path)) throw new DomainError('auth.role_forbidden', 403);
       if (mutationDenied(actor, c.req.method, c.req.path)) throw new DomainError(role === 'auditor' ? 'auth.read_only' : 'auth.role_forbidden', 403);
       actor.delegated = !actor.legacyObserver && roleAllows(role, c.req.method, c.req.path);
     }

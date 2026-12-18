@@ -256,3 +256,28 @@ describe('mail status and constitution', () => {
     expect((await h.call('GET', '/api/v1/constitution', { token: owner })).json.current.id).toBe(v2.json.id);
   });
 });
+
+describe('archived companies and accountant forge reads (stage 3B)', () => {
+  it('hides initiatives and agents of an archived company unless includeArchived=true', async () => {
+    const co = (await h.call('POST', '/api/v1/companies', { token: owner, body: { slug: 'archived-co', name: 'Архивная', monthlyBudgetMinor: 10_000_00 } })).json.id;
+    const ini = await h.call('POST', '/api/v1/initiatives', { token: owner, body: { companyId: co, type: 'INTERNAL_CAPABILITY', title: 'Инициатива архивной компании' } });
+    const ag = await h.call('POST', '/api/v1/agents', { token: owner, body: { companyId: co, roleKey: 'commercial_director', displayName: 'Агент архивной компании' } });
+    expect(ini.status).toBe(201); expect(ag.status).toBe(201);
+    expect((await h.call('PATCH', '/api/v1/companies/' + co, { token: owner, body: { archived: true } })).status).toBe(200);
+    const ids = (r: any) => r.json.items.map((x: any) => x.id);
+    expect(ids(await h.call('GET', '/api/v1/initiatives', { token: owner }))).not.toContain(ini.json.id);
+    expect(ids(await h.call('GET', '/api/v1/agents', { token: owner }))).not.toContain(ag.json.id);
+    expect(ids(await h.call('GET', '/api/v1/initiatives?includeArchived=true', { token: owner }))).toContain(ini.json.id);
+    expect(ids(await h.call('GET', '/api/v1/agents?includeArchived=true', { token: owner }))).toContain(ag.json.id);
+  });
+
+  it('accountant gets 403 on forge reads', async () => {
+    const repo = (await h.call('POST', '/api/v1/repos', { token: owner, body: { companyId, name: 'rbac-repo', sshUrl: 'git@gitflic.ru:mvoevodskiy/rbac.git' } })).json.id;
+    for (const p of ['/api/v1/forges', `/api/v1/repos/${repo}/merge-requests`]) {
+      const r = await h.call('GET', p, { token: tokens.accountant });
+      expect(r.status).toBe(403);
+      expect(r.json.error.code).toBe('auth.role_forbidden');
+      expect((await h.call('GET', p, { token: owner })).status).not.toBe(403);
+    }
+  });
+});

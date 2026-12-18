@@ -155,12 +155,12 @@ function Repos({ companies }: { companies: any[] }) {
   const selfHosted = f.hosting.endsWith('_self_hosted');
   const coName = (id: string) => companies.find((c) => c.id === id)?.name ?? '—';
   return <VStack gap={4}>
-    <Card padding={0}><Table idKey="id" data={repos.data?.items ?? []} columns={[
+    {repos.loading ? <Loading /> : <Card padding={0}><Table idKey="id" data={repos.data?.items ?? []} columns={[
       { key: 'name', header: t('ui.repos.name'), width: proportional(1), renderCell: (r: any) => <VStack gap={0}><Text type="label">{r.name}</Text><Text type="supporting">{coName(r.company_id)}</Text></VStack> },
       { key: 'hosting', header: t('ui.repos.hosting'), width: pixel(200), renderCell: (r: any) => <VStack gap={0}><Badge label={t(`ui.hosting.${r.hosting}`)} />{r.forge_base_url && <Text type="supporting">{r.forge_base_url}</Text>}</VStack> },
       { key: 'ssh', header: 'SSH', width: proportional(2), renderCell: (r: any) => <Text type="code">{r.ssh_url}</Text> },
       { key: 'forge', header: t('ui.repos.forge'), width: pixel(160), renderCell: (r: any) => r.hosting !== 'github' ? <Button label={r.forge_project_path ?? t('ui.common.open')} size="sm" variant="ghost" onClick={() => setSel(r.id)} /> : <Text type="supporting">—</Text> },
-    ]} /></Card>
+    ]} /></Card>}
     {sel && <ForgePanel repoId={sel} />}
     {isOwner && <Card padding={5}><VStack gap={3}>
       <HStack hAlign="between"><Heading level={3}>{t('ui.repos.add')}</Heading><SettingLink k="repo.hosting.default" /></HStack>
@@ -250,7 +250,7 @@ function Agents({ companies }: { companies: any[] }) {
   return <VStack gap={4}>
     {killed && <Banner status="warning" title={t('ui.agents.kill_done', { name: killed.name, status: t('ui.agent_status.' + killed.status), count: killed.revokedTokens })} />}
     <ErrorBanner error={act.error} />
-    <Card padding={0}><Table idKey="id" data={agents.data?.items ?? []} columns={[
+    {agents.loading ? <Loading /> : <Card padding={0}><Table idKey="id" data={agents.data?.items ?? []} columns={[
       { key: 'n', header: t('ui.agents.name'), width: proportional(1.4), renderCell: (a: any) => <Text type="label">{a.display_name}</Text> },
       { key: 'r', header: t('ui.agents.role'), width: proportional(1), renderCell: (a: any) => <Text type="code">{a.role_key}</Text> },
       { key: 'c', header: t('ui.common.company'), width: proportional(1), renderCell: (a: any) => <Text type="body">{coName(a.company_id)}</Text> },
@@ -260,7 +260,7 @@ function Agents({ companies }: { companies: any[] }) {
         <Button label={t('ui.agents.providers')} size="sm" variant="secondary" onClick={() => setPanel(panel?.id === a.id && panel?.kind === 'providers' ? null : { id: a.id, kind: 'providers' })} data-testid={`providers-${a.id}`} />
         {a.status !== 'terminated' && <Button label={t('ui.agents.kill')} size="sm" variant="destructive" onClick={() => { setKillMode('pause'); setPanel({ id: a.id, kind: 'kill' }); }} data-testid={`kill-${a.id}`} />}
       </HStack> }] : []),
-    ]} /></Card>
+    ]} /></Card>}
     {manage && sel && panel?.kind === 'providers' && <Card padding={5}><VStack gap={3}>
       <HStack hAlign="between" vAlign="center"><Heading level={3}>{t('ui.agents.providers_title', { name: sel.display_name })}</Heading><Button label={t('ui.common.close')} size="sm" variant="ghost" onClick={() => setPanel(null)} /></HStack>
       <Text type="supporting">{t('ui.agents.providers_hint')}</Text>

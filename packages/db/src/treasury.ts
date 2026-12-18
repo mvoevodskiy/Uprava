@@ -62,9 +62,10 @@ export async function assertCovers(q: Queryable, accountId: string, debitMinor: 
 }
 
 export const balances = (q: Queryable, holdingId: string) =>
-  q.query<{ id: string; kind: AccountKind; company_id: string | null; name: string; balance_minor: number }>(`
-    SELECT a.id, a.kind, a.company_id, a.name, coalesce(sum(e.amount_minor),0)::bigint AS balance_minor
-      FROM treasury_accounts a LEFT JOIN ledger_entries e ON e.account_id = a.id
+  q.query<{ id: string; kind: AccountKind; company_id: string | null; name: string; balance_minor: number; company_archived: boolean }>(`
+    SELECT a.id, a.kind, a.company_id, a.name, coalesce(sum(e.amount_minor),0)::bigint AS balance_minor,
+           coalesce(bool_or(c.archived_at IS NOT NULL), false) AS company_archived
+      FROM treasury_accounts a LEFT JOIN ledger_entries e ON e.account_id = a.id LEFT JOIN companies c ON c.id = a.company_id
      WHERE a.holding_id = $1 GROUP BY a.id ORDER BY a.kind, a.name`, [holdingId]);
 
 export const ledger = (q: Queryable, f: { companyId?: string; limit?: number } = {}) =>
