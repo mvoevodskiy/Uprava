@@ -17,6 +17,7 @@
 ## 2. Проверка здоровья за 10 секунд
 
 - **Управа (`.210`):** `curl -sS http://192.168.33.210/ready` -> `{"ok":true,"checks":{"db":true,"opa":true,"execution":true}}`
+- **Техническая публикация Управы:** `https://uprava-dev.mp.aaa0.ru` -> внешний TLS-прокси (nginx) -> `http://192.168.33.210:3100` (Caddy `web`, та же маршрутизация, что на `:80`: веб-интерфейс, `/api/*`, `/health`, `/ready`; `/metrics` на `:3100` всегда `404`). Проверка: `curl -sS https://uprava-dev.mp.aaa0.ru/ready` -> `200`. Порт `:3100` публикуется в `deploy/core/docker-compose.yml` только на `192.168.33.210`; LAN-вход `http://192.168.33.210/` (`:80`) и вебхуки GitFlic с `.215` продолжают работать через `:80`. Внешний прокси приходит с публичного адреса, поэтому Caddy не доверяет его `X-Forwarded-For`, и API видит адресом клиента адрес прокси; IP-allowlist вебхуков (`192.168.33.215`) через домен не проходит — вебхуки GitFlic принимаются только по LAN `:80`. Ответы через домен несут `Strict-Transport-Security` (по `X-Forwarded-Proto: https`), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`.
 - **Prometheus (`.214`):** `http://192.168.33.214:9090/targets` — все 10 целей должны быть `UP`; `http://192.168.33.214:9090/alerts` — 0 активных критичных алертов.
 - **Grafana (`.214`):** `http://192.168.33.214:3000` -> дашборд **«Управа — обзор»** и Explore -> Loki.
 - **GitFlic (`.215`):** `http://192.168.33.215:8080` (SSH `:2222`).
@@ -30,6 +31,7 @@ docker compose build api web
 docker compose run --rm migrate
 docker compose up -d api web opa
 curl -fsS http://192.168.33.210/ready
+curl -fsS https://uprava-dev.mp.aaa0.ru/ready
 ```
 
 ## 4. Бэкапы и восстановление PostgreSQL (`.211`)

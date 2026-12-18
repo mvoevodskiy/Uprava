@@ -1,40 +1,40 @@
 # uprava-core reverse proxy. UPRAVA_SITE=:80 — plain HTTP inside the LAN (default).
 # UPRAVA_SITE=uprava.example.lan with UPRAVA_TLS="tls internal" — HTTPS with Caddy's own CA.
+# :3100 — plain HTTP entry for the external TLS reverse proxy of the technical publication:
+#   https://uprava-dev.mp.aaa0.ru -> http://192.168.33.210:3100 (same routes as :80, except /metrics).
 {
 	admin 127.0.0.1:2019
 	servers {
+		# The external reverse proxy (private LAN address) may pass the real client data in X-Forwarded-*.
 		trusted_proxies static private_ranges
 	}
 }
 
-{$UPRAVA_SITE::80} {
-	{$UPRAVA_TLS}
-
+(uprava_common) {
 	encode zstd gzip
+
+	# HSTS only when the client reached Uprava over HTTPS (external proxy sets X-Forwarded-Proto: https).
+	@external_https header X-Forwarded-Proto https
+	header @external_https Strict-Transport-Security "max-age=31536000"
 
 	header {
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy same-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Cross-Origin-Opener-Policy same-origin
 		-Server
 	}
 
 	request_body {
 		max_size 60MB
 	}
+}
 
-	# Only Prometheus on uprava-observe may read /metrics; everyone else gets 404.
-	@metrics path /metrics /metrics/*
-	handle @metrics {
-		@observe remote_ip {$METRICS_SCRAPE_IP:192.168.33.214}
-		handle @observe {
-			reverse_proxy api:3100
-		}
-		respond 404
-	}
-
+(uprava_app) {
 	@api path /api/* /health /ready
 	handle @api {
+		# X-Forwarded-For / -Proto / -Host: from a trusted proxy they are passed on, otherwise Caddy sets them.
 		reverse_proxy api:3100
 	}
 
@@ -50,4 +50,33 @@
 		output stdout
 		format json
 	}
+}
+
+{$UPRAVA_SITE::80} {
+	{$UPRAVA_TLS}
+	import uprava_common
+
+	# Only Prometheus on uprava-observe may read /metrics; everyone else gets 404.
+	@metrics path /metrics /metrics/*
+	handle @metrics {
+		@observe remote_ip {$METRICS_SCRAPE_IP:192.168.33.214}
+		handle @observe {
+			reverse_proxy api:3100
+		}
+		respond 404
+	}
+
+	import uprava_app
+}
+
+:3100 {
+	import uprava_common
+
+	# /metrics is never exposed through the public entry.
+	@metrics path /metrics /metrics/*
+	handle @metrics {
+		respond 404
+	}
+
+	import uprava_app
 }

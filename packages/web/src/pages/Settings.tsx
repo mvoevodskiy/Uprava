@@ -145,5 +145,38 @@ function TelegramTab() {
         <Button label={t('ui.telegram.register_webhook')} size="sm" variant="secondary" isDisabled={!canRegisterWebhook(s) || act.busy} onClick={() => void act.run(async () => { setRes({ webhook: await api('POST', 'telegram/webhook/setup') }); st.reload(); })} data-testid="telegram-webhook" />
       </HStack>
     </VStack></Card>}
+    <DigestCard />
   </VStack>;
+}
+
+interface DigestPreview {
+  configured: boolean;
+  schedule: { digestEnabled: boolean; digestTimes: string[]; blockersEnabled: boolean; blockerRepeatSeconds: number; timeZone: string };
+  digest: { text: string; blockers: Array<{ key: string; text: string }> };
+  recent: Array<{ id: string; kind: string; trigger: string; status: string; created_at: string }>;
+}
+
+/** Holding digest (ROADMAP 6.3): preview built from the live DB and manual send to the owner chat. */
+function DigestCard() {
+  const { t } = useI18n(); const fmtDate = useFmtDate();
+  const act = useAction();
+  const [pv, setPv] = useState<DigestPreview | null>(null);
+  const [sent, setSent] = useState<{ status: string } | null>(null);
+  const on = (b: boolean) => t(b ? 'ui.telegram.digest_on' : 'ui.telegram.digest_off');
+  return <Card padding={4}><VStack gap={2}>
+    <Heading level={3}>{t('ui.telegram.digest_title')}</Heading>
+    <Text type="supporting">{t('ui.telegram.digest_hint')}</Text>
+    <ErrorBanner error={act.error} />
+    <HStack gap={2}>
+      <Button label={t('ui.telegram.digest_preview')} size="sm" variant="secondary" isDisabled={act.busy} onClick={() => void act.run(async () => { setPv(await api('GET', 'telegram/digest/preview')); })} data-testid="digest-preview" />
+      <Button label={t('ui.telegram.digest_send')} size="sm" variant="primary" isDisabled={act.busy} onClick={() => void act.run(async () => { const r = await api('POST', 'telegram/digest/send'); setSent(r); setPv(await api('GET', 'telegram/digest/preview')); })} data-testid="digest-send" />
+    </HStack>
+    {sent && <Banner status="info" title={t('ui.telegram.digest_result', { status: sent.status })} />}
+    {pv && <VStack gap={1}>
+      <Text type="supporting">{t('ui.telegram.digest_schedule', { times: pv.schedule.digestTimes.join(', '), tz: pv.schedule.timeZone, digest: on(pv.schedule.digestEnabled), blockers: on(pv.schedule.blockersEnabled) })}</Text>
+      <Text type="supporting">{t('ui.telegram.digest_blockers', { count: pv.digest.blockers.length })}</Text>
+      <pre data-testid="digest-text" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{pv.digest.text}</pre>
+      {pv.recent.length > 0 && <Text type="supporting">{t('ui.telegram.digest_recent')}: {pv.recent.slice(0, 5).map((n) => n.kind + '/' + n.status + ' ' + fmtDate(n.created_at)).join(' · ')}</Text>}
+    </VStack>}
+  </VStack></Card>;
 }

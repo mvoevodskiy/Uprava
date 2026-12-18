@@ -125,6 +125,8 @@ services:
     ports:
       - "${CORE_BIND_IP:-192.168.33.210}:80:80"
       - "${CORE_BIND_IP:-192.168.33.210}:443:443"
+      # Technical publication: external TLS proxy https://uprava-dev.mp.aaa0.ru -> http://192.168.33.210:3100 (Caddy, plain HTTP).
+      - "${CORE_BIND_IP:-192.168.33.210}:3100:3100"
     volumes:
       - caddy_data:/data
       - caddy_config:/config

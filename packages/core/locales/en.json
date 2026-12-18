@@ -698,5 +698,15 @@
   "errors.agent.not_active": "Agent is not active (paused or terminated)",
   "errors.heartbeat.overlap": "The agent already has an active run",
   "errors.heartbeat.budget_exceeded": "Run rejected: budget exhausted",
-  "errors.heartbeat.runtime_error": "The execution runtime rejected the run"
+  "errors.heartbeat.runtime_error": "The execution runtime rejected the run",
+  "ui.telegram.digest_title": "Holding digest",
+  "ui.telegram.digest_hint": "Summary of companies, open cards, agent runs, budget and the latest bank reconciliation. Delivery times are set by digest.times.",
+  "ui.telegram.digest_preview": "Preview digest",
+  "ui.telegram.digest_send": "Build and send",
+  "ui.telegram.digest_schedule": "Schedule: {times} ({tz}); digest {digest}, blockers {blockers}",
+  "ui.telegram.digest_on": "enabled",
+  "ui.telegram.digest_off": "disabled",
+  "ui.telegram.digest_result": "Send result: {status}",
+  "ui.telegram.digest_blockers": "Critical blockers: {count}",
+  "ui.telegram.digest_recent": "Recent notifications"
 }

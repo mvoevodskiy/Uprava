@@ -105,6 +105,9 @@ export const SETTINGS: readonly SettingDefinition[] = [
   // Уведомления (Δ8.8)
   def('notify', 'digest.times', 'time_list', ['09:00', '18:00']),
   def('notify', 'telegram.notify.cards', 'bool', true),
+  def('notify', 'telegram.digest.enabled', 'bool', true),
+  def('notify', 'telegram.blockers.enabled', 'bool', true),
+  def('notify', 'telegram.blockers.repeat', 'duration_s', 6 * H, { min: 300, max: 7 * D }),
   def('notify', 'quiet.hours', 'time_range', { start: '23:00', end: '08:00' }, { scope: 'user', nullable: true }),
   // Подписки и раннеры
   def('subs', 'runner.parallel', 'int', 3, { min: 1, max: 16 }),

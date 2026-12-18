@@ -699,5 +699,15 @@
   "errors.agent.not_active": "Агент не активен (на паузе или завершён)",
   "errors.heartbeat.overlap": "У агента уже есть активный прогон",
   "errors.heartbeat.budget_exceeded": "Запуск отклонён: бюджет исчерпан",
-  "errors.heartbeat.runtime_error": "Среда исполнения отклонила запуск"
+  "errors.heartbeat.runtime_error": "Среда исполнения отклонила запуск",
+  "ui.telegram.digest_title": "Дайджест холдинга",
+  "ui.telegram.digest_hint": "Сводка по компаниям, открытым карточкам, прогонам агентов, бюджету и последней банковской сверке. Время рассылки задаётся настройкой digest.times.",
+  "ui.telegram.digest_preview": "Предпросмотр дайджеста",
+  "ui.telegram.digest_send": "Сформировать и отправить",
+  "ui.telegram.digest_schedule": "Расписание: {times} ({tz}); дайджест {digest}, блокеры {blockers}",
+  "ui.telegram.digest_on": "включён",
+  "ui.telegram.digest_off": "выключен",
+  "ui.telegram.digest_result": "Результат отправки: {status}",
+  "ui.telegram.digest_blockers": "Критических блокеров: {count}",
+  "ui.telegram.digest_recent": "Последние уведомления"
 }

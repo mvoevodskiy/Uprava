@@ -23,6 +23,7 @@ import { logEvent } from './metrics';
 import { createTelegramService, telegramConfigFromEnv } from './telegram';
 import { HeartbeatScheduler } from './heartbeat';
 import { BankReconciliationScheduler, reconciliationConfigFromEnv } from './reconciliation';
+import { DigestScheduler } from './digest';
 
 const env = process.env;
 const devSeed = env.UPRAVA_DEV_SEED === '1';
@@ -105,6 +106,10 @@ const app = createApp(prodDeps);
 const heartbeatEnabled = env.UPRAVA_HEARTBEAT_SCHEDULER !== '0';
 if (heartbeatEnabled) heartbeat.start(Number(env.UPRAVA_HEARTBEAT_TICK_MS ?? 5000));
 reconciliation.start();
+// Holding digests at digest.times and critical blocker notifications (ROADMAP 6.3); works without a configured bot.
+const digest = new DigestScheduler(prodDeps, () => new Date());
+const digestEnabled = env.UPRAVA_DIGEST_SCHEDULER !== '0';
+if (digestEnabled) digest.start(Number(env.UPRAVA_DIGEST_TICK_MS ?? 60_000));
 // Telegram bot outbox: new cards → owner chat, decided / expired cards → message rewritten without buttons.
 let tgTimer: ReturnType<typeof setInterval> | undefined;
 if (telegram) {
@@ -126,6 +131,7 @@ for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => {
   if (tgTimer) clearInterval(tgTimer);
   heartbeat.stop();
   reconciliation.stop();
+  digest.stop();
   const force = setTimeout(() => process.exit(1), 10_000); force.unref();
   server.close(() => { void db.close().finally(() => process.exit(0)); });
 });

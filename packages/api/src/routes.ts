@@ -8,6 +8,7 @@ import { registerBankRoutes } from './bank-routes';
 import { metricsFor } from './metrics';
 import { forgePatchFrom, hasForgePatch, registerForgeRoutes } from './forge-routes';
 import { registerTelegramRoutes } from './telegram';
+import { createDigestService, registerDigestRoutes } from './digest';
 import { HeartbeatScheduler, getHeartbeatAgent, hasHeartbeatPatch, heartbeatView, parseHeartbeatPatch, updateHeartbeat, type HeartbeatAgentRow } from './heartbeat';
 
 type C = Context<Env>;
@@ -611,6 +612,7 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   });
 
   registerTelegramRoutes(app, deps, now, { requireOwner, audit }, { firstTap: firstTapFlow, decide: decideFlow });
+  registerDigestRoutes(app, createDigestService(deps, now), { requireOwner, audit }, deps);
 
   /** «Всегда разрешать» from an owner-approved card: 90 days, reminder 7 days before. */
   app.post('/api/v1/cards/:id/always-allow', async (c) => {
