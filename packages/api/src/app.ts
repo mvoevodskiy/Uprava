@@ -7,12 +7,13 @@ import { mutationDenied, readDenied, roleAllows } from './rbac';
 import type { Actor, Deps, Env } from './context';
 import { registerRoutes, registerUiRoutes } from './routes';
 import { registerTeamRoutes } from './team-routes';
+import { registerLlmSubscriptionRoutes } from './llm-subscription-routes';
 import { instrumentOpa, logEvent, metricsAccessFromEnv, metricsFor, observabilityMiddleware, registerMetricsRoute, type MetricsAccess } from './metrics';
 
 const PUBLIC = [/^\/health$/, /^\/ready$/, /^\/api\/v1\/auth\/(login|telegram|invite\/accept|password-reset\/(request|confirm))$/, /^\/api\/v1\/treasury\/webhooks\/tbank$/, /^\/api\/v1\/forge\/webhooks\/[^/]+$/, /^\/api\/v1\/telegram\/webhook$/];
 /** Public reads: approved UI dictionaries (needed before sign-in) and dev-only helpers (404 unless deps.dev). */
 const PUBLIC_GET = [/^\/api\/v1\/i18n\/dictionaries\/[a-z]{2}(-[A-Z]{2})?$/, /^\/api\/v1\/i18n\/languages$/, /^\/api\/v1\/dev\/accounts$/, /^\/api\/v1\/auth\/config$/, /^\/api\/v1\/auth\/invite\/[^/]+$/];
-const PUBLIC_POST = [/^\/api\/v1\/dev\/miniapp-login$/];
+const PUBLIC_POST = [/^\/api\/v1\/dev\/miniapp-login$/, /^\/api\/v1\/internal\/llm\/complete$/];
 
 function pickLocale(c: Context, deps: Deps): string {
   const h = c.req.header('accept-language')?.split(',')[0]?.split('-')[0]?.trim();
@@ -128,5 +129,6 @@ export function createApp(depsIn: Deps, opts: AppOptions = {}) {
   registerRoutes(app, deps, now);
   registerUiRoutes(app, deps, now);
   registerTeamRoutes(app, deps, now);
+  registerLlmSubscriptionRoutes(app, deps, now);
   return app;
 }

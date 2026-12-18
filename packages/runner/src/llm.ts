@@ -20,6 +20,20 @@ export interface LlmConfig {
   timeoutMs?: number;
   /** Injectable fetch implementation for tests */
   fetch?: typeof fetch;
+  /**
+   * Internal Uprava proxy (POST /api/v1/internal/llm/complete). Subscription credentials (Codex / Grok)
+   * stay inside the Uprava core; the runner only sends the prompt and receives the text.
+   */
+  proxy?: LlmProxyConfig;
+}
+
+export interface LlmProxyConfig {
+  /** Uprava core base URL, e.g. http://uprava-api:3000 */
+  baseUrl: string;
+  /** Shared runner bearer (RUNNER_API_TOKEN; same value as PAPERCLIP_API_TOKEN in core). */
+  token: string;
+  /** Route every run through the proxy, even when a local key exists (RUNNER_LLM_VIA_UPRAVA=1). */
+  always?: boolean;
 }
 
 export interface TokenUsage {
@@ -75,6 +89,15 @@ export function calculateLlmCost(
   return { usdMicros, costCents };
 }
 
+interface ProxyCompletionResponse {
+  text?: string | null;
+  model?: string;
+  providerId?: string;
+  providerType?: string;
+  usage?: { inputTokens?: number | null; outputTokens?: number | null; totalTokens?: number | null };
+  error?: { code?: string; message?: string };
+}
+
 interface ChatCompletionResponse {
   model?: string;
   choices?: Array<{
@@ -119,7 +142,12 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
       const companySecrets = opts.getCompanySecrets?.(run.companyId) ?? {};
       const effectiveApiKey = (companySecrets.LLM_API_KEY || companySecrets.OPENAI_API_KEY || cfg.apiKey || '').trim();
       const effectiveBaseUrl = (companySecrets.LLM_BASE_URL || baseUrl).replace(/\/+$/, '');
-      if (!effectiveApiKey) {
+      const proxy = cfg.proxy && cfg.proxy.baseUrl && cfg.proxy.token ? cfg.proxy : undefined;
+      const payloadProviderType = typeof run.payload.providerType === 'string' ? run.payload.providerType : undefined;
+      const payloadProviderId = typeof run.payload.providerId === 'string' && run.payload.providerId ? run.payload.providerId : undefined;
+      const subscriptionProvider = payloadProviderType === 'codex' || payloadProviderType === 'grok_build';
+      const useProxy = !!proxy && (proxy.always || subscriptionProvider || !effectiveApiKey);
+      if (!effectiveApiKey && !useProxy) {
         if (opts.fallback) {
           opts.fallback.start(run, cb);
           return;
@@ -131,7 +159,8 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
 
       const agentInfo = opts.getAgent?.(run.agentId);
       const roleKey = (agentInfo?.role ?? 'agent').toLowerCase();
-      const model = cfg.roleModels?.[roleKey] ?? cfg.model;
+      const payloadModel = typeof run.payload.model === 'string' && run.payload.model.trim() ? run.payload.model.trim() : undefined;
+      const model = (useProxy ? payloadModel : undefined) ?? cfg.roleModels?.[roleKey] ?? cfg.model;
       const prompt = typeof run.payload.prompt === 'string' && run.payload.prompt.trim()
         ? run.payload.prompt.trim()
         : JSON.stringify(run.payload);
@@ -166,7 +195,23 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
 
       void (async () => {
         try {
-          const res = await f(`${effectiveBaseUrl}/chat/completions`, {
+          const res = useProxy
+            ? await f(`${proxy!.baseUrl.replace(/\/+$/, '')}/api/v1/internal/llm/complete`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', authorization: `Bearer ${proxy!.token}` },
+              body: JSON.stringify({
+                agentId: run.agentId,
+                runId: run.id,
+                ...(payloadProviderId ? { providerId: payloadProviderId } : {}),
+                model,
+                messages: [
+                  { role: 'system', content: systemPrompt },
+                  { role: 'user', content: prompt },
+                ],
+              }),
+              signal: ac.signal,
+            })
+            : await f(`${effectiveBaseUrl}/chat/completions`, {
             method: 'POST',
             headers: {
               'content-type': 'application/json',
@@ -198,17 +243,16 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
             return;
           }
 
-          const content = data.choices?.[0]?.message?.content?.trim() ?? '';
+          // The Uprava proxy answers { text, model, usage: { inputTokens, outputTokens, totalTokens } }.
+          const proxyData = useProxy ? (data as unknown as ProxyCompletionResponse) : undefined;
+          const content = (useProxy ? proxyData?.text : data.choices?.[0]?.message?.content)?.trim() ?? '';
           const usedModel = data.model || model;
-          const promptTokens = typeof data.usage?.prompt_tokens === 'number'
-            ? data.usage.prompt_tokens
-            : Math.ceil((systemPrompt.length + prompt.length) / 4);
-          const completionTokens = typeof data.usage?.completion_tokens === 'number'
-            ? data.usage.completion_tokens
-            : Math.ceil(content.length / 4);
-          const totalTokens = typeof data.usage?.total_tokens === 'number'
-            ? data.usage.total_tokens
-            : promptTokens + completionTokens;
+          const inTok = useProxy ? proxyData?.usage?.inputTokens : data.usage?.prompt_tokens;
+          const outTok = useProxy ? proxyData?.usage?.outputTokens : data.usage?.completion_tokens;
+          const totTok = useProxy ? proxyData?.usage?.totalTokens : data.usage?.total_tokens;
+          const promptTokens = typeof inTok === 'number' ? inTok : Math.ceil((systemPrompt.length + prompt.length) / 4);
+          const completionTokens = typeof outTok === 'number' ? outTok : Math.ceil(content.length / 4);
+          const totalTokens = typeof totTok === 'number' ? totTok : promptTokens + completionTokens;
 
           const { usdMicros, costCents } = calculateLlmCost(
             { promptTokens, completionTokens, totalTokens },

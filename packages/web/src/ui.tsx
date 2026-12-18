@@ -29,7 +29,7 @@ export function pagesFor(me: Me): string[] {
   const r = roleOf(me);
   if (r === 'accountant') return ['overview', 'treasury', 'bank', 'decisions', 'audit', 'security'];
   if (r === 'director') return ['overview', 'decisions', 'companies', 'treasury', 'bank', 'constitution', 'providers', 'settings', 'dictionaries', 'audit', 'security'];
-  if (r === 'owner') return ['overview', 'decisions', 'companies', 'treasury', 'bank', 'constitution', 'providers', 'settings', 'dictionaries', 'audit', 'team', 'security'];
+  if (r === 'owner') return ['overview', 'decisions', 'companies', 'treasury', 'bank', 'constitution', 'providers', 'subscriptions', 'settings', 'dictionaries', 'audit', 'team', 'security'];
   return ['overview', 'decisions', 'companies', 'treasury', 'bank', 'constitution', 'providers', 'settings', 'dictionaries', 'audit', 'security'];
 }
 /** Holding-wide cash desk view (ledger without a company filter). */

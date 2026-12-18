@@ -44,6 +44,8 @@ export interface Deps {
   publicUrl?: string;
   /** Key material for sealing user TOTP secrets at rest. */
   sealKey?: Buffer;
+  /** LLM subscription runtime: injectable fetch (tests), runner bearer for the internal proxy, client versions. */
+  llm?: import('./llm-subscriptions').LlmRuntime;
 }
 
 export interface Actor {

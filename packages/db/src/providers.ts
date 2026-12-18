@@ -10,6 +10,8 @@ export interface ProviderRow {
   base_url: string | null; model_name: string | null; secret_ref: string | null; extra_params: Record<string, unknown>;
   enabled: boolean; priority: number; company_id: string | null; rate_limit_per_min: number | null; monthly_cost_limit_minor: number | null;
   created_at: Date; updated_at: Date;
+  /** Subscription connection state (migration 013); not a secret. */
+  auth_status?: 'disconnected' | 'pending' | 'connected' | 'expired' | 'error';
 }
 export interface BindingRow { agent_id: string; provider_id: string; priority: number; created_at: Date }
 
@@ -79,6 +81,6 @@ export function publicProvider(r: ProviderRow) {
     id: r.id, slug: r.slug, name: r.name, providerType: r.provider_type, authMode: r.auth_mode, baseUrl: r.base_url, modelName: r.model_name,
     secretRef: r.secret_ref, hasSecret: !!r.secret_ref, extraParams: r.extra_params, enabled: r.enabled, priority: r.priority, companyId: r.company_id,
     rateLimitPerMin: r.rate_limit_per_min, monthlyCostLimitMinor: r.monthly_cost_limit_minor == null ? null : Number(r.monthly_cost_limit_minor),
-    createdAt: r.created_at, updatedAt: r.updated_at,
+    createdAt: r.created_at, updatedAt: r.updated_at, authStatus: r.auth_status ?? null,
   };
 }

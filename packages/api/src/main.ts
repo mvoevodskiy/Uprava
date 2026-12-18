@@ -105,6 +105,11 @@ function makeDeps(d: Deps['dev']): Deps {
   return {
     db, opa: createOpaEvaluator(env), exec, secrets, holdingId, ownerId, dev: d, heartbeat, reconciliation,
     mailer, publicUrl, sealKey,
+    llm: {
+      runnerToken: env.RUNNER_API_TOKEN || env.PAPERCLIP_API_TOKEN || undefined,
+      codexClientVersion: env.UPRAVA_CODEX_CLIENT_VERSION || undefined,
+      grokClientVersion: env.UPRAVA_GROK_CLIENT_VERSION || undefined,
+    },
     payments, bank, forge, telegramBotToken: env.TELEGRAM_BOT_TOKEN ?? '', telegram,
     i18n: new I18n({ dictionaries: { ru, en }, enabled: ['ru', 'en'], portalDefault: 'ru', fallback: 'ru', userOverride: true }),
   };

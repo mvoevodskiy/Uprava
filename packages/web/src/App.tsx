@@ -11,7 +11,7 @@ import { Icon } from '@astryxdesign/core/Icon';
 import { Card } from '@astryxdesign/core/Card';
 import { Badge } from '@astryxdesign/core/Badge';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { LayoutDashboard, Inbox, Building2, Wallet, Settings2, Languages, ScrollText, Landmark, Banknote, Cpu, Users, ShieldCheck, LogOut, Moon, Sun, Menu } from 'lucide-react';
+import { LayoutDashboard, Inbox, Building2, Wallet, Settings2, Languages, ScrollText, Landmark, Banknote, Cpu, Users, ShieldCheck, Sparkles, LogOut, Moon, Sun, Menu } from 'lucide-react';
 import { kabinetTheme } from './theme/kabinet.js';
 import { api, loadSession, saveSession, setUnauthorizedHandler, type Session } from './api';
 import { useI18n } from './i18n';
@@ -30,6 +30,7 @@ import { Dictionaries } from './pages/Dictionaries';
 import { AuditRuns } from './pages/AuditRuns';
 import { Constitution } from './pages/Constitution';
 import { Providers } from './pages/Providers';
+import { Subscriptions } from './pages/Subscriptions';
 import { TimezoneSelect } from './components/TimezoneSelect';
 
 const ruAstryx = Object.fromEntries(Object.entries(ruRaw).map(([k, v]) => [k, v.defaultMessage]));
@@ -40,7 +41,7 @@ const tgInitData = bootHash.get('tgWebAppData') ?? window.Telegram?.WebApp?.init
 const MINI = new URLSearchParams(location.search).get('tg') === '1' || !!tgInitData;
 if (tgInitData) history.replaceState(null, '', location.pathname + location.search + '#/overview');
 
-const PAGES: Record<string, () => JSX.Element> = { overview: Overview, decisions: Decisions, companies: Companies, treasury: Treasury, bank: Bank, settings: Settings, dictionaries: Dictionaries, audit: AuditRuns, constitution: Constitution, providers: Providers, team: Team, security: Security };
+const PAGES: Record<string, () => JSX.Element> = { overview: Overview, decisions: Decisions, companies: Companies, treasury: Treasury, bank: Bank, settings: Settings, dictionaries: Dictionaries, audit: AuditRuns, constitution: Constitution, providers: Providers, team: Team, security: Security, subscriptions: Subscriptions };
 const NAV = [
   { page: 'overview', icon: LayoutDashboard, key: 'ui.nav.overview' },
   { page: 'decisions', icon: Inbox, key: 'ui.nav.decisions' },
@@ -49,6 +50,7 @@ const NAV = [
   { page: 'bank', icon: Banknote, key: 'ui.nav.bank' },
   { page: 'constitution', icon: Landmark, key: 'ui.nav.constitution' },
   { page: 'providers', icon: Cpu, key: 'ui.nav.providers' },
+  { page: 'subscriptions', icon: Sparkles, key: 'ui.nav.subscriptions' },
   { page: 'settings', icon: Settings2, key: 'ui.nav.settings' },
   { page: 'dictionaries', icon: Languages, key: 'ui.nav.dictionaries' },
   { page: 'audit', icon: ScrollText, key: 'ui.nav.audit' },

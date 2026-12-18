@@ -202,8 +202,22 @@ function HeartbeatCell({ a, onChanged }: { a: any; onChanged: () => void }) {
   </VStack>;
 }
 
-function AgentProviders({ a }: { a: any }) {
+const SUBSCRIPTION_TYPES = ['codex', 'grok_build'];
+
+/** Connection badge for subscription providers (Codex / Grok) and, for the owner, a link to the AI subscriptions page. */
+function SubscriptionState({ p, owner }: { p: any; owner: boolean }) {
   const { t } = useI18n();
+  if (!SUBSCRIPTION_TYPES.includes(p.providerType)) return null;
+  const connected = p.authStatus === 'connected';
+  return <>
+    <Badge label={connected ? t('ui.agents.sub_connected') : t('ui.subs.status_' + (p.authStatus ?? 'disconnected'))}
+      variant={connected ? 'success' : p.authStatus === 'error' ? 'error' : p.authStatus === 'expired' ? 'warning' : 'neutral'} data-testid={'sub-state-' + p.id} />
+    {owner && <a href="#/subscriptions" data-testid={'sub-configure-' + p.id}>{t('ui.agents.sub_configure')}</a>}
+  </>;
+}
+
+function AgentProviders({ a }: { a: any }) {
+  const { t } = useI18n(); const { me } = useApp(); const owner = isOwnerRole(me);
   const bound = useLoad<{ items: any[] }>(`agents/${a.id}/providers`, [a.id]);
   const providers = useLoad<{ items: any[] }>('providers');
   const act = useAction();
@@ -218,6 +232,7 @@ function AgentProviders({ a }: { a: any }) {
         <Text type="body">{p.name}</Text><Text type="code" color="secondary">{p.slug}</Text>
         <Badge label={t('ui.agents.provider_priority', { n: p.bindingPriority ?? p.priority })} />
         {!p.enabled && <Badge label={t('ui.agents.provider_disabled')} variant="warning" />}
+        <SubscriptionState p={p} owner={owner} />
         <Button label={t('ui.agents.unbind')} size="sm" variant="ghost" isDisabled={act.busy} onClick={() => void act.run(async () => { await api('DELETE', `agents/${a.id}/providers/${p.id}`); bound.reload(); })} />
       </HStack>)}
     <HStack gap={2} vAlign="end" wrap="wrap">
@@ -226,6 +241,9 @@ function AgentProviders({ a }: { a: any }) {
       <Button label={t('ui.agents.bind')} size="sm" variant="primary" isDisabled={!sel || act.busy} isLoading={act.busy} data-testid={`bind-provider-${a.id}`}
         onClick={() => void act.run(async () => { await api('POST', `agents/${a.id}/providers`, { providerId: sel, priority: Number(prio) || 100 }); setSel(''); bound.reload(); })} />
     </HStack>
+    {owner && (providers.data?.items ?? []).some((p) => SUBSCRIPTION_TYPES.includes(p.providerType) && !boundIds.has(p.id)) &&
+      <HStack gap={2} wrap="wrap">{(providers.data?.items ?? []).filter((p) => SUBSCRIPTION_TYPES.includes(p.providerType) && !boundIds.has(p.id)).map((p) =>
+        <HStack key={p.id} gap={2} vAlign="center" wrap="wrap"><Text type="supporting">{p.name}</Text><SubscriptionState p={p} owner={owner} /></HStack>)}</HStack>}
     <ErrorBanner error={act.error ?? bound.error ?? providers.error} />
   </VStack>;
 }
