@@ -117,6 +117,8 @@ export interface LlmExecutorOptions {
   fallback?: RunExecutor;
   /** Optional lookup for agent role & name so model routing and system prompt reflect the agent. */
   getAgent?: (agentId: string) => { role: string; name: string } | undefined;
+  /** Optional lookup of the compiled skill synced to the agent (skills/sync), used when the run carries none. */
+  getAgentSkill?: (agentId: string) => { documentVersionId: string; content?: string; title?: string; version?: number } | undefined;
   /** Optional scoped per-company secrets lookup (supports per-company LLM_API_KEY / OPENAI_API_KEY / LLM_BASE_URL). */
   getCompanySecrets?: (companyId: string) => Record<string, string>;
 }
@@ -187,11 +189,22 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
       active.set(run.id, entry);
       cb.onStarted();
 
+      // Compiled skill: the one sent with the run wins, otherwise the active skill synced to the agent.
+      const synced = opts.getAgentSkill?.(run.agentId);
+      const payloadSkill = typeof run.payload.compiledSkill === 'string' && run.payload.compiledSkill.trim() ? run.payload.compiledSkill : undefined;
+      const skillText = (payloadSkill ?? (synced?.content?.trim() ? synced.content : undefined))?.trim();
+      const skillRef = payloadSkill
+        ? String(run.payload.documentVersionId ?? 'run') + (typeof run.payload.skillVersion === 'number' ? ` (#${run.payload.skillVersion})` : '')
+        : synced ? synced.documentVersionId + (typeof synced.version === 'number' ? ` (#${synced.version})` : '') : '';
+      const skillTitle = payloadSkill ? run.payload.skillTitle : synced?.title;
       const systemPrompt = [
-        `You are ${agentInfo?.name ?? 'an autonomous agent'} (role: ${roleKey}) operating inside Uprava.`,
-        `Company workspace: ${run.companyId}, run: ${run.id}.`,
-        'Respond concisely and concretely with actionable results.',
-      ].join(' ');
+        [
+          `You are ${agentInfo?.name ?? 'an autonomous agent'} (role: ${roleKey}) operating inside Uprava.`,
+          `Company workspace: ${run.companyId}, run: ${run.id}.`,
+          'Respond concisely and concretely with actionable results.',
+        ].join(' '),
+        ...(skillText ? [`Compiled skill instructions (version ${skillRef}${typeof skillTitle === 'string' && skillTitle ? `, ${skillTitle}` : ''}):\n${skillText}`] : []),
+      ].join('\n\n');
 
       void (async () => {
         try {

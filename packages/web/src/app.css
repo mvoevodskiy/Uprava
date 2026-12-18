@@ -37,3 +37,6 @@ body { font-family: var(--font-family-body); background: var(--color-background-
 .tz-top > *, .tz-compact > *, .tz-compact .tz-select { width: 100%; min-width: 280px; }
 .break { overflow-wrap: anywhere; word-break: break-all; }
 .tz-compact .tz-select, .tz-compact { font-size: var(--font-size-sm); }
+
+/* Compiled skill text and agent run output: readable, wrapped, scrollable. */
+.skill-text, .run-output { margin: 0; padding: 12px; border-radius: var(--radius-md, 8px); background: var(--color-background-muted, rgba(0,0,0,.04)); font-family: var(--font-family-code, 'JetBrains Mono', monospace); font-size: var(--font-size-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; }

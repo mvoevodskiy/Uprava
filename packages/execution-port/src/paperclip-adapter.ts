@@ -200,6 +200,8 @@ export class PaperclipExecutionAdapter implements ExecutionPort {
       const payload = {
         prompt: req.prompt, initiativeId: req.initiativeId, issueId: req.issueId ?? null, toolPolicy: req.toolPolicy,
         wallClockLimitSeconds: req.wallClockLimitSeconds, budgetUsdCents: req.budgetUsdCents ?? null, documentVersionId: req.agent.documentVersionId,
+        documentContentHash: req.agent.documentContentHash,
+        ...(req.compiledSkill ? { compiledSkill: req.compiledSkill, skillTitle: req.skillTitle ?? null, skillVersion: req.skillVersion ?? null } : {}),
       };
       assertNoSecrets(payload);
       const r = await this.req<any>('POST', `/api/agents/${enc(req.agent.execAgentId)}/wakeup`, {
@@ -300,8 +302,12 @@ export class PaperclipExecutionAdapter implements ExecutionPort {
   };
 
   skill = {
-    deploy: async (input: { idempotencyKey: string; agentId: ExecAgentId; documentVersionId: string; contentHash: string }) => {
-      await this.req('POST', `/api/agents/${enc(input.agentId)}/skills/sync`, { source: 'uprava', documentVersionId: input.documentVersionId, contentHash: input.contentHash }, { idempotencyKey: input.idempotencyKey });
+    deploy: async (input: { idempotencyKey: string; agentId: ExecAgentId; documentVersionId: string; contentHash: string; content?: string; title?: string; version?: number }) => {
+      await this.req('POST', `/api/agents/${enc(input.agentId)}/skills/sync`, {
+        source: 'uprava', documentVersionId: input.documentVersionId, contentHash: input.contentHash,
+        ...(input.content !== undefined ? { content: input.content } : {}), ...(input.title !== undefined ? { title: input.title } : {}),
+        ...(input.version !== undefined ? { version: input.version } : {}),
+      }, { idempotencyKey: input.idempotencyKey });
     },
   };
 

@@ -179,7 +179,7 @@ S = {
  'ui.audit.verify': ('Проверить целостность', 'Verify integrity'), 'ui.audit.verified': ('Цепочка цела: {count} записей', 'Chain intact: {count} records'), 'ui.audit.broken': ('Цепочка нарушена на записи {id}', 'Chain broken at record {id}'),
  'ui.audit.action': ('Действие', 'Action'), 'ui.audit.actor': ('Кто', 'Actor'), 'ui.audit.time': ('Время', 'Time'),
  'ui.tz.label': ('Часовой пояс', 'Time zone'), 'ui.tz.portal_default': ('По умолчанию портала', 'Portal default'), 'ui.tz.portal_default_tz': ('По умолчанию портала ({tz})', 'Portal default ({tz})'), 'ui.tz.effective': ('Сейчас показывается: {tz} ({label})', 'Currently shown in {tz} ({label})'),
- 'ui.runs.title': ('Прогоны', 'Runs'), 'ui.runs.submit': ('Запустить прогон', 'Start a run'), 'ui.runs.mock_hint': ('Слой исполнения: MockExecutionAdapter', 'Execution layer: MockExecutionAdapter'),
+ 'ui.runs.title': ('Прогоны', 'Runs'), 'ui.runs.submit': ('Запустить прогон', 'Start a run'), 'ui.runs.task_hint': ('Запуск поручения агенту', 'Send a task to an agent'),
  'ui.runs.agent': ('Агент', 'Agent'), 'ui.runs.prompt': ('Задание', 'Prompt'), 'ui.runs.start': ('Запустить', 'Start'),
  'ui.constitution.title': ('Конституция и рубильники', 'Constitution & switches'), 'ui.constitution.subtitle': ('Границы полномочий холдинга и компаний', 'Authority boundaries of the holding and its companies'),
  'ui.constitution.version': ('Версия {v}', 'Version {v}'), 'ui.constitution.empty': ('Конституция ещё не принята', 'No constitution accepted yet'),
@@ -547,6 +547,54 @@ S['ui.agents.heartbeat_disable'] = ('Выключить', 'Disable')
 S['ui.agents.heartbeat_enable'] = ('Включить', 'Enable')
 S['ui.telegram.digest_off'] = ('выключен', 'disabled')
 S['ui.telegram.digest_on'] = ('включён', 'enabled')
+
+# ── Compiled skills of agent employees and run results (T-21) ──
+S.update({
+ 'ui.skills.title': ('Скомпилированные навыки', 'Compiled skills'),
+ 'ui.skills.hint': ('Навык — скомпилированная инструкция роли: текст версии попадает в системный промпт агента при выполнении поручений. Новая версия сначала становится черновиком, после утверждения её можно развернуть на агента.', 'A skill is a compiled role instruction: the version text is added to the agent system prompt when it performs tasks. A new version starts as a draft; once approved it can be deployed to an agent.'),
+ 'ui.skills.column': ('Навык', 'Skill'),
+ 'ui.skills.agent_skill': ('Навык: {title} v{version}', 'Skill: {title} v{version}'),
+ 'ui.skills.agent_none': ('Навык не назначен', 'No skill assigned'),
+ 'ui.skills.holding_wide': ('Весь холдинг', 'Whole holding'),
+ 'ui.skills.role': ('Роль', 'Role'),
+ 'ui.skills.role_hint': ('Латиницей: строчные буквы, цифры и подчёркивание', 'Lowercase Latin letters, digits and underscore'),
+ 'ui.skills.scope': ('Область действия', 'Scope'),
+ 'ui.skills.skill_title': ('Название навыка', 'Skill title'),
+ 'ui.skills.content': ('Текст навыка', 'Skill text'),
+ 'ui.skills.content_hint': ('Инструкции, формат результата и критерии качества работы агента', 'Instructions, result format and quality criteria for the agent work'),
+ 'ui.skills.changelog': ('Что изменилось', 'What changed'),
+ 'ui.skills.empty': ('Навыков пока нет', 'No skills yet'),
+ 'ui.skills.create_title': ('Новый навык', 'New skill'),
+ 'ui.skills.create': ('Создать навык', 'Create skill'),
+ 'ui.skills.created': ('Навык создан как черновик v1. Утвердите его и разверните на агента.', 'The skill was created as draft v1. Approve it and deploy it to an agent.'),
+ 'ui.skills.new_version': ('Новая версия', 'New version'),
+ 'ui.skills.save_version': ('Сохранить новую версию', 'Save new version'),
+ 'ui.skills.version_created': ('Создана версия v{version} (черновик)', 'Version v{version} created (draft)'),
+ 'ui.skills.show_versions': ('Все версии ({count})', 'All versions ({count})'),
+ 'ui.skills.hide_versions': ('Скрыть версии', 'Hide versions'),
+ 'ui.skills.approve': ('Утвердить', 'Approve'),
+ 'ui.skills.approved_done': ('Версия v{version} утверждена', 'Version v{version} approved'),
+ 'ui.skills.deploy': ('Развернуть на агента', 'Deploy to agent'),
+ 'ui.skills.deploy_agent': ('Агент', 'Agent'),
+ 'ui.skills.deploy_pick': ('Выберите агента', 'Choose an agent'),
+ 'ui.skills.deployed_done': ('Навык «{title}» v{version} развёрнут на агента {agent}', 'Skill “{title}” v{version} deployed to agent {agent}'),
+ 'ui.skills.bound_agents': ('Развёрнут на', 'Deployed to'),
+ 'ui.skills.status_proposed': ('черновик', 'draft'),
+ 'ui.skills.status_accepted': ('утверждён', 'approved'),
+ 'ui.skills.status_rejected': ('отклонён', 'rejected'),
+ 'ui.agents.heartbeat_prompt': ('Поручение для heartbeat', 'Heartbeat task'),
+ 'ui.agents.heartbeat_prompt_hint': ('Что агент должен делать при каждом heartbeat-запуске', 'What the agent should do on every heartbeat run'),
+ 'ui.agents.heartbeat_prompt_save': ('Сохранить поручение', 'Save task'),
+ 'ui.runs.details': ('Подробнее', 'Details'),
+ 'ui.runs.hide_details': ('Свернуть', 'Collapse'),
+ 'ui.runs.details_title': ('Результат работы агента', 'Agent run result'),
+ 'ui.runs.prompt_label': ('Поручение', 'Task'),
+ 'ui.runs.output_label': ('Ответ агента', 'Agent answer'),
+ 'ui.runs.output_empty': ('Агент ещё не вернул результат', 'The agent has not returned a result yet'),
+ 'ui.runs.events': ('События', 'Events'),
+ 'ui.runs.skill_label': ('Навык: {title} v{version} ({id})', 'Skill: {title} v{version} ({id})'),
+ 'ui.runs.skill_unassigned': ('Навык не назначен', 'No skill assigned'),
+})
 
 root = pathlib.Path(__file__).resolve().parent.parent
 # sections actually used by the registry

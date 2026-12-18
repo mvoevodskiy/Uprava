@@ -52,6 +52,10 @@ export interface RunRequest {
   /** Governance initiative the cost will be attributed to (cost without initiative is not stored). */
   initiativeId: string;
   prompt: string;
+  /** Compiled skill text deployed to the agent; the runner adds it to the model system prompt. */
+  compiledSkill?: string;
+  skillTitle?: string;
+  skillVersion?: number;
   toolPolicy: ToolPolicy;
   budgetUsdCents?: number;
   wallClockLimitSeconds: number;

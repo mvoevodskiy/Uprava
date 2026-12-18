@@ -33,7 +33,11 @@ export class MockExecutionAdapter implements ExecutionPort {
   private readonly agents = new Map<ExecAgentId, { spec: AgentSpec; reportsTo?: ExecAgentId; status: AgentStatus; skill?: string }>();
   private readonly issues = new Map<ExecIssueId, IssueSpec & { status: 'open' | 'cancelled'; comments: string[] }>();
   private readonly runs = new Map<ExecRunId, { status: RunHandle['status']; events: RunEvent[] }>();
+  /** Test helper: requests received by run.start, in order. */
+  readonly startedRuns: RunRequest[] = [];
   readonly budgets = new Map<string, number>();
+  /** Test helper: compiled skill text last deployed per agent. */
+  readonly skillTexts = new Map<string, string>();
   private readonly now: () => Date;
   private readonly usdMicrosPerRun: number;
   private readonly sessions: Record<string, Identity>;
@@ -124,6 +128,7 @@ export class MockExecutionAdapter implements ExecutionPort {
       if (req.toolPolicy.databaseAccess !== false) throw new ExecutionPortError('policy_widening', 'runner must not get DB access');
       const overlap = req.toolPolicy.allowedTools.filter((t) => req.toolPolicy.deniedTools.includes(t));
       if (overlap.length) throw new ExecutionPortError('policy_widening', `tools both allowed and denied: ${overlap.join(',')}`);
+      this.startedRuns.push(req);
       const { result, dup } = this.once(req.idempotencyKey, req, () => {
         const runId = this.id<'run'>('run');
         const at = this.now().toISOString();
@@ -134,7 +139,7 @@ export class MockExecutionAdapter implements ExecutionPort {
           : [
               ev({ type: 'RunQueued' }),
               ev({ type: 'RunStarted' }),
-              ev({ type: 'Transcript', chunk: `mock run for ${req.agent.roleKey}` }),
+              ev({ type: 'Transcript', chunk: `mock run for ${req.agent.roleKey}: ${req.prompt}` }),
               ev({ type: 'CostEvent', costEventId: `ce_${runId}`, usdMicros: this.usdMicrosPerRun, tokensIn: 1000, tokensOut: 200 }),
               ev({ type: 'RunFinished', summary: 'done' }),
             ];
@@ -174,10 +179,10 @@ export class MockExecutionAdapter implements ExecutionPort {
   };
 
   skill = {
-    deploy: async (input: { idempotencyKey: string; agentId: ExecAgentId; documentVersionId: string; contentHash: string }) => {
+    deploy: async (input: { idempotencyKey: string; agentId: ExecAgentId; documentVersionId: string; contentHash: string; content?: string }) => {
       const a = this.agents.get(input.agentId);
       if (!a) throw new ExecutionPortError('not_found', 'agent');
-      this.once(input.idempotencyKey, input, () => { a.skill = input.contentHash; });
+      this.once(input.idempotencyKey, input, () => { a.skill = input.contentHash; if (input.content !== undefined) this.skillTexts.set(input.agentId, input.content); });
     },
   };
 

@@ -42,7 +42,8 @@ export interface ExecutionPort {
   };
 
   skill: {
-    deploy(input: { idempotencyKey: string; agentId: ExecAgentId; documentVersionId: string; contentHash: string }): Promise<void>;
+    /** Deploys a compiled skill version; `content` carries the compiled text so the runner can put it into the model prompt. */
+    deploy(input: { idempotencyKey: string; agentId: ExecAgentId; documentVersionId: string; contentHash: string; content?: string; title?: string; version?: number }): Promise<void>;
   };
 
   identity: {

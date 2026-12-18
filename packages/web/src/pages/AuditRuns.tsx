@@ -23,6 +23,8 @@ export function AuditRuns() {
   const [verify, setVerify] = useState<any>(null);
   const [f, setF] = useState({ agentId: '', prompt: '' });
   const [run, setRun] = useState<any>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [detail, setDetail] = useState<any>(null);
   const [aq, setAq] = useState('');
   const [objType, setObjType] = useState('');
   const [pageNo, setPageNo] = useState(0);
@@ -39,6 +41,7 @@ export function AuditRuns() {
   const pageRows = filtered.slice(cur * PAGE, cur * PAGE + PAGE);
   useEffect(() => { setPageNo(0); }, [aq, objType]);
   const act = useAction();
+  const openRun = async (id: string) => { if (selected === id) { setSelected(null); setDetail(null); return; } const d = await act.run(async () => api('GET', `runs/${id}`)); if (d) { setSelected(id); setDetail(d); } };
   if (!auditView) return <Banner status="info" title={t('ui.settings.read_only')} />;
   const agent = agents.data?.items.find((a) => a.id === f.agentId);
   return <VStack gap={4}>
@@ -65,18 +68,50 @@ export function AuditRuns() {
     </HStack>
     <Grid columns={2} gap={4} className="g-2">
       <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.runs.title')}</Heading>
-        {runs.data?.items.map((r) => <HStack key={r.runId} hAlign="between" vAlign="center"><VStack gap={0}><Text type="code">{r.runId}</Text><Text type="supporting">{agents.data?.items.find((a) => a.id === r.agentId)?.display_name ?? ''} · {fmtDate(r.startedAt)}</Text></VStack><HStack gap={2} vAlign="center"><StatusBadge status={r.status} />{manage && (r.status === 'queued' || r.status === 'running') && <Button label={t('ui.runs.stop')} variant="destructive" onClick={() => void act.run(async () => { await api('POST', `runs/${r.runId}/cancel`, {}); runs.reload(); })} />}</HStack></HStack>)}
+        {runs.data?.items.map((r) => <HStack key={r.runId} hAlign="between" vAlign="center"><VStack gap={0}><Text type="code">{r.runId}</Text><Text type="supporting">{agents.data?.items.find((a) => a.id === r.agentId)?.display_name ?? ''} · {fmtDate(r.startedAt)}</Text>
+            <Text type="supporting">{skillLabel(r, t)}</Text>
+            {r.prompt && <Text type="supporting">{t('ui.runs.prompt_label')}: {r.prompt}</Text>}
+            <Button label={selected === r.runId ? t('ui.runs.hide_details') : t('ui.runs.details')} size="sm" variant="ghost" onClick={() => void openRun(r.runId)} data-testid={`run-details-${r.runId}`} />
+          </VStack><HStack gap={2} vAlign="center"><StatusBadge status={r.status} />{manage && (r.status === 'queued' || r.status === 'running') && <Button label={t('ui.runs.stop')} variant="destructive" onClick={() => void act.run(async () => { await api('POST', `runs/${r.runId}/cancel`, {}); runs.reload(); })} />}</HStack></HStack>)}
       </VStack></Card>
-      {manage && <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.runs.submit')}</Heading><Text type="supporting">{t('ui.runs.mock_hint')}</Text>
+      {manage && <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.runs.submit')}</Heading><Text type="supporting">{t('ui.runs.task_hint')}</Text>
         <Selector label={t('ui.runs.agent')} value={f.agentId} onChange={(v: string) => setF({ ...f, agentId: v })} options={(agents.data?.items ?? []).map((a) => ({ value: a.id, label: a.display_name }))} />
         <TextInput label={t('ui.runs.prompt')} value={f.prompt} onChange={(v) => setF({ ...f, prompt: v })} />
         <Button label={t('ui.runs.start')} variant="primary" onClick={() => void act.run(async () => {
           const ini = inis.data?.items.find((i) => i.company_id === agent?.company_id);
           const r = await api('POST', 'runs', { agentId: f.agentId, initiativeId: ini?.id, prompt: f.prompt });
-          setRun(await api('GET', `runs/${r.runId}`)); runs.reload();
+          const d = await api('GET', `runs/${r.runId}`); setRun(d); setSelected(r.runId); setDetail(d); runs.reload();
         })} />
-        {run && <Banner status="success" title={`${run.runId} · ${run.status}`} description={<Text type="code">{run.events.map((e: any) => e.type).join(' → ')}</Text>} />}
+        {run && !selected && <RunDetails run={run} agents={agents.data?.items ?? []} />}
       </VStack></Card>}
     </Grid>
+    {selected && detail && <RunDetails run={detail} agents={agents.data?.items ?? []} onClose={() => { setSelected(null); setDetail(null); }} />}
   </VStack>;
+}
+
+function skillLabel(r: any, t: (k: string, p?: Record<string, unknown>) => string): string {
+  if (!r.documentVersionId || r.documentVersionId === 'unassigned') return t('ui.runs.skill_unassigned');
+  return t('ui.runs.skill_label', { title: r.skillTitle ?? r.documentVersionId, version: r.skillVersion ?? '—', id: String(r.documentVersionId).slice(0, 8) });
+}
+
+/** Selected run: original task, compiled skill version and the full readable agent answer. */
+function RunDetails({ run, agents, onClose }: { run: any; agents: any[]; onClose?: () => void }) {
+  const { t } = useI18n();
+  const agentName = agents.find((a) => a.id === run.agentId)?.display_name;
+  const events: any[] = run.events ?? [];
+  const output: string | null = run.outputText ?? (events.filter((e) => e.type === 'Transcript').map((e) => e.chunk).join('') || null);
+  return <Card padding={5} data-testid="run-details"><VStack gap={3}>
+    <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
+      <Heading level={3}>{t('ui.runs.details_title')}</Heading>
+      <HStack gap={2} vAlign="center"><StatusBadge status={run.status} />{onClose && <Button label={t('ui.common.close')} size="sm" variant="ghost" onClick={onClose} />}</HStack>
+    </HStack>
+    <Text type="code">{run.runId}</Text>
+    {agentName && <Text type="supporting">{t('ui.runs.agent')}: {agentName}</Text>}
+    <VStack gap={1}><Text type="label">{t('ui.runs.prompt_label')}</Text><pre className="run-output" data-testid="run-prompt">{run.prompt ?? '—'}</pre></VStack>
+    <Text type="supporting" data-testid="run-skill">{skillLabel(run, t)}</Text>
+    <VStack gap={1}><Text type="label">{t('ui.runs.output_label')}</Text>
+      {output ? <pre className="run-output" data-testid="run-output">{output}</pre> : <Text type="supporting">{t('ui.runs.output_empty')}</Text>}
+    </VStack>
+    {events.length > 0 && <Text type="supporting">{t('ui.runs.events')}: {events.map((e: any) => e.type).join(' → ')}</Text>}
+  </VStack></Card>;
 }

@@ -196,11 +196,16 @@ export function createRunnerApp(deps: RunnerServerDeps): Hono {
   });
 
   app.post('/api/agents/:id/skills/sync', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { documentVersionId?: string; contentHash?: string };
+    const body = (await c.req.json().catch(() => ({}))) as { documentVersionId?: string; contentHash?: string; content?: unknown; title?: unknown; version?: unknown };
     if (!body.documentVersionId || !body.contentHash) return c.json({ error: 'documentVersionId and contentHash required' }, 400);
-    const updated = store.syncSkill(c.req.param('id'), body.documentVersionId, body.contentHash);
+    if (body.content !== undefined && typeof body.content !== 'string') return c.json({ error: 'content must be a string' }, 400);
+    const updated = store.syncSkill(c.req.param('id'), body.documentVersionId, body.contentHash, {
+      content: typeof body.content === 'string' ? body.content : undefined,
+      title: typeof body.title === 'string' ? body.title : undefined,
+      version: typeof body.version === 'number' ? body.version : undefined,
+    });
     if (!updated) return c.json({ error: 'agent not found' }, 404);
-    return c.json({ synced: true });
+    return c.json({ synced: true, documentVersionId: body.documentVersionId, contentHash: body.contentHash, hasContent: typeof body.content === 'string' && body.content.length > 0 });
   });
 
   app.post('/api/companies/:id/issues', async (c) => {
@@ -240,7 +245,7 @@ export function createRunnerApp(deps: RunnerServerDeps): Hono {
     return c.json({ issue: updated });
   });
 
-  type StartBody = { idempotencyKey?: string; payload?: Record<string, unknown>; agentId?: string };
+  type StartBody = { idempotencyKey?: string; payload?: Record<string, unknown>; agentId?: string; compiledSkill?: unknown };
 
   /**
    * Shared run start path for POST /api/agents/:id/wakeup and POST /api/companies/:cid/runs.
@@ -269,7 +274,11 @@ export function createRunnerApp(deps: RunnerServerDeps): Hono {
     const violation = store.checkBudget(company, agent);
     if (violation) return c.json(violation, 402);
 
-    const run = store.createRun(agent.companyId, agent.id, body.payload ?? {});
+    // Optional compiled skill passed with the run itself (top-level or inside payload); otherwise the executor
+    // falls back to the skill synced to the agent via skills/sync.
+    const payload: Record<string, unknown> = { ...(body.payload ?? {}) };
+    if (typeof body.compiledSkill === 'string' && body.compiledSkill.trim() && typeof payload.compiledSkill !== 'string') payload.compiledSkill = body.compiledSkill;
+    const run = store.createRun(agent.companyId, agent.id, payload);
     const resBody = { run: { id: run.id, companyId: run.companyId, status: run.status }, deduplicated: false };
     if (key) store.setIdempotent(`wakeup:${key}`, 202, resBody);
 

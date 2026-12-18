@@ -8,6 +8,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Banner } from '@astryxdesign/core/Banner';
 import { TextInput } from '@astryxdesign/core/TextInput';
+import { TextArea } from '@astryxdesign/core/TextArea';
 import { Selector } from '@astryxdesign/core/Selector';
 import { TabList, Tab } from '@astryxdesign/core/TabList';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
@@ -183,6 +184,7 @@ function HeartbeatCell({ a, onChanged }: { a: any; onChanged: () => void }) {
   const { t } = useI18n(); const { me } = useApp(); const isOwner = canManage(me); const fmtDate = useFmtDate();
   const act = useAction();
   const [interval, setIntervalS] = useState(String(a.heartbeatIntervalSeconds ?? 3600));
+  const [hbPrompt, setHbPrompt] = useState(String(a.heartbeatPrompt ?? ''));
   const enabled = a.heartbeatEnabled === true;
   const save = (body: Record<string, unknown>) => act.run(async () => { await api('PATCH', `agents/${a.id}/heartbeat`, body); onChanged(); });
   return <VStack gap={1}>
@@ -198,6 +200,11 @@ function HeartbeatCell({ a, onChanged }: { a: any; onChanged: () => void }) {
       {enabled && Number(interval) !== a.heartbeatIntervalSeconds && <Button label={t('ui.agents.heartbeat_save')} size="sm" onClick={() => void save({ heartbeatIntervalSeconds: Number(interval) })} />}
       <Button label={t('ui.agents.heartbeat_run')} size="sm" isDisabled={act.busy} onClick={() => void act.run(async () => { await api('POST', `agents/${a.id}/heartbeat`, {}); onChanged(); })} />
     </HStack>}
+    {isOwner && a.status !== 'terminated' && <VStack gap={1}>
+      <TextArea label={t('ui.agents.heartbeat_prompt')} value={hbPrompt} onChange={(v: string) => setHbPrompt(v)} rows={2} placeholder={t('ui.agents.heartbeat_prompt_hint')} />
+      {hbPrompt.trim() !== String(a.heartbeatPrompt ?? '').trim() && <HStack hAlign="end"><Button label={t('ui.agents.heartbeat_prompt_save')} size="sm" isDisabled={act.busy} onClick={() => void save({ heartbeatPrompt: hbPrompt.trim() || null })} data-testid={`heartbeat-prompt-save-${a.id}`} /></HStack>}
+    </VStack>}
+    {!isOwner && a.heartbeatPrompt && <Text type="supporting">{t('ui.agents.heartbeat_prompt')}: {a.heartbeatPrompt}</Text>}
     <ErrorBanner error={act.error} />
   </VStack>;
 }
@@ -272,6 +279,9 @@ function Agents({ companies }: { companies: any[] }) {
       { key: 'n', header: t('ui.agents.name'), width: proportional(1.4), renderCell: (a: any) => <Text type="label">{a.display_name}</Text> },
       { key: 'r', header: t('ui.agents.role'), width: proportional(1), renderCell: (a: any) => <Text type="code">{a.role_key}</Text> },
       { key: 'c', header: t('ui.common.company'), width: proportional(1), renderCell: (a: any) => <Text type="body">{coName(a.company_id)}</Text> },
+      { key: 'sk', header: t('ui.skills.column'), width: proportional(1.2), renderCell: (a: any) => a.activeSkill
+        ? <Text type="supporting" data-testid={`agent-skill-${a.id}`}>{t('ui.skills.agent_skill', { title: a.activeSkill.title, version: a.activeSkill.version })}</Text>
+        : <Text type="supporting" color="secondary" data-testid={`agent-skill-${a.id}`}>{t('ui.skills.agent_none')}</Text> },
       { key: 's', header: t('ui.agents.status'), width: pixel(130), renderCell: (a: any) => <Badge label={t('ui.agent_status.' + (a.status ?? 'active'))} variant={a.status === 'terminated' ? 'error' : a.status === 'paused' ? 'warning' : 'success'} /> },
       { key: 'hb', header: t('ui.agents.heartbeat'), width: proportional(1.8), renderCell: (a: any) => <HeartbeatCell a={a} onChanged={() => agents.reload()} /> },
       ...(manage ? [{ key: 'x', header: '', width: pixel(230), renderCell: (a: any) => <HStack gap={1} wrap="wrap">
@@ -293,6 +303,7 @@ function Agents({ companies }: { companies: any[] }) {
       </Grid>
       <HStack gap={2} hAlign="end"><Button label={t('ui.common.cancel')} variant="secondary" onClick={() => setPanel(null)} /><Button label={t('ui.agents.kill_submit')} variant="destructive" isLoading={act.busy} onClick={() => void kill()} data-testid="kill-confirm" /></HStack>
     </VStack></Card>}
+    <SkillsPanel companies={companies} agents={agents.data?.items ?? []} onDeployed={() => agents.reload()} />
     {manage && <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.agents.add')}</Heading>
       <Grid columns={3} gap={3} className="g-3">
         <Selector label={t('ui.common.company')} value={f.companyId} onChange={(v: string) => setF({ ...f, companyId: v })} options={companies.map((c) => ({ value: c.id, label: c.name }))} />
@@ -419,5 +430,102 @@ function ForgePanel({ repoId }: { repoId: string }) {
       {(deliveries.data?.items ?? []).length === 0 && <Text type="supporting">{t('ui.repos.deliveries_empty')}</Text>}
       {(deliveries.data?.items ?? []).slice(0, 10).map((d: any) => <HStack key={d.id} gap={2}><Text type="code">{new Date(d.received_at).toLocaleString()}</Text><Badge label={d.event_kind} /><Text type="supporting">{d.auth_method}</Text></HStack>)}
     </>}
+  </VStack></Card>;
+}
+
+/** Compiled skills of agent employees: documents and versions, create, new version, approve, deploy to an agent. */
+function SkillsPanel({ companies, agents, onDeployed }: { companies: any[]; agents: any[]; onDeployed: () => void }) {
+  const { t } = useI18n(); const { me } = useApp(); const manage = canManage(me); const fmtDate = useFmtDate();
+  const [companyId, setCompanyId] = useState('');
+  const skills = useLoad<{ items: any[]; canManage: boolean }>(companyId ? `skills?companyId=${companyId}` : 'skills', [companyId]);
+  const act = useAction();
+  const [create, setCreate] = useState({ companyId: '', role: '', title: '', content: '' });
+  const [editing, setEditing] = useState<{ documentId: string; content: string; changelog: string } | null>(null);
+  const [deploy, setDeploy] = useState<Record<string, string>>({});
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  const coName = (id: string | null) => (id ? companies.find((c) => c.id === id)?.name ?? '—' : t('ui.skills.holding_wide'));
+  const statusLabel = (s: string) => t('ui.skills.status_' + s);
+  const statusVariant = (s: string) => (s === 'accepted' ? 'success' : s === 'rejected' ? 'error' : 'warning') as 'success' | 'error' | 'warning';
+  const reload = () => { skills.reload(); onDeployed(); };
+  const createSkill = () => act.run(async () => {
+    await api('POST', 'skills', { companyId: create.companyId || null, role: create.role.trim(), title: create.title.trim(), content: create.content });
+    setCreate({ companyId: '', role: '', title: '', content: '' }); setNotice(t('ui.skills.created')); reload();
+  });
+  const saveVersion = () => act.run(async () => {
+    if (!editing) return;
+    const r = await api('POST', `skills/${editing.documentId}/versions`, { content: editing.content, ...(editing.changelog.trim() ? { changelog: editing.changelog.trim() } : {}) });
+    setNotice(t('ui.skills.version_created', { version: r.version.version })); setEditing(null); reload();
+  });
+  const approve = (v: any) => act.run(async () => {
+    await api('POST', `skills/versions/${v.id}/approve`, {});
+    setNotice(t('ui.skills.approved_done', { version: v.version })); reload();
+  });
+  const deployTo = (v: any) => act.run(async () => {
+    const agentId = deploy[v.id];
+    if (!agentId) return;
+    const r = await api('POST', `agents/${agentId}/skill`, { versionId: v.id });
+    const ag = agents.find((a) => a.id === agentId);
+    setNotice(t('ui.skills.deployed_done', { title: r.skill?.title ?? '', version: r.skill?.version ?? v.version, agent: ag?.display_name ?? '' })); reload();
+  });
+  const items: any[] = skills.data?.items ?? [];
+  return <Card padding={5} data-testid="skills-panel"><VStack gap={4}>
+    <HStack hAlign="between" vAlign="end" gap={3} wrap="wrap">
+      <VStack gap={1}><Heading level={3}>{t('ui.skills.title')}</Heading><Text type="supporting">{t('ui.skills.hint')}</Text></VStack>
+      <Selector label={t('ui.common.company')} value={companyId} onChange={(v: string) => setCompanyId(v)} options={[{ value: '', label: t('ui.common.all') }, ...companies.map((c) => ({ value: c.id, label: c.name }))]} />
+    </HStack>
+    {notice && <Banner status="success" title={notice} />}
+    <ErrorBanner error={act.error ?? skills.error} />
+    {skills.loading && !skills.data ? <Loading /> : items.length === 0 ? <Text type="supporting">{t('ui.skills.empty')}</Text> : items.map((d) => {
+      const cur = d.currentVersion;
+      const targets: string[] = cur?.targetCompanies ?? [];
+      const candidates = agents.filter((a) => a.status !== 'terminated' && (targets.length === 0 || targets.includes(a.company_id)));
+      return <Card key={d.id} padding={4} variant="muted" data-testid={`skill-${d.id}`}><VStack gap={3}>
+        <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
+          <VStack gap={0}><Text type="label">{d.title}</Text><Text type="supporting">{t('ui.skills.role')}: {d.role} · {coName(d.companyId)}</Text></VStack>
+          {cur && <HStack gap={2} vAlign="center"><Badge label={`v${cur.version}`} /><Badge label={statusLabel(cur.status)} variant={statusVariant(cur.status)} /></HStack>}
+        </HStack>
+        <pre className="skill-text" data-testid={`skill-preview-${d.id}`}>{d.content}</pre>
+        {d.agents?.length > 0 && <Text type="supporting">{t('ui.skills.bound_agents')}: {d.agents.map((a: any) => a.displayName).join(', ')}</Text>}
+        {manage && <HStack gap={2} wrap="wrap">
+          <Button label={t('ui.skills.new_version')} size="sm" variant="secondary" onClick={() => setEditing(editing?.documentId === d.id ? null : { documentId: d.id, content: d.content, changelog: '' })} data-testid={`skill-edit-${d.id}`} />
+          <Button label={open[d.id] ? t('ui.skills.hide_versions') : t('ui.skills.show_versions', { count: d.versions.length })} size="sm" variant="ghost" onClick={() => setOpen({ ...open, [d.id]: !open[d.id] })} />
+        </HStack>}
+        {manage && editing?.documentId === d.id && <VStack gap={2}>
+          <TextArea label={t('ui.skills.content')} value={editing?.content ?? ""} onChange={(v: string) => setEditing((e) => (e ? { ...e, content: v } : e))} rows={8} />
+          <TextInput label={t('ui.skills.changelog')} value={editing?.changelog ?? ""} onChange={(v: string) => setEditing((e) => (e ? { ...e, changelog: v } : e))} isOptional />
+          <HStack gap={2} hAlign="end"><Button label={t('ui.common.cancel')} size="sm" variant="secondary" onClick={() => setEditing(null)} /><Button label={t('ui.skills.save_version')} size="sm" variant="primary" isLoading={act.busy} isDisabled={!editing?.content.trim()} onClick={() => void saveVersion()} /></HStack>
+        </VStack>}
+        {(open[d.id] || !manage) && <VStack gap={2}>
+          {d.versions.map((v: any) => <VStack key={v.id} gap={1} data-testid={`skill-version-${v.id}`}>
+            <HStack gap={2} vAlign="center" wrap="wrap">
+              <Badge label={`v${v.version}`} />
+              <Badge label={statusLabel(v.status)} variant={statusVariant(v.status)} />
+              <Text type="supporting">{fmtDate(v.createdAt)}{v.changelog ? ` · ${v.changelog}` : ''}</Text>
+              {v.agents?.length > 0 && <Text type="supporting">· {t('ui.skills.bound_agents')}: {v.agents.map((a: any) => a.displayName).join(', ')}</Text>}
+            </HStack>
+            {open[d.id] && v.id !== cur?.id && <pre className="skill-text">{v.content}</pre>}
+            {manage && <HStack gap={2} vAlign="end" wrap="wrap">
+              {v.status === 'proposed' && <Button label={t('ui.skills.approve')} size="sm" variant="primary" isDisabled={act.busy} onClick={() => void approve(v)} data-testid={`skill-approve-${v.id}`} />}
+              {v.status === 'accepted' && <>
+                <Selector label={t('ui.skills.deploy_agent')} value={deploy[v.id] ?? ''} onChange={(x: string) => setDeploy({ ...deploy, [v.id]: x })}
+                  options={candidates.map((a) => ({ value: a.id, label: `${a.display_name} · ${coName(a.company_id)}` }))} placeholder={t('ui.skills.deploy_pick')} />
+                <Button label={t('ui.skills.deploy')} size="sm" variant="primary" isDisabled={!deploy[v.id] || act.busy} onClick={() => void deployTo(v)} data-testid={`skill-deploy-${v.id}`} />
+              </>}
+            </HStack>}
+          </VStack>)}
+        </VStack>}
+      </VStack></Card>;
+    })}
+    {manage && <VStack gap={3}>
+      <Heading level={4}>{t('ui.skills.create_title')}</Heading>
+      <Grid columns={3} gap={3} className="g-3">
+        <Selector label={t('ui.skills.scope')} value={create.companyId} onChange={(v: string) => setCreate({ ...create, companyId: v })} options={[{ value: '', label: t('ui.skills.holding_wide') }, ...companies.map((c) => ({ value: c.id, label: c.name }))]} />
+        <TextInput label={t('ui.skills.role')} value={create.role} onChange={(v: string) => setCreate({ ...create, role: v })} placeholder="cto" description={t('ui.skills.role_hint')} />
+        <TextInput label={t('ui.skills.skill_title')} value={create.title} onChange={(v: string) => setCreate({ ...create, title: v })} />
+      </Grid>
+      <TextArea label={t('ui.skills.content')} value={create.content} onChange={(v: string) => setCreate({ ...create, content: v })} rows={8} description={t('ui.skills.content_hint')} />
+      <HStack hAlign="end"><Button label={t('ui.skills.create')} variant="primary" isLoading={act.busy} isDisabled={!create.role.trim() || !create.title.trim() || !create.content.trim()} onClick={() => void createSkill()} data-testid="skill-create" /></HStack>
+    </VStack>}
   </VStack></Card>;
 }

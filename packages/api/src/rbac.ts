@@ -32,6 +32,8 @@ const DIRECTOR: Rule[] = [
   m(['POST'], /^\/api\/v1\/repos\/[^/]+\/merge-requests(\/[^/]+\/merge)?$/),
   m(['POST'], /^\/api\/v1\/forge\/merges\/[^/]+\/dispatch$/),
   m(['POST'], /^\/api\/v1\/runs(\/[^/]+\/cancel)?$/),
+  m(['POST'], /^\/api\/v1\/skills(\/.*)?$/),
+  m(['POST'], /^\/api\/v1\/agents\/[^/]+\/skill$/),
   m(['GET'], /^\/api\/v1\/(audit(\/verify)?|runs(\/[^/]+)?|settings\/history|i18n\/audit)$/),
   m(['GET'], /^\/api\/v1\/repos\/[^/]+\/forge\/(deliveries|projects)$/),
   m(['GET'], /^\/api\/v1\/bank\/(config|accounts|operations|payments(\/[^/]+)?|invoices|reconciliation\/status)$/),

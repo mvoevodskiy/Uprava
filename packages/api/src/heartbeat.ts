@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import * as D from '@uprava/db';
 import { DomainError } from '@uprava/db';
 import type { Deps } from './context';
+import { runSkill } from './skill-routes';
 import { logEvent } from './metrics';
 
 export const HEARTBEAT_MIN_INTERVAL_S = 15;
@@ -194,8 +195,9 @@ export class HeartbeatScheduler {
       const company = await D.getCompany(db, agent.company_id);
       const companyRef = company.exec_company_id ?? await exec.company.ensure({ idempotencyKey: `company:${company.id}`, slug: company.slug, name: company.name });
       if (!company.exec_company_id) await D.updateCompany(db, company.id, { execCompanyId: companyRef });
+      const skill = await runSkill(db, agent.id);
       const spec = {
-        companyRef: companyRef as never, roleKey: agent.role_key, displayName: agent.display_name, documentVersionId: 'unassigned', documentContentHash: '0'.repeat(64),
+        companyRef: companyRef as never, roleKey: agent.role_key, displayName: agent.display_name, documentVersionId: skill.documentVersionId, documentContentHash: skill.documentContentHash,
         binding: { level: 'holding' as const, provider: 'claude_code' as const, login: { kind: 'cli_subscription' as const } }, isTemporary: agent.is_temporary,
       };
       const execAgentId = agent.exec_agent_id ?? await exec.agent.hire({ idempotencyKey: `hire:${agent.id}`, spec });
@@ -211,6 +213,7 @@ export class HeartbeatScheduler {
       const handle = await exec.run.start({
         idempotencyKey: `heartbeat:${agent.id}:${randomUUID()}`, agent: { ...spec, execAgentId: execAgentId as never }, initiativeId: ini!.id,
         prompt: agent.heartbeat_prompt?.trim() || DEFAULT_HEARTBEAT_PROMPT,
+        ...skill.request,
         toolPolicy: { allowedTools: [], deniedTools: ['payment.create_invoice', 'coding.merge.execute'], network: 'model_only', maxReviewRounds: await D.getSetting<number>(db, 'review.rounds'), databaseAccess: false },
         wallClockLimitSeconds: await D.getSetting<number>(db, 'run.wallclock'),
       });
@@ -219,7 +222,7 @@ export class HeartbeatScheduler {
           next_heartbeat_at = CASE WHEN heartbeat_enabled THEN $4::timestamptz ELSE next_heartbeat_at END WHERE id = $1`,
         [agent.id, at, String(handle.runId), nextAt]);
       await D.appendAudit(db, { ...auditBase, action: 'run.start', objectType: 'run', objectId: String(handle.runId), decision: 'executed',
-        payload: { agentId: agent.id, initiativeId: ini!.id, deduplicated: handle.deduplicated, trigger: trigger === 'schedule' ? 'heartbeat' : 'heartbeat_manual' } });
+        payload: { agentId: agent.id, initiativeId: ini!.id, deduplicated: handle.deduplicated, trigger: trigger === 'schedule' ? 'heartbeat' : 'heartbeat_manual', prompt: agent.heartbeat_prompt?.trim() || DEFAULT_HEARTBEAT_PROMPT, ...skill.audit } });
       await D.appendAudit(db, { ...auditBase, action: 'agent.heartbeat.triggered', decision: 'executed',
         payload: { trigger, runId: String(handle.runId), status: handle.status, nextHeartbeatAt: nextAt.toISOString() } });
       return { agentId: agent.id, result: 'started', runId: String(handle.runId), status: handle.status };

@@ -36,7 +36,7 @@ export interface RunnerAgent {
   spentCents: number;
   spentByMonth: Record<string, number>;
   spentByDay: Record<string, number>;
-  skills: Array<{ documentVersionId: string; contentHash: string; syncedAt: string }>;
+  skills: Array<{ documentVersionId: string; contentHash: string; syncedAt: string; content?: string; title?: string; version?: number }>;
   createdAt: string;
 }
 
@@ -343,12 +343,24 @@ export class RunnerStore {
     return a;
   }
 
-  syncSkill(agentId: string, documentVersionId: string, contentHash: string): RunnerAgent | undefined {
+  syncSkill(agentId: string, documentVersionId: string, contentHash: string, extra: { content?: string; title?: string; version?: number } = {}): RunnerAgent | undefined {
     const a = this.state.agents[agentId];
     if (!a) return undefined;
-    a.skills.push({ documentVersionId, contentHash, syncedAt: new Date().toISOString() });
+    a.skills ??= [];
+    a.skills.push({
+      documentVersionId, contentHash, syncedAt: new Date().toISOString(),
+      ...(typeof extra.content === 'string' ? { content: extra.content } : {}),
+      ...(typeof extra.title === 'string' ? { title: extra.title } : {}),
+      ...(typeof extra.version === 'number' ? { version: extra.version } : {}),
+    });
     this.flush();
     return a;
+  }
+
+  /** Latest synced compiled skill of an agent (the active deployed version), if any. */
+  activeSkill(agentId: string): { documentVersionId: string; contentHash: string; content?: string; title?: string; version?: number } | undefined {
+    const a = this.state.agents[agentId];
+    return a?.skills?.length ? a.skills[a.skills.length - 1] : undefined;
   }
 
   createIssue(input: {

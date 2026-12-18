@@ -10,10 +10,12 @@ import { unseal } from './totp-seal';
 import { forgePatchFrom, hasForgePatch, registerForgeRoutes } from './forge-routes';
 import { registerTelegramRoutes } from './telegram';
 import { createDigestService, registerDigestRoutes } from './digest';
+import { activeSkillView } from './skill-routes';
+import { metaFromPayload, runMeta, runOutputText, runSkill } from './skill-routes';
 import { HeartbeatScheduler, getHeartbeatAgent, hasHeartbeatPatch, heartbeatView, parseHeartbeatPatch, updateHeartbeat, type HeartbeatAgentRow } from './heartbeat';
 
-type C = Context<Env>;
 
+type C = Context<Env>;
 export async function body(c: C): Promise<Record<string, unknown>> {
   const raw = await c.req.text();
   if (!raw) return {};
@@ -28,7 +30,7 @@ export const optInt = (v: unknown, f: string) => { if (v === undefined || v === 
 export function requireOwner(a: Actor): void { if (a.kind !== 'owner' && !a.delegated) throw new DomainError('auth.owner_only', 403); }
 export const roleOf = (a: Actor) => a.role ?? (a.kind === 'owner' ? 'owner' : 'auditor');
 /** Holding-wide management (owner or director): UI write controls for companies, agents, forge. */
-const seesAll = (a: Actor) => a.kind === 'owner' || (a.kind === 'observer' && !a.readable);
+export const seesAll = (a: Actor) => a.kind === 'owner' || (a.kind === 'observer' && !a.readable);
 export const canManage = (a: Actor) => roleOf(a) === 'owner' || roleOf(a) === 'director';
 function canRead(a: Actor, companyId: string | null | undefined): void {
   if (a.kind === 'observer' && a.readable && companyId && !a.readable.includes(companyId)) throw new DomainError('not_found', 404);
@@ -314,7 +316,12 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
       const archived = new Set((await db.query<{ id: string }>('SELECT id FROM companies WHERE archived_at IS NOT NULL')).map((x) => x.id));
       visible = visible.filter((x) => !archived.has(x.company_id));
     }
-    return c.json({ items: visible.map((x) => ({ ...x, ...heartbeatView(x) })) });
+    const withSkill = [];
+    for (const x of visible) {
+      const sk = await D.getAgentActiveSkill(db, x.id);
+      withSkill.push({ ...x, ...heartbeatView(x), activeSkill: sk ? { versionId: sk.versionId, documentId: sk.documentId, title: sk.title, version: sk.version, roleKey: sk.roleKey, contentHash: sk.contentHash, deployedAt: sk.deployedAt ? new Date(sk.deployedAt).toISOString() : null } : null });
+    }
+    return c.json({ items: withSkill });
   });
   app.post('/api/v1/agents', async (c) => {
     const a = c.get('actor'); requireOwner(a);
@@ -844,18 +851,21 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const company = await D.getCompany(db, agent.company_id);
     const companyRef = company.exec_company_id ?? await deps.exec.company.ensure({ idempotencyKey: `company:${company.id}`, slug: company.slug, name: company.name });
     if (!company.exec_company_id) await D.updateCompany(db, company.id, { execCompanyId: companyRef });
+    const skill = await runSkill(db, agent.id);
     const spec = {
-      companyRef: companyRef as never, roleKey: agent.role_key, displayName: agent.display_name, documentVersionId: 'unassigned', documentContentHash: '0'.repeat(64),
+      companyRef: companyRef as never, roleKey: agent.role_key, displayName: agent.display_name, documentVersionId: skill.documentVersionId, documentContentHash: skill.documentContentHash,
       binding: { level: 'holding' as const, provider: 'claude_code' as const, login: { kind: 'cli_subscription' as const } }, isTemporary: agent.is_temporary,
     };
     const execAgentId = agent.exec_agent_id ?? await deps.exec.agent.hire({ idempotencyKey: `hire:${agent.id}`, spec });
     if (!agent.exec_agent_id) await D.updateAgent(db, agent.id, { execAgentId });
+    const prompt = str(b.prompt, 'prompt');
     const handle = await deps.exec.run.start({
-      idempotencyKey: optStr(b.idempotencyKey) ?? randomUUID(), agent: { ...spec, execAgentId: execAgentId as never }, initiativeId, prompt: str(b.prompt, 'prompt'),
+      idempotencyKey: optStr(b.idempotencyKey) ?? randomUUID(), agent: { ...spec, execAgentId: execAgentId as never }, initiativeId, prompt,
+      ...skill.request,
       toolPolicy: { allowedTools: [], deniedTools: ['payment.create_invoice', 'coding.merge.execute'], network: 'model_only', maxReviewRounds: await D.getSetting<number>(db, 'review.rounds'), databaseAccess: false },
       wallClockLimitSeconds: await D.getSetting<number>(db, 'run.wallclock'),
     });
-    await audit(db, a, 'run.start', 'run', handle.runId, { companyId: agent.company_id, payload: { agentId: agent.id, initiativeId, deduplicated: handle.deduplicated } });
+    await audit(db, a, 'run.start', 'run', handle.runId, { companyId: agent.company_id, payload: { agentId: agent.id, initiativeId, deduplicated: handle.deduplicated, prompt, ...skill.audit } });
     return c.json(handle, handle.deduplicated ? 200 : 201);
   });
   app.get('/api/v1/runs/:id', async (c) => {
@@ -863,7 +873,9 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const runId = c.req.param('id') as never;
     try {
       const h = await deps.exec.run.get(runId);
-      return c.json({ ...h, events: await deps.exec.run.events(runId) });
+      const events = await deps.exec.run.events(runId);
+      const meta = await runMeta(db, String(runId));
+      return c.json({ ...h, events, ...meta, outputText: runOutputText(events) });
     } catch (e) {
       if ((e as { code?: string }).code === 'not_found') throw new DomainError('run.not_found', 404);
       throw e;
@@ -946,7 +958,9 @@ export function registerUiRoutes(app: Hono<Env>, deps: Deps, now: () => Date): v
       if (r.action !== 'run.start' || !r.object_id || seen.has(r.object_id)) continue;
       seen.add(r.object_id);
       const h = await deps.exec.run.get(r.object_id as never).catch(() => undefined);
-      items.push({ runId: r.object_id, status: h?.status ?? 'unknown', companyId: r.company_id, agentId: (r.payload as { agentId?: string }).agentId ?? null, startedAt: r.occurred_at });
+      const events = h ? await deps.exec.run.events(r.object_id as never).catch(() => []) : [];
+      items.push({ runId: r.object_id, status: h?.status ?? 'unknown', companyId: r.company_id, agentId: (r.payload as { agentId?: string }).agentId ?? null, startedAt: r.occurred_at,
+        ...metaFromPayload(r.payload), outputText: runOutputText(events) });
     }
     return c.json({ items });
   });

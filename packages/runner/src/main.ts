@@ -47,6 +47,7 @@ const executor = createLlmExecutor(
       const a = store.getAgent(id);
       return a ? { role: a.role, name: a.name } : undefined;
     },
+    getAgentSkill: (id) => store.activeSkill(id),
     getCompanySecrets: (cid) => store.getCompanySecrets(cid),
   },
 );

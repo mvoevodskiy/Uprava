@@ -8,6 +8,7 @@ import type { Actor, Deps, Env } from './context';
 import { registerRoutes, registerUiRoutes } from './routes';
 import { registerTeamRoutes } from './team-routes';
 import { registerLlmSubscriptionRoutes } from './llm-subscription-routes';
+import { registerSkillRoutes } from './skill-routes';
 import { instrumentOpa, logEvent, metricsAccessFromEnv, metricsFor, observabilityMiddleware, registerMetricsRoute, type MetricsAccess } from './metrics';
 
 const PUBLIC = [/^\/health$/, /^\/ready$/, /^\/api\/v1\/auth\/(login|telegram|invite\/accept|password-reset\/(request|confirm))$/, /^\/api\/v1\/treasury\/webhooks\/tbank$/, /^\/api\/v1\/forge\/webhooks\/[^/]+$/, /^\/api\/v1\/telegram\/webhook$/];
@@ -130,5 +131,6 @@ export function createApp(depsIn: Deps, opts: AppOptions = {}) {
   registerUiRoutes(app, deps, now);
   registerTeamRoutes(app, deps, now);
   registerLlmSubscriptionRoutes(app, deps, now);
+  registerSkillRoutes(app, deps);
   return app;
 }
