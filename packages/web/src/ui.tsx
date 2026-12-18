@@ -19,7 +19,7 @@ export function roleOf(me: Me): Role { return me.role ?? (me.kind === 'owner' ? 
 /** Owner or director: manage companies, initiatives, agents, repositories, providers. */
 export const canManage = (me: Me) => ['owner', 'director'].includes(roleOf(me));
 /** Roles that may read the audit log and runs. */
-export const canAudit = (me: Me) => ['owner', 'director', 'accountant', 'auditor'].includes(roleOf(me)) && !(me.kind === 'observer' && roleOf(me) === 'auditor' && !!me.readableCompanies);
+export const canAudit = (me: Me) => ['owner', 'director', 'accountant', 'auditor'].includes(roleOf(me));
 /** Strict owner: team, invitations, mail, constitution publishing, global settings. */
 export const isOwnerRole = (me: Me) => roleOf(me) === 'owner';
 /** Bank operations (statements, imports, payments, reconciliation): owner or accountant. */

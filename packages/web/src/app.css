@@ -40,3 +40,10 @@ body { font-family: var(--font-family-body); background: var(--color-background-
 
 /* Compiled skill text and agent run output: readable, wrapped, scrollable. */
 .skill-text, .run-output { margin: 0; padding: 12px; border-radius: var(--radius-md, 8px); background: var(--color-background-muted, rgba(0,0,0,.04)); font-family: var(--font-family-code, 'JetBrains Mono', monospace); font-size: var(--font-size-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; }
+
+/* Agents tab: readable «Регулярный запуск» controls and compact row actions. */
+.agent-heartbeat-controls { min-width: 220px; }
+.agent-heartbeat-interval { flex: 0 0 auto; min-width: 110px; }
+.agent-heartbeat-interval input { min-width: 96px; }
+.agent-row-actions { min-width: 140px; }
+.agent-run-item { padding: 8px 0; border-top: 1px solid var(--color-border, rgba(0,0,0,.08)); }

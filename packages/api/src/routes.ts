@@ -511,6 +511,45 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     }
     return c.json({ agentId: r.id, status: r.status, revokedTokens, killedAt: now().toISOString() });
   });
+  /**
+   * Soft pause: marks the agent as paused so no new runs (manual or scheduled) are started.
+   * Unlike the Kill Switch it does not revoke the agent's tokens and does not cancel a run already in progress.
+   * Owner, or director within its company scope. Idempotent. Audited as agent.pause.
+   */
+  app.post('/api/v1/agents/:id/pause', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    if (!canManage(a)) throw new DomainError('auth.role_forbidden', 403);
+    const b = await body(c).catch(() => ({} as Record<string, unknown>));
+    const reason = optStr(b.reason) ?? null;
+    const r = await db.tx(async (q) => {
+      const cur = await D.getAgent(q, c.req.param('id'));
+      requireCompanyScope(a, cur.company_id);
+      if (cur.status === 'terminated') throw new DomainError('agent.terminated', 409, { id: cur.id });
+      const changed = cur.status !== 'paused';
+      const x = changed ? await D.updateAgent(q, cur.id, { status: 'paused' }) : cur;
+      await audit(q, a, 'agent.pause', 'agent', x.id, { companyId: x.company_id, payload: { from: cur.status, status: x.status, changed, reason } });
+      return x;
+    });
+    return c.json({ agentId: r.id, status: r.status, pausedAt: now().toISOString() });
+  });
+  /** Resume a paused agent (owner, or director within its company scope). Restores the execution-runtime status after a Kill Switch pause. Audited as agent.resume. */
+  app.post('/api/v1/agents/:id/resume', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    if (!canManage(a)) throw new DomainError('auth.role_forbidden', 403);
+    const r = await db.tx(async (q) => {
+      const cur = await D.getAgent(q, c.req.param('id'));
+      requireCompanyScope(a, cur.company_id);
+      if (cur.status === 'terminated') throw new DomainError('agent.terminated', 409, { id: cur.id });
+      const changed = cur.status !== 'active';
+      const x = changed ? await D.updateAgent(q, cur.id, { status: 'active' }) : cur;
+      await audit(q, a, 'agent.resume', 'agent', x.id, { companyId: x.company_id, payload: { from: cur.status, status: x.status, changed } });
+      return { agent: x, changed };
+    });
+    if (r.changed && r.agent.exec_agent_id) {
+      await deps.exec.agent.setStatus({ idempotencyKey: `agent-resume:${r.agent.id}:${now().getTime()}`, agentId: r.agent.exec_agent_id as never, status: 'active' }).catch(() => undefined);
+    }
+    return c.json({ agentId: r.agent.id, status: r.agent.status, resumedAt: now().toISOString() });
+  });
   /** Agent token for the Tool Gateway / actions API. */
   app.post('/api/v1/agents/:id/token', async (c) => {
     const a = c.get('actor'); requireOwner(a);
@@ -785,6 +824,42 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const items = c.req.query('includeArchived') === 'true' ? all : all.filter((x) => !(x.company_archived && Number(x.balance_minor) === 0));
     return c.json({ items: seesAll(a) ? items : items.filter((x) => x.company_id && (a.readable ?? [a.companyId]).includes(x.company_id)), balanced: await D.bookIsBalanced(db) });
   });
+  /**
+   * LLM spend of AI agents, aggregated from run usage (CostEvent: input/output tokens, usd micros, cents),
+   * grouped by company with a grand total. Owner, accountant and director; scoped roles see only their companies.
+   */
+  app.get('/api/v1/treasury/llm-costs', async (c) => {
+    const a = c.get('actor');
+    if (a.kind === 'agent' || !['owner', 'accountant', 'director'].includes(roleOf(a))) throw new DomainError('auth.role_forbidden', 403);
+    const scope = seesAll(a) ? null : (a.readable ?? []);
+    const companies = await D.listCompaniesAll(db);
+    const names = new Map(companies.map((x) => [x.id, x.name]));
+    const rows = await D.listAudit(db, { objectType: 'run', limit: 5000 });
+    const seen = new Set<string>();
+    type Agg = { companyId: string | null; companyName: string; runs: number; inputTokens: number; outputTokens: number; usdMicros: number; costCents: number };
+    const byCompany = new Map<string, Agg>();
+    const total: Agg = { companyId: null, companyName: '', runs: 0, inputTokens: 0, outputTokens: 0, usdMicros: 0, costCents: 0 };
+    for (const r of rows) {
+      if (r.action !== 'run.start' || !r.object_id || seen.has(r.object_id)) continue;
+      seen.add(r.object_id);
+      const companyId = r.company_id ?? null;
+      if (scope && (!companyId || !scope.includes(companyId))) continue;
+      const events = await deps.exec.run.events(r.object_id as never).catch(() => []);
+      const u = runUsage(events);
+      const key = companyId ?? '';
+      const agg = byCompany.get(key) ?? { companyId, companyName: companyId ? (names.get(companyId) ?? companyId) : '', runs: 0, inputTokens: 0, outputTokens: 0, usdMicros: 0, costCents: 0 };
+      for (const t of [agg, total]) {
+        t.runs += 1;
+        t.inputTokens += u.inputTokens;
+        t.outputTokens += u.outputTokens;
+        t.usdMicros += u.usdMicros;
+        t.costCents += u.costCents;
+      }
+      byCompany.set(key, agg);
+    }
+    const items = [...byCompany.values()].sort((x, y) => y.usdMicros - x.usdMicros || x.companyName.localeCompare(y.companyName, 'ru'));
+    return c.json({ items, total: { runs: total.runs, inputTokens: total.inputTokens, outputTokens: total.outputTokens, usdMicros: total.usdMicros, costCents: total.costCents } });
+  });
   app.get('/api/v1/treasury/ledger', async (c) => {
     const a = c.get('actor'); const companyId = c.req.query('companyId');
     if (!seesAll(a) && !companyId) throw new DomainError('validation', 422, { field: 'companyId' });
@@ -958,6 +1033,7 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const b = await body(c);
     const agent = await D.getAgent(db, str(b.agentId, 'agentId'));
     requireCompanyScope(a, agent.company_id);
+    if (agent.status !== 'active') throw new DomainError('agent.not_active', 409, { id: agent.id, status: agent.status });
     const initiativeId = str(b.initiativeId, 'initiativeId');
     const ini = await D.one<{ company_id: string }>(db, 'SELECT company_id FROM initiatives WHERE id::text = $1', [initiativeId]);
     if (!ini || ini.company_id !== agent.company_id) throw new DomainError('run.initiative_mismatch', 422);

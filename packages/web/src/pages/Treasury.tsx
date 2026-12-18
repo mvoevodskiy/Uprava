@@ -11,7 +11,7 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { ErrorBanner, PageHead, StatusBadge, canBank, isOwnerRole, seesHolding, useAction, useApp, useLoad, useFmtDate } from '../ui';
+import { ErrorBanner, PageHead, StatusBadge, canBank, isOwnerRole, roleOf, seesHolding, useAction, useApp, useLoad, useFmtDate } from '../ui';
 
 /** System subaccounts are stored with Russian names; show them in the viewer's language. */
 const SYSTEM_NAMES: Record<string, string> = {
@@ -33,6 +33,8 @@ export function Treasury() {
   const ledger = useLoad<{ items: any[] }>(holding ? 'treasury/ledger' : null);
   const invoices = useLoad<{ items: any[] }>('treasury/invoices');
   const companies = useLoad<{ items: any[] }>('companies');
+  const seesLlmCosts = ['owner', 'accountant', 'director'].includes(roleOf(me));
+  const llm = useLoad<{ items: any[]; total: any }>(seesLlmCosts ? 'treasury/llm-costs' : null);
   const inis = useLoad<{ items: any[] }>('initiatives');
   const act = useAction();
   const [hook, setHook] = useState<any>(null);
@@ -60,6 +62,7 @@ export function Treasury() {
       { key: 'n', header: t('ui.treasury.account'), width: proportional(1.4), renderCell: (b: any) => <VStack gap={0}><HStack gap={2} vAlign="center"><Text type="label">{accName(b)}</Text>{b.company_archived && <Badge label={t('ui.companies.archived')} variant="warning" />}</HStack><Text type="supporting">{t(`ui.account.${b.kind}`)}</Text></VStack> },
       { key: 'b', header: t('ui.treasury.balance'), width: pixel(200), align: 'end', renderCell: (b: any) => <Text type="label">{money(b.balance_minor)}</Text> },
     ]} /></Card>
+    {seesLlmCosts && <LlmCostsCard data={llm.data} error={llm.error} />}
     {owner && <PayoutCard ledger={ledger.data?.items ?? []} elig={elig} onCheck={checkPayout} busy={act.busy} fmtDate={fmtDate} />}
     {holding && <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.treasury.ledger')}</Heading>
       <Table idKey="id" data={ledger.data?.items ?? []} columns={[
@@ -111,5 +114,26 @@ function PayoutCard({ ledger, elig, onCheck, busy, fmtDate }: { ledger: any[]; e
         {elig.eligible && elig.shareMinor != null && <Text type="supporting">{t('ui.treasury.payout_amount', { amount: money(elig.shareMinor) })}</Text>}
         <Text type="supporting">{chosen ? label(chosen) : String(elig.tx)}</Text>
       </VStack>} />}
+  </VStack></Card>;
+}
+
+/** Spend of AI agents: tokens and estimated model cost per company, plus totals. Read-only. */
+function LlmCostsCard({ data, error }: { data?: { items: any[]; total: any }; error: any }) {
+  const { t } = useI18n();
+  const num = (v: unknown) => Number(v ?? 0).toLocaleString('ru-RU');
+  const usd = (micros: unknown) => t('ui.treasury.llm_usd', { usd: (Number(micros ?? 0) / 1_000_000).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) });
+  const items = data?.items ?? [];
+  const rows = data && items.length > 0 ? [...items, { ...(data.total ?? {}), companyId: '__total__', companyName: t('ui.treasury.llm_total'), isTotal: true }] : items;
+  return <Card padding={5} data-testid="treasury-llm-costs"><VStack gap={3}>
+    <Heading level={3}>{t('ui.treasury.llm_title')}</Heading>
+    <Text type="supporting">{t('ui.treasury.llm_hint')}</Text>
+    <ErrorBanner error={error} />
+    {data && items.length === 0 ? <Text type="supporting">{t('ui.treasury.llm_empty')}</Text> : <Table idKey="companyId" data={rows} columns={[
+      { key: 'c', header: t('ui.treasury.llm_company'), width: proportional(1.6), renderCell: (x: any) => x.isTotal ? <Text type="label">{x.companyName}</Text> : <Text type="body">{x.companyName || '—'}</Text> },
+      { key: 'r', header: t('ui.treasury.llm_runs'), width: pixel(110), align: 'end', renderCell: (x: any) => <Text type={x.isTotal ? 'label' : 'body'}>{num(x.runs)}</Text> },
+      { key: 'i', header: t('ui.treasury.llm_in'), width: pixel(160), align: 'end', renderCell: (x: any) => <Text type={x.isTotal ? 'label' : 'body'}>{num(x.inputTokens)}</Text> },
+      { key: 'o', header: t('ui.treasury.llm_out'), width: pixel(160), align: 'end', renderCell: (x: any) => <Text type={x.isTotal ? 'label' : 'body'}>{num(x.outputTokens)}</Text> },
+      { key: 'u', header: t('ui.treasury.llm_cost'), width: pixel(180), align: 'end', renderCell: (x: any) => <Text type={x.isTotal ? 'label' : 'body'}>{usd(x.usdMicros)}</Text> },
+    ]} />}
   </VStack></Card>;
 }

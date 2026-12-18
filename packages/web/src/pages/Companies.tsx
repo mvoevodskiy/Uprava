@@ -14,7 +14,8 @@ import { TabList, Tab } from '@astryxdesign/core/TabList';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { api, ApiError } from '../api';
 import { useI18n } from '../i18n';
-import { ErrorBanner, Loading, PageHead, SettingLink, canManage, roleOf, isOwnerRole, useAction, useApp, useFmtDate, useLoad } from '../ui';
+import { ErrorBanner, Loading, PageHead, SettingLink, StatusBadge, canManage, roleOf, isOwnerRole, useAction, useApp, useFmtDate, useLoad } from '../ui';
+import { runTools } from './AuditRuns';
 
 export function Companies() {
   const { t } = useI18n();
@@ -180,6 +181,12 @@ function Repos({ companies }: { companies: any[] }) {
   </VStack>;
 }
 
+const HEARTBEAT_RESULTS = ['started', 'skipped_overlap', 'rejected_budget', 'failed', 'finished'];
+/** Heartbeat outcome codes are stored in English; show them in the viewer's language. */
+function heartbeatResultLabel(code: string, t: (k: string, p?: Record<string, unknown>) => string): string {
+  return HEARTBEAT_RESULTS.includes(code) ? t(`ui.agents.hb_result.${code}`) : t('ui.agents.hb_result.unknown');
+}
+
 function HeartbeatCell({ a, onChanged }: { a: any; onChanged: () => void }) {
   const { t } = useI18n(); const { me } = useApp(); const isOwner = canManage(me); const fmtDate = useFmtDate();
   const act = useAction();
@@ -194,9 +201,9 @@ function HeartbeatCell({ a, onChanged }: { a: any; onChanged: () => void }) {
       <Badge label={enabled ? t('ui.agents.heartbeat_on', { seconds: a.heartbeatIntervalSeconds }) : t('ui.agents.heartbeat_off')} />
     </HStack>
     {enabled && a.nextHeartbeatAt && <Text type="supporting">{t('ui.agents.heartbeat_next', { at: fmtDate(a.nextHeartbeatAt) })}</Text>}
-    {a.lastHeartbeatAt && <Text type="supporting">{t('ui.agents.heartbeat_last', { at: fmtDate(a.lastHeartbeatAt) })}{a.heartbeatLastResult ? ` · ${a.heartbeatLastResult}` : ''}</Text>}
-    {isOwner && a.status === 'active' && <HStack gap={2} vAlign="end">
-      <TextInput label={t('ui.agents.heartbeat_interval')} isLabelHidden value={interval} onChange={(v: string) => setIntervalS(v)} />
+    {a.lastHeartbeatAt && <Text type="supporting">{t('ui.agents.heartbeat_last', { at: fmtDate(a.lastHeartbeatAt) })}{a.heartbeatLastResult ? ` · ${heartbeatResultLabel(a.heartbeatLastResult, t)}` : ''}</Text>}
+    {isOwner && a.status === 'active' && <HStack gap={2} vAlign="end" wrap="wrap" className="agent-heartbeat-controls">
+      <span className="agent-heartbeat-interval"><TextInput label={t('ui.agents.heartbeat_interval')} value={interval} onChange={(v: string) => setIntervalS(v)} width={120} /></span>
       {enabled && Number(interval) !== a.heartbeatIntervalSeconds && <Button label={t('ui.agents.heartbeat_save')} size="sm" onClick={() => void save({ heartbeatIntervalSeconds: Number(interval) })} />}
       <Button label={t('ui.agents.heartbeat_run')} size="sm" isDisabled={act.busy} onClick={() => void act.run(async () => { await api('POST', `agents/${a.id}/heartbeat`, {}); onChanged(); })} />
     </HStack>}
@@ -256,11 +263,14 @@ function AgentProviders({ a }: { a: any }) {
 }
 
 function Agents({ companies }: { companies: any[] }) {
-  const { t } = useI18n(); const { me } = useApp();
+  const { t } = useI18n(); const { me, nav } = useApp();
   const manage = canManage(me);
   const agents = useLoad<{ items: any[] }>('agents');
   const [f, setF] = useState({ companyId: '', roleKey: '', displayName: '' });
   const [panel, setPanel] = useState<{ id: string; kind: 'providers' | 'kill' } | null>(null);
+  const [runsFor, setRunsFor] = useState<string | null>(null);
+  const runs = useLoad<{ items: any[] }>(runsFor ? 'runs' : null, [runsFor]);
+  const fmtDate = useFmtDate();
   const [killMode, setKillMode] = useState('pause');
   const [killReason, setKillReason] = useState('');
   const [killed, setKilled] = useState<any>(null);
@@ -283,12 +293,29 @@ function Agents({ companies }: { companies: any[] }) {
         ? <Text type="supporting" data-testid={`agent-skill-${a.id}`}>{t('ui.skills.agent_skill', { title: a.activeSkill.title, version: a.activeSkill.version })}</Text>
         : <Text type="supporting" color="secondary" data-testid={`agent-skill-${a.id}`}>{t('ui.skills.agent_none')}</Text> },
       { key: 's', header: t('ui.agents.status'), width: pixel(130), renderCell: (a: any) => <Badge label={t('ui.agent_status.' + (a.status ?? 'active'))} variant={a.status === 'terminated' ? 'error' : a.status === 'paused' ? 'warning' : 'success'} /> },
-      { key: 'hb', header: t('ui.agents.heartbeat'), width: proportional(1.8), renderCell: (a: any) => <HeartbeatCell a={a} onChanged={() => agents.reload()} /> },
-      ...(manage ? [{ key: 'x', header: '', width: pixel(230), renderCell: (a: any) => <HStack gap={1} wrap="wrap">
-        <Button label={t('ui.agents.providers')} size="sm" variant="secondary" onClick={() => setPanel(panel?.id === a.id && panel?.kind === 'providers' ? null : { id: a.id, kind: 'providers' })} data-testid={`providers-${a.id}`} />
-        {a.status !== 'terminated' && <Button label={t('ui.agents.kill')} size="sm" variant="destructive" onClick={() => { setKillMode('pause'); setPanel({ id: a.id, kind: 'kill' }); }} data-testid={`kill-${a.id}`} />}
-      </HStack> }] : []),
+      { key: 'hb', header: t('ui.agents.heartbeat'), width: proportional(2.2), renderCell: (a: any) => <HeartbeatCell a={a} onChanged={() => agents.reload()} /> },
+      { key: 'x', header: '', width: pixel(manage ? 250 : 150), renderCell: (a: any) => <HStack gap={1} wrap="wrap" className="agent-row-actions">
+        {manage && <Button label={t('ui.agents.providers')} size="sm" variant="secondary" onClick={() => setPanel(panel?.id === a.id && panel?.kind === 'providers' ? null : { id: a.id, kind: 'providers' })} data-testid={`providers-${a.id}`} />}
+        {manage && a.status === 'active' && <Button label={t('ui.agents.pause')} size="sm" variant="secondary" isDisabled={act.busy} onClick={() => void act.run(async () => { await api('POST', `agents/${a.id}/pause`, {}); agents.reload(); })} data-testid={`pause-${a.id}`} />}
+        {manage && a.status === 'paused' && <Button label={t('ui.agents.resume')} size="sm" variant="primary" isDisabled={act.busy} onClick={() => void act.run(async () => { await api('POST', `agents/${a.id}/resume`, {}); agents.reload(); })} data-testid={`resume-${a.id}`} />}
+        <Button label={runsFor === a.id ? t('ui.agents.runs_hide') : t('ui.agents.runs_show')} size="sm" variant="ghost" onClick={() => setRunsFor(runsFor === a.id ? null : a.id)} data-testid={`agent-runs-${a.id}`} />
+        {manage && a.status !== 'terminated' && <Button label={t('ui.agents.kill')} size="sm" variant="destructive" onClick={() => { setKillMode('pause'); setPanel({ id: a.id, kind: 'kill' }); }} data-testid={`kill-${a.id}`} />}
+      </HStack> },
     ]} /></Card>}
+    {runsFor && (() => { const ag = (agents.data?.items ?? []).find((a) => a.id === runsFor); const list = (runs.data?.items ?? []).filter((r) => r.agentId === runsFor).slice(0, 5); return <Card padding={5} data-testid="agent-runs-panel"><VStack gap={3}>
+      <HStack hAlign="between" vAlign="center" wrap="wrap" gap={2}>
+        <Heading level={3}>{t('ui.agents.runs_title', { name: ag?.display_name ?? '' })}</Heading>
+        <HStack gap={2}><Button label={t('ui.agents.runs_open_audit')} size="sm" variant="secondary" onClick={() => nav('audit', runsFor)} data-testid="agent-runs-audit-link" /><Button label={t('ui.common.close')} size="sm" variant="ghost" onClick={() => setRunsFor(null)} /></HStack>
+      </HStack>
+      <ErrorBanner error={runs.error} />
+      {runs.loading && <Loading />}
+      {runs.data && list.length === 0 && <Text type="supporting">{t('ui.agents.runs_empty')}</Text>}
+      {list.map((r) => { const tools = runTools(r); const preview = String(r.outputText ?? '').trim().replace(/\s+/g, ' '); return <VStack key={r.runId} gap={0} className="agent-run-item">
+        <HStack gap={2} vAlign="center" wrap="wrap"><StatusBadge status={r.status} /><Text type="code">{r.runId}</Text><Text type="supporting">{fmtDate(r.startedAt)}</Text></HStack>
+        <Text type="supporting">{t('ui.runs.tools_label')}: {tools.length ? tools.map((x) => x.calls > 1 ? `${x.tool} ×${x.calls}` : x.tool).join(', ') : t('ui.runs.tools_none')} · {t('ui.agents.runs_tokens', { input: Number(r.usage?.inputTokens ?? 0).toLocaleString('ru-RU'), output: Number(r.usage?.outputTokens ?? 0).toLocaleString('ru-RU') })}</Text>
+        {preview && <Text type="supporting">{t('ui.agents.run_preview', { text: preview.length > 220 ? preview.slice(0, 220) + '…' : preview })}</Text>}
+      </VStack>; })}
+    </VStack></Card>; })()}
     {manage && sel && panel?.kind === 'providers' && <Card padding={5}><VStack gap={3}>
       <HStack hAlign="between" vAlign="center"><Heading level={3}>{t('ui.agents.providers_title', { name: sel.display_name })}</Heading><Button label={t('ui.common.close')} size="sm" variant="ghost" onClick={() => setPanel(null)} /></HStack>
       <Text type="supporting">{t('ui.agents.providers_hint')}</Text>

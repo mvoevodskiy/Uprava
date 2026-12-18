@@ -23,8 +23,14 @@ export interface LlmConfig {
   inputUsdPer1M?: number;
   /** USD per 1M completion tokens (default 0.60) */
   outputUsdPer1M?: number;
-  /** Default request timeout in ms (bounded by run wallClockLimitSeconds) */
+  /** Fallback run wall-clock limit in ms when the run carries no wallClockLimitSeconds (default 120_000). */
   timeoutMs?: number;
+  /** Timeout of one HTTP request to the LLM gateway in ms (default 180_000), always capped by the remaining run wall-clock. */
+  perRequestTimeoutMs?: number;
+  /** Pause between retries of transient gateway failures (502/503/504, network errors) in ms (default 2_500). */
+  retryDelayMs?: number;
+  /** Retries per LLM call on transient gateway failures (default 2, range 0..2). */
+  transientRetries?: number;
   /** Maximum tool-calling loop steps per run (default 12, range 1..50). */
   maxSteps?: number;
   /** Docker image for run_command sandbox tool (default node:24-bookworm-slim). */
@@ -202,6 +208,11 @@ function resolveSharedDir(run: RunnerRun, opts: LlmExecutorOptions): string {
  *
  * When cfg.apiKey is empty/unset and opts.fallback is provided, delegates cleanly to opts.fallback.
  */
+/** A single LLM gateway request exceeded its own timeout while the run still had wall-clock time left. */
+class TransientLlmError extends Error {
+  override name = 'TransientLlmError';
+}
+
 export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {}): RunExecutor {
   const f = cfg.fetch ?? fetch;
   const baseUrl = cfg.baseUrl.replace(/\/+$/, '');
@@ -254,8 +265,15 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
         { mode: 0o640 },
       );
 
-      const wallSec = Math.max(5, Math.min(3600, Number(run.payload.wallClockLimitSeconds ?? Math.ceil(defaultTimeoutMs / 1000))));
-      const timeoutMs = Math.min(defaultTimeoutMs, wallSec * 1000);
+      // The run wall-clock limit comes from the run itself (global setting run.wallclock); the configured
+      // default applies only when the run carries no limit. Upper bound: 3600 s.
+      const payloadWall = Number(run.payload.wallClockLimitSeconds);
+      const hasPayloadWall = run.payload.wallClockLimitSeconds !== undefined && run.payload.wallClockLimitSeconds !== null && Number.isFinite(payloadWall) && payloadWall > 0;
+      const wallSec = Math.max(5, Math.min(3600, hasPayloadWall ? payloadWall : Math.ceil(defaultTimeoutMs / 1000)));
+      const timeoutMs = wallSec * 1000;
+      const perRequestCapMs = Math.max(1_000, cfg.perRequestTimeoutMs ?? 180_000);
+      const retryDelayMs = Math.max(0, cfg.retryDelayMs ?? 2_500);
+      const maxTransientRetries = Math.max(0, Math.min(2, Math.floor(cfg.transientRetries ?? 2)));
       const startedAt = Date.now();
       const ac = new AbortController();
       const entry = {
@@ -293,7 +311,63 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
       const sharedDir = toolsEnabled ? resolveSharedDir(run, opts) : '';
       const touchedFiles = new Set<string>();
 
+      /** Sleep that resolves early when the run is cancelled or hits its wall-clock limit. */
+      const sleepUnlessStopped = (ms: number) => new Promise<void>((resolve) => {
+        const done = () => { clearTimeout(t); ac.signal.removeEventListener('abort', done); resolve(); };
+        const t = setTimeout(done, ms);
+        if (ac.signal.aborted) done();
+        else ac.signal.addEventListener('abort', done, { once: true });
+      });
+
+      type LlmTurn = Awaited<ReturnType<typeof callLlmOnce>>;
+      /** One LLM call with retries on transient gateway failures (502/503/504, network drops, single-request timeout). */
       const callLlm = async (
+        messages: LlmChatMessage[],
+        optsCall: { withTools: boolean; toolChoice?: 'auto' | 'none' },
+      ): Promise<LlmTurn> => {
+        let retries = 0;
+        for (;;) {
+          let turn: LlmTurn | undefined;
+          let failure: unknown;
+          let transient = false;
+          let reason = '';
+          try {
+            turn = await callLlmOnce(messages, optsCall);
+            const toolRejection = useProxy && turn.status === 502 && (turn.upstreamStatus === 400 || /tool/i.test(turn.detail ?? ''));
+            if ((turn.status === 502 || turn.status === 503 || turn.status === 504) && !toolRejection) {
+              transient = true;
+              reason = `HTTP ${turn.status}`;
+            }
+          } catch (err) {
+            if (entry.cancelled || entry.timedOut || ac.signal.aborted) throw err;
+            failure = err;
+            transient = true;
+            reason = err instanceof TransientLlmError ? err.message : `network error: ${err instanceof Error ? err.message : String(err)}`;
+          }
+          if (!transient || retries >= maxTransientRetries || entry.cancelled || entry.timedOut) {
+            if (turn) return turn;
+            throw failure;
+          }
+          // Retry only while enough wall-clock time remains for the pause and another attempt.
+          const remaining = timeoutMs - (Date.now() - startedAt);
+          if (remaining <= retryDelayMs + 1_000) {
+            if (turn) return turn;
+            throw failure;
+          }
+          retries++;
+          cb.onEvent('llm_retry', `Transient LLM gateway failure (${reason}); retry ${retries}/${maxTransientRetries} in ${Math.round(retryDelayMs / 100) / 10}s`, {
+            step: retries,
+            reason,
+          });
+          await sleepUnlessStopped(retryDelayMs);
+          if (entry.cancelled || entry.timedOut) {
+            if (turn && !entry.cancelled && !entry.timedOut) return turn;
+            throw failure ?? new Error(entry.cancelled ? 'cancelled by kill switch' : 'wall-clock timeout');
+          }
+        }
+      };
+
+      const callLlmOnce = async (
         messages: LlmChatMessage[],
         optsCall: { withTools: boolean; toolChoice?: 'auto' | 'none' },
       ): Promise<{
@@ -308,7 +382,18 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
         detail?: string;
         upstreamStatus?: number;
       }> => {
-        const res = useProxy
+        const remainingForRequest = timeoutMs - (Date.now() - startedAt);
+        const requestMs = Math.max(1, Math.min(remainingForRequest, perRequestCapMs));
+        const reqAc = new AbortController();
+        const onRunAbort = () => reqAc.abort(ac.signal.reason);
+        if (ac.signal.aborted) reqAc.abort(ac.signal.reason);
+        else ac.signal.addEventListener('abort', onRunAbort, { once: true });
+        let requestTimedOut = false;
+        const reqTimer = setTimeout(() => { requestTimedOut = true; reqAc.abort(new Error('llm request timeout')); }, requestMs);
+        let res: Response;
+        let rawText: string;
+        try {
+        res = useProxy
           ? await f(`${proxy!.baseUrl.replace(/\/+$/, '')}/api/v1/internal/llm/complete`, {
             method: 'POST',
             headers: { 'content-type': 'application/json', authorization: `Bearer ${proxy!.token}` },
@@ -320,7 +405,7 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
               messages,
               ...(optsCall.withTools ? { tools: AGENT_TOOL_DEFINITIONS, toolChoice: optsCall.toolChoice ?? 'auto' } : {}),
             }),
-            signal: ac.signal,
+            signal: reqAc.signal,
           })
           : await f(`${effectiveBaseUrl}/chat/completions`, {
             method: 'POST',
@@ -333,10 +418,20 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
               messages,
               ...(optsCall.withTools ? { tools: AGENT_TOOL_DEFINITIONS, tool_choice: optsCall.toolChoice ?? 'auto' } : {}),
             }),
-            signal: ac.signal,
+            signal: reqAc.signal,
           });
 
-        const rawText = await res.text();
+        rawText = await res.text();
+        } catch (err) {
+          if (requestTimedOut && !entry.timedOut && !entry.cancelled && !ac.signal.aborted) {
+            throw new TransientLlmError(`request timeout after ${Math.round(requestMs / 1000)}s`);
+          }
+          throw err;
+        } finally {
+          clearTimeout(reqTimer);
+          ac.signal.removeEventListener('abort', onRunAbort);
+        }
+
         let data: ChatCompletionResponse = {};
         try { data = JSON.parse(rawText) as ChatCompletionResponse; } catch { /* non-JSON error body */ }
 

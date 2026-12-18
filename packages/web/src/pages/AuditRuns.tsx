@@ -4,6 +4,7 @@ import { Grid } from '@astryxdesign/core/Grid';
 import { Card } from '@astryxdesign/core/Card';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { Button } from '@astryxdesign/core/Button';
+import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Selector } from '@astryxdesign/core/Selector';
@@ -14,11 +15,13 @@ import { ErrorBanner, PageHead, StatusBadge, canAudit, canManage, useAction, use
 
 export function AuditRuns() {
   const fmtDate = useFmtDate();
-  const { t, locale } = useI18n(); const { me } = useApp();
+  const { t, locale } = useI18n(); const { me, arg, nav } = useApp();
   const auditView = canAudit(me); const manage = canManage(me);
   const audit = useLoad<{ items: any[] }>(auditView ? 'audit?limit=1000' : null);
   const runs = useLoad<{ items: any[] }>(auditView ? 'runs' : null);
   const agents = useLoad<{ items: any[] }>('agents');
+  // Deep link from the agents list: #/audit/<agentId> shows only that agent's runs.
+  const agentFilter = arg;
   const inis = useLoad<{ items: any[] }>('initiatives');
   const [verify, setVerify] = useState<any>(null);
   const [f, setF] = useState({ agentId: '', prompt: '' });
@@ -40,6 +43,7 @@ export function AuditRuns() {
   const cur = Math.min(pageNo, pages - 1);
   const pageRows = filtered.slice(cur * PAGE, cur * PAGE + PAGE);
   useEffect(() => { setPageNo(0); }, [aq, objType]);
+  const visibleRuns: any[] = (runs.data?.items ?? []).filter((r) => !agentFilter || r.agentId === agentFilter);
   const act = useAction();
   const openRun = async (id: string) => { if (selected === id) { setSelected(null); setDetail(null); return; } const d = await act.run(async () => api('GET', `runs/${id}`)); if (d) { setSelected(id); setDetail(d); } };
   if (!auditView) return <Banner status="info" title={t('ui.settings.read_only')} />;
@@ -67,9 +71,14 @@ export function AuditRuns() {
       <Button label={t('ui.common.next')} size="sm" variant="secondary" isDisabled={cur >= pages - 1} onClick={() => setPageNo(cur + 1)} data-testid="audit-next" />
     </HStack>
     <Grid columns={2} gap={4} className="g-2">
-      <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.runs.title')}</Heading>
-        {runs.data?.items.map((r) => <HStack key={r.runId} hAlign="between" vAlign="center"><VStack gap={0}><Text type="code">{r.runId}</Text><Text type="supporting">{agents.data?.items.find((a) => a.id === r.agentId)?.display_name ?? ''} · {fmtDate(r.startedAt)}</Text>
+      <Card padding={5}><VStack gap={3}><HStack gap={2} vAlign="center" wrap="wrap"><Heading level={3}>{t('ui.runs.title')}</Heading>
+          {agentFilter && <><Badge label={t('ui.runs.filter_agent', { name: agents.data?.items.find((a) => a.id === agentFilter)?.display_name ?? agentFilter.slice(0, 8) })} /><Button label={t('ui.runs.filter_clear')} size="sm" variant="ghost" onClick={() => nav('audit')} data-testid="runs-filter-clear" /></>}
+        </HStack>
+        <ErrorBanner error={runs.error} />
+        {runs.data && visibleRuns.length === 0 && <Text type="supporting">{t('ui.runs.empty')}</Text>}
+        {visibleRuns.map((r) => <HStack key={r.runId} hAlign="between" vAlign="center"><VStack gap={0}><Text type="code">{r.runId}</Text><Text type="supporting">{agents.data?.items.find((a) => a.id === r.agentId)?.display_name ?? ''} · {fmtDate(r.startedAt)}</Text>
             <Text type="supporting">{skillLabel(r, t)}</Text>
+            <RunWorkSummary run={r} t={t} />
             {r.prompt && <Text type="supporting">{t('ui.runs.prompt_label')}: {r.prompt}</Text>}
             <Button label={selected === r.runId ? t('ui.runs.hide_details') : t('ui.runs.details')} size="sm" variant="ghost" onClick={() => void openRun(r.runId)} data-testid={`run-details-${r.runId}`} />
           </VStack><HStack gap={2} vAlign="center"><StatusBadge status={r.status} />{manage && (r.status === 'queued' || r.status === 'running') && <Button label={t('ui.runs.stop')} variant="destructive" onClick={() => void act.run(async () => { await api('POST', `runs/${r.runId}/cancel`, {}); runs.reload(); })} />}</HStack></HStack>)}
@@ -112,6 +121,27 @@ function RunDetails({ run, agents, onClose }: { run: any; agents: any[]; onClose
     <VStack gap={1}><Text type="label">{t('ui.runs.output_label')}</Text>
       {output ? <pre className="run-output" data-testid="run-output">{output}</pre> : <Text type="supporting">{t('ui.runs.output_empty')}</Text>}
     </VStack>
+    <RunWorkSummary run={run} t={t} />
     {events.length > 0 && <Text type="supporting">{t('ui.runs.events')}: {events.map((e: any) => e.type).join(' → ')}</Text>}
   </VStack></Card>;
+}
+
+/** Tools used by a run (distinct names with call counts) and its token usage; visible to every role that may read runs. */
+export function runTools(run: any): Array<{ tool: string; calls: number }> {
+  const counts = new Map<string, number>();
+  for (const e of (run?.events ?? []) as any[]) {
+    if (e?.type !== 'ToolCall' || (e.phase && e.phase !== 'call') || typeof e.tool !== 'string') continue;
+    counts.set(e.tool, (counts.get(e.tool) ?? 0) + 1);
+  }
+  return [...counts.entries()].map(([tool, calls]) => ({ tool, calls }));
+}
+
+function RunWorkSummary({ run, t }: { run: any; t: (k: string, p?: Record<string, unknown>) => string }) {
+  const tools = runTools(run);
+  const u = run?.usage ?? {};
+  const tin = Number(u.inputTokens ?? 0); const tout = Number(u.outputTokens ?? 0);
+  return <VStack gap={0} data-testid={`run-work-${run.runId ?? ''}`}>
+    <Text type="supporting">{t('ui.runs.tools_label')}: {tools.length ? tools.map((x) => x.calls > 1 ? `${x.tool} ×${x.calls}` : x.tool).join(', ') : t('ui.runs.tools_none')}</Text>
+    <Text type="supporting">{t('ui.runs.tokens_label', { input: tin.toLocaleString('ru-RU'), output: tout.toLocaleString('ru-RU') })}</Text>
+  </VStack>;
 }
