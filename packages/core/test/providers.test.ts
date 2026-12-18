@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalForge, findRawSecret, parseForgeBaseUrl, validateProvider } from '../src/index';
+import { canonicalForge, findRawSecret, normalizeOpenAiBaseUrl, parseForgeBaseUrl, resolveChatCompletionsUrl, resolveModelsUrl, validateProvider } from '../src/index';
 
 describe('provider validation', () => {
   const base = { slug: 'grok-a', name: 'Grok', providerType: 'grok_build', authMode: 'subscription' };
@@ -21,5 +21,20 @@ describe('provider validation', () => {
     expect(parseForgeBaseUrl('https://git.vega.local/')).toEqual({ url: 'https://git.vega.local', host: 'git.vega.local' });
     expect(parseForgeBaseUrl('https://u:p@git.local')).toBeNull();
     expect(parseForgeBaseUrl('ssh://git.local')).toBeNull();
+  });
+  it('normalizes OpenAI-compatible base URLs and resolves chat/models endpoints', () => {
+    for (const raw of [
+      'https://api.lowrouter.ru/v1',
+      'https://api.lowrouter.ru/v1/',
+      'https://api.lowrouter.ru/v1/chat',
+      'https://api.lowrouter.ru/v1/chat/',
+      'https://api.lowrouter.ru/v1/chat/completions',
+      'https://api.lowrouter.ru/v1/chat/completions/',
+      '  https://api.lowrouter.ru/v1/chat/  ',
+    ]) {
+      expect(normalizeOpenAiBaseUrl(raw)).toBe('https://api.lowrouter.ru/v1');
+      expect(resolveChatCompletionsUrl(raw)).toBe('https://api.lowrouter.ru/v1/chat/completions');
+      expect(resolveModelsUrl(raw)).toBe('https://api.lowrouter.ru/v1/models');
+    }
   });
 });

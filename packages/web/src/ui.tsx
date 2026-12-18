@@ -64,7 +64,17 @@ export function useAction() {
 export function ErrorBanner({ error }: { error: ApiError | null | undefined }) {
   const { t } = useI18n();
   if (!error) return null;
-  return <Banner status="error" title={error.message || t('ui.error.generic')} description={<Text type="code" color="secondary">{error.code}</Text>} />;
+  const d = error.details ?? {};
+  const parts: string[] = [];
+  if (typeof d.status === 'number' && d.status > 0) parts.push(`HTTP ${d.status}`);
+  if (typeof d.detail === 'string' && d.detail.trim()) parts.push(d.detail.trim());
+  const extra = parts.join(': ');
+  return <Banner status="error" title={error.message || t('ui.error.generic')} description={
+    <VStack gap={0}>
+      {extra && <Text type="supporting">{extra}</Text>}
+      <Text type="code" color="secondary">{error.code}</Text>
+    </VStack>
+  } />;
 }
 
 export function Loading() { return <HStack hAlign="center" padding={6}><Spinner size="sm" aria-hidden /></HStack>; }

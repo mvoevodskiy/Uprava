@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Context, Hono } from 'hono';
-import { SETTINGS, getDefinition, paramsHash, verifyTelegramInitData, verifyTotp, evaluateRatio, totp, type SettingValue } from '@uprava/core';
+import { SETTINGS, getDefinition, normalizeOpenAiBaseUrl, paramsHash, verifyTelegramInitData, verifyTotp, evaluateRatio, totp, type SettingValue } from '@uprava/core';
 import * as D from '@uprava/db';
 import { DomainError, type Queryable } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
@@ -269,11 +269,13 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const i = providerInput(b);
     const apiKey = providerApiKey(b);
     const slug = str(b.slug, 'slug');
+    const providerType = str(b.providerType, 'providerType');
+    if (providerType === 'openai_compatible' && i.baseUrl) i.baseUrl = normalizeOpenAiBaseUrl(i.baseUrl);
     // A pasted key replaces the manual secret reference: store the internal reference so validation and the api_key CHECK pass.
     if (apiKey && !i.secretRef) i.secretRef = internalRef(slug);
     requireCompanyScope(a, i.companyId ?? null);
     const x = await db.tx(async (q) => {
-      let r = await D.createProvider(q, { ...i, slug, name: str(b.name, 'name'), providerType: str(b.providerType, 'providerType'), authMode: apiKey ? 'api_key' : str(b.authMode, 'authMode') });
+      let r = await D.createProvider(q, { ...i, slug, name: str(b.name, 'name'), providerType, authMode: apiKey ? 'api_key' : str(b.authMode, 'authMode') });
       if (apiKey) r = await saveProviderKey(q, r, apiKey, i.secretRef);
       await audit(q, a, 'provider.create', 'model_provider', r.id, { companyId: r.company_id, payload: { ...providerAudit(r), directCredentialSaved: !!apiKey } });
       return r;
@@ -287,7 +289,8 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     requireCompanyScope(a, cur.company_id);
     const i = providerInput(b);
     const apiKey = providerApiKey(b);
-    if (apiKey && !i.secretRef && !cur.secret_ref) i.secretRef = internalRef(cur.slug);
+    if (cur.provider_type === 'openai_compatible' && i.baseUrl) i.baseUrl = normalizeOpenAiBaseUrl(i.baseUrl);
+    if ((apiKey || (i.authMode === 'api_key' && cur.credentials_sealed)) && !i.secretRef && !cur.secret_ref) i.secretRef = internalRef(cur.slug);
     if (i.companyId !== undefined) requireCompanyScope(a, i.companyId);
     if ((b.slug !== undefined && b.slug !== cur.slug) || (b.providerType !== undefined && b.providerType !== cur.provider_type)) throw new DomainError('provider.immutable_field', 422, { fields: ['slug', 'providerType'] });
     const x = await db.tx(async (q) => {

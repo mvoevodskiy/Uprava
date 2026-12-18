@@ -1073,5 +1073,9 @@
   "ui.providers.default_badge": "Default",
   "ui.providers.default_set": "“{name}” is now the default model",
   "ui.subs.import_api_key_openai": "OpenAI API key",
-  "errors.llm.model_required": "The connection has no model set. Set the model in “Models and subscriptions”."
+  "errors.llm.model_required": "The connection has no model set. Set the model in “Models and subscriptions”.",
+  "ui.providers.edit_title": "Edit “{name}”",
+  "ui.providers.updated": "Provider “{name}” updated",
+  "ui.providers.base_url_hint": "E.g. https://api.openai.com/v1 — no need to append /chat/completions, though a full endpoint URL is also accepted",
+  "ui.providers.api_key_keep_hint": "Leave empty to keep the currently stored encrypted key"
 }

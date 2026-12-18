@@ -16,6 +16,9 @@ const mockFetch = (async (input: any, init?: RequestInit) => {
   const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
   seen.push({ url, headers, body });
   const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+  if (url.includes('fail-upstream.local')) {
+    return new Response(JSON.stringify({ error: { message: 'Model not found for key ' + KEY1 } }), { status: 404, headers: { 'content-type': 'application/json' } });
+  }
   if (url.endsWith('/chat/completions')) return json({ model: body.model, choices: [{ message: { role: 'assistant', content: 'Ответ совместимой модели' } }], usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 } });
   if (url.endsWith('/messages')) return json({ model: body.model, content: [{ type: 'text', text: 'Ответ Claude' }], usage: { input_tokens: 3, output_tokens: 1 } });
   if (url.endsWith('/models')) return json({ data: [{ id: 'gpt-4.1' }] });
@@ -155,5 +158,88 @@ describe('any enabled provider can be the Uprava default', () => {
     expect(c.status).toBe(200);
     expect(seen[0]!.url).toBe('https://api.openai.com/v1/chat/completions');
     expect(seen[0]!.headers.authorization).toBe('Bearer ' + KEY1);
+  });
+});
+
+describe('provider URL normalization, full edit, and error details (T-23)', () => {
+  it('normalizes trailing /chat/ and /chat/completions on POST and PUT and keeps credentials_sealed on edit', async () => {
+    const co = await h.call('POST', '/api/v1/companies', { token: owner, body: { slug: 't23-co', name: 'T23 Co', monthlyBudgetMinor: 100_000 } });
+    expect(co.status).toBe(201);
+    const created = await h.call('POST', '/api/v1/providers', {
+      token: owner,
+      body: {
+        slug: 'lowrouter-test',
+        name: 'LowRouter',
+        providerType: 'openai_compatible',
+        authMode: 'api_key',
+        baseUrl: 'https://api.lowrouter.ru/v1/chat/',
+        modelName: 'grok-4.7',
+        apiKey: KEY1,
+        companyId: co.json.id,
+        priority: 40,
+      },
+    });
+    expect(created.status).toBe(201);
+    expect(created.json.baseUrl).toBe('https://api.lowrouter.ru/v1');
+    const id = created.json.id as string;
+    const sealedBefore = (await sealed(id)).credentials_sealed;
+    expect(sealedBefore).toBeTruthy();
+
+    // Full edit without apiKey: changes name, baseUrl, modelName, priority, clears companyId to holding-wide (null), sets extraParams
+    const updated = await h.call('PUT', '/api/v1/providers/' + id, {
+      token: owner,
+      body: {
+        name: 'LowRouter Grok',
+        baseUrl: 'https://api.lowrouter.ru/v1/chat/completions/',
+        modelName: 'grok-4.7-fast',
+        priority: 12,
+        companyId: null,
+        extraParams: { temperature: 0.2 },
+      },
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.json).toMatchObject({
+      name: 'LowRouter Grok',
+      baseUrl: 'https://api.lowrouter.ru/v1',
+      modelName: 'grok-4.7-fast',
+      priority: 12,
+      companyId: null,
+      extraParams: { temperature: 0.2 },
+      hasCredentials: true,
+    });
+    expect((await sealed(id)).credentials_sealed).toBe(sealedBefore);
+
+    // Calling uprava/complete hits /v1/chat/completions and merges extraParams
+    seen.length = 0;
+    const comp = await h.call('POST', '/api/v1/llm/uprava/complete', { token: owner, body: { providerId: id, prompt: 'Какая модель?' } });
+    expect(comp.status).toBe(200);
+    expect(seen[0]!.url).toBe('https://api.lowrouter.ru/v1/chat/completions');
+    expect(seen[0]!.body.model).toBe('grok-4.7-fast');
+    expect(seen[0]!.body.temperature).toBe(0.2);
+    expect(seen[0]!.headers.accept).toBe('application/json');
+  });
+
+  it('returns safe status and sanitized detail in llm.inference_failed without leaking API keys', async () => {
+    const p = await h.call('POST', '/api/v1/providers', {
+      token: owner,
+      body: {
+        slug: 'fail-upstream',
+        name: 'Fail Upstream',
+        providerType: 'openai_compatible',
+        authMode: 'api_key',
+        baseUrl: 'https://fail-upstream.local/v1',
+        modelName: 'missing-model',
+        apiKey: KEY1,
+      },
+    });
+    expect(p.status).toBe(201);
+    const r = await h.call('POST', '/api/v1/llm/uprava/complete', { token: owner, body: { providerId: p.json.id, prompt: 'test' } });
+    expect(r.status).toBe(502);
+    expect(r.json.error.code).toBe('llm.inference_failed');
+    expect(r.json.error.details.status).toBe(404);
+    expect(r.json.error.details.provider).toBe('fail-upstream');
+    expect(r.json.error.details.detail).toContain('Model not found');
+    expect(r.json.error.details.detail).toContain('[redacted]');
+    expect(r.text).not.toContain(KEY1);
   });
 });

@@ -122,7 +122,7 @@ export function registerLlmSubscriptionRoutes(app: Hono<Env>, deps: Deps, now: (
 
   app.post('/api/v1/llm/subscriptions/:id/test', async (c) => {
     const a = c.get('actor'); requireOwner(a);
-    const p = await load(c);
+    const p = await D.getSubscriptionProvider(db, c.req.param('id') ?? '');
     const r = await S.testConnection(deps, p, now());
     await audit(db, a, 'llm_subscription.test', 'model_provider', p.id, { payload: { slug: p.slug, providerType: p.provider_type, success: r.success, status: r.status } });
     return c.json(r);

@@ -5,6 +5,7 @@
  * Secrets (tokens, keys, device secrets, PKCE verifiers) are stored sealed and never logged or returned.
  */
 import { createHash, randomBytes } from 'node:crypto';
+import { resolveChatCompletionsUrl, resolveModelsUrl } from '@uprava/core';
 import * as D from '@uprava/db';
 import { DomainError } from '@uprava/db';
 import type { Deps } from './context';
@@ -531,22 +532,66 @@ async function codexResponses(deps: Deps, c: StoredCredentials, model: string, i
   return { status: res.status, text };
 }
 
-async function chatCompletions(deps: Deps, url: string, headers: Record<string, string>, model: string, input: CompletionInput) {
-  const body: Record<string, unknown> = { model, messages: input.messages, stream: false };
-  if (input.maxTokens) body.max_tokens = input.maxTokens;
+const RESERVED_CHAT_BODY_KEYS = new Set(['model', 'messages', 'stream']);
+const SECRET_SCRUB_RE = /(Bearer\s+[A-Za-z0-9._-]+|\bsk-[A-Za-z0-9_-]{8,}|\bxai-[A-Za-z0-9_-]{8,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?)/gi;
+
+function sanitizeUpstreamDetail(raw: unknown): string | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  let s = typeof raw === 'string' ? raw : typeof raw === 'object' ? JSON.stringify(raw) : String(raw);
+  s = s.replace(SECRET_SCRUB_RE, '[redacted]').replace(/\s+/g, ' ').trim();
+  if (!s) return undefined;
+  return s.length > 240 ? s.slice(0, 237) + '...' : s;
+}
+
+function extractUpstreamDetail(json: any, rawText?: string): string | undefined {
+  const fromJson = json?.error?.message ?? (typeof json?.error === 'string' ? json.error : undefined) ?? json?.message ?? json?.detail;
+  return sanitizeUpstreamDetail(fromJson ?? rawText);
+}
+
+function extractMessageText(message: any): string {
+  const content = message?.content;
+  const primary = typeof content === 'string'
+    ? content
+    : Array.isArray(content)
+      ? content.map((x: any) => (typeof x === 'string' ? x : typeof x?.text === 'string' ? x.text : typeof x?.content === 'string' ? x.content : '')).join('')
+      : '';
+  if (primary) return primary;
+  if (typeof message?.reasoning_content === 'string' && message.reasoning_content.trim()) return message.reasoning_content;
+  return '';
+}
+
+async function chatCompletions(deps: Deps, url: string, headers: Record<string, string>, model: string, input: CompletionInput, extraParams?: Record<string, unknown> | null) {
+  const body: Record<string, unknown> = {};
+  if (extraParams && typeof extraParams === 'object' && !Array.isArray(extraParams)) {
+    for (const [k, v] of Object.entries(extraParams)) {
+      if (!RESERVED_CHAT_BODY_KEYS.has(k) && v !== undefined) body[k] = v;
+    }
+  }
+  body.model = model;
+  body.messages = input.messages;
+  body.stream = false;
+  if (input.maxTokens && body.max_completion_tokens === undefined) body.max_tokens = input.maxTokens;
   let res: Response;
-  try { res = await f(deps)(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(180_000) }); }
-  catch { throw new DomainError('llm.upstream_unreachable', 502, { host: new URL(url).host }); }
+  try {
+    res = await f(deps)(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json', ...headers },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(180_000),
+    });
+  } catch (err) {
+    const detail = sanitizeUpstreamDetail(err instanceof Error ? err.message : String(err));
+    throw new DomainError('llm.upstream_unreachable', 502, { host: new URL(url).host, ...(detail ? { detail } : {}) });
+  }
   const text = await res.text();
   let json: any;
   try { json = JSON.parse(text); } catch { json = undefined; }
-  return { status: res.status, json };
+  return { status: res.status, json, rawText: text };
 }
 
-function chatResult(r: { status: number; json: any }, model: string) {
-  if (r.status !== 200) return { status: r.status };
-  const content = r.json?.choices?.[0]?.message?.content;
-  const text = typeof content === 'string' ? content : Array.isArray(content) ? content.map((x: any) => x?.text ?? '').join('') : '';
+function chatResult(r: { status: number; json: any; rawText?: string }, model: string) {
+  if (r.status !== 200) return { status: r.status, detail: extractUpstreamDetail(r.json, r.rawText) };
+  const text = extractMessageText(r.json?.choices?.[0]?.message);
   return { status: 200, result: { text, model: typeof r.json?.model === 'string' ? r.json.model : model, usage: usageOf(r.json?.usage) } };
 }
 
@@ -557,10 +602,12 @@ async function anthropicMessages(deps: Deps, base: string, apiKey: string, model
   if (system) body.system = system;
   const url = base.replace(/\/+$/, '') + '/messages';
   let res: Response;
-  try { res = await f(deps)(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(body), signal: AbortSignal.timeout(180_000) }); }
+  try { res = await f(deps)(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(body), signal: AbortSignal.timeout(180_000) }); }
   catch { throw new DomainError('llm.upstream_unreachable', 502, { host: new URL(url).host }); }
-  if (res.status !== 200) { await res.text(); return { status: res.status }; }
-  const j: any = await res.json().catch(() => undefined);
+  const rawText = await res.text();
+  let j: any;
+  try { j = JSON.parse(rawText); } catch { j = undefined; }
+  if (res.status !== 200) return { status: res.status, detail: extractUpstreamDetail(j, rawText) };
   const text = Array.isArray(j?.content) ? j.content.map((x: any) => (x?.type === 'text' && typeof x.text === 'string' ? x.text : '')).join('') : '';
   return { status: 200, result: { text, model: typeof j?.model === 'string' ? j.model : model, usage: usageOf(j?.usage) } };
 }
@@ -571,11 +618,11 @@ async function inferGeneric(deps: Deps, p: D.SubscriptionProviderRow, c: StoredC
   if (!key) throw new DomainError('llm.not_connected', 409, { providerId: p.id });
   const model = (input.model && input.model.trim()) || p.model_name || '';
   if (!model) throw new DomainError('llm.model_required', 409, { providerId: p.id });
-  const base = (p.base_url || OPENAI_COMPATIBLE_DEFAULTS[p.provider_type] || (p.provider_type === 'claude' ? 'https://api.anthropic.com/v1' : '')).replace(/\/+$/, '');
+  const base = (p.base_url || OPENAI_COMPATIBLE_DEFAULTS[p.provider_type] || (p.provider_type === 'claude' ? 'https://api.anthropic.com/v1' : '')).trim().replace(/\/+$/, '');
   if (!base) throw new DomainError('provider.base_url_required', 409, { providerId: p.id, field: 'baseUrl' });
-  if (p.provider_type === 'claude' && !/\/chat\/completions$/.test(base) && /(^|\.)anthropic\.com$/.test(new URL(base).host)) return anthropicMessages(deps, base, key, model, input);
-  const url = /\/chat\/completions$/.test(base) ? base : base + '/chat/completions';
-  return chatResult(await chatCompletions(deps, url, { authorization: 'Bearer ' + key }, model, input), model);
+  if (p.provider_type === 'claude' && !/\/chat\/completions$/i.test(base) && /(^|\.)anthropic\.com$/.test(new URL(base).host)) return anthropicMessages(deps, base, key, model, input);
+  const url = resolveChatCompletionsUrl(base);
+  return chatResult(await chatCompletions(deps, url, { authorization: 'Bearer ' + key }, model, input, p.extra_params), model);
 }
 
 async function inferOnce(deps: Deps, p: D.SubscriptionProviderRow, c: StoredCredentials, input: CompletionInput) {
@@ -584,9 +631,12 @@ async function inferOnce(deps: Deps, p: D.SubscriptionProviderRow, c: StoredCred
   const model = (input.model && input.model.trim()) || p.model_name || SLOT_DEFAULTS[kind].model;
   if (kind === 'codex' && c.mode === 'oauth') {
     const r = await codexResponses(deps, c, model, input);
-    if (r.status !== 200) return { status: r.status };
+    if (r.status !== 200) {
+      let j: any; try { j = JSON.parse(r.text); } catch { j = undefined; }
+      return { status: r.status, detail: extractUpstreamDetail(j, r.text) };
+    }
     const parsed = parseResponsesSse(r.text);
-    if (parsed.error && !parsed.text) return { status: 502, detail: parsed.error };
+    if (parsed.error && !parsed.text) return { status: 502, detail: sanitizeUpstreamDetail(parsed.error) };
     return { status: 200, result: { text: parsed.text, model: parsed.model ?? model, usage: usageOf(parsed.usage) } };
   }
   let url: string;
@@ -597,11 +647,7 @@ async function inferOnce(deps: Deps, p: D.SubscriptionProviderRow, c: StoredCred
     url = GROK_PROXY + '/chat/completions';
     headers = { authorization: 'Bearer ' + c.accessToken, 'x-xai-token-auth': 'xai-grok-cli', ...grokHeaders(deps), 'x-grok-model-override': model };
   }
-  const r = await chatCompletions(deps, url, headers, model, input);
-  if (r.status !== 200) return { status: r.status };
-  const content = r.json?.choices?.[0]?.message?.content;
-  const text = typeof content === 'string' ? content : Array.isArray(content) ? content.map((x: any) => x?.text ?? '').join('') : '';
-  return { status: 200, result: { text, model: typeof r.json?.model === 'string' ? r.json.model : model, usage: usageOf(r.json?.usage) } };
+  return chatResult(await chatCompletions(deps, url, headers, model, input, p.extra_params), model);
 }
 
 /** Completion through a connected provider; refreshes expiring tokens and retries once after a 401. */
@@ -617,7 +663,7 @@ export async function completeWithProvider(deps: Deps, providerId: string, input
   }
   if (r.status !== 200 || !r.result) {
     await D.updateSubscription(deps.db, p.id, { lastError: 'inference_failed_http_' + r.status });
-    throw new DomainError('llm.inference_failed', 502, { providerId, status: r.status, ...('detail' in r && r.detail ? { detail: r.detail } : {}) });
+    throw new DomainError('llm.inference_failed', 502, { providerId, provider: p.slug, status: r.status, ...('detail' in r && r.detail ? { detail: r.detail } : {}) });
   }
   p = await D.getSubscriptionProvider(deps.db, providerId);
   return { ...r.result, providerId: p.id, providerType: p.provider_type };
@@ -636,9 +682,9 @@ export async function testConnection(deps: Deps, p: D.SubscriptionProviderRow, n
     headers = { authorization: 'Bearer ' + c.accessToken, originator: 'codex_cli_rs' };
     if (c.accountId) headers['chatgpt-account-id'] = c.accountId;
   } else if (generic) {
-    const base = (p.base_url || OPENAI_COMPATIBLE_DEFAULTS[p.provider_type] || (p.provider_type === 'claude' ? 'https://api.anthropic.com/v1' : '')).replace(/\/+$/, '');
+    const base = (p.base_url || OPENAI_COMPATIBLE_DEFAULTS[p.provider_type] || (p.provider_type === 'claude' ? 'https://api.anthropic.com/v1' : '')).trim().replace(/\/+$/, '');
     if (!base) throw new DomainError('provider.base_url_required', 409, { providerId: p.id, field: 'baseUrl' });
-    url = base.replace(/\/chat\/completions$/, '') + '/models';
+    url = resolveModelsUrl(base);
     headers = p.provider_type === 'claude' && /(^|\.)anthropic\.com$/.test(new URL(base).host)
       ? { 'x-api-key': c.apiKey ?? '', 'anthropic-version': '2023-06-01' } : { authorization: 'Bearer ' + (c.apiKey ?? c.accessToken) };
   } else if (kind === 'codex') { url = OPENAI_API + '/models'; headers = { authorization: 'Bearer ' + c.apiKey }; }

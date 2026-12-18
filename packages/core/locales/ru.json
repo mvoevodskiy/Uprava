@@ -1073,5 +1073,9 @@
   "ui.providers.default_badge": "По умолчанию",
   "ui.providers.default_set": "«{name}» назначен моделью по умолчанию",
   "ui.subs.import_api_key_openai": "API-ключ OpenAI",
-  "errors.llm.model_required": "У подключения не указана модель. Задайте модель в разделе «Модели и подписки»."
+  "errors.llm.model_required": "У подключения не указана модель. Задайте модель в разделе «Модели и подписки».",
+  "ui.providers.edit_title": "Редактирование «{name}»",
+  "ui.providers.updated": "Подключение «{name}» обновлено",
+  "ui.providers.base_url_hint": "Например, https://api.openai.com/v1 — дописывать /chat/completions не нужно, но система примет и полный адрес",
+  "ui.providers.api_key_keep_hint": "Оставьте пустым, чтобы сохранить текущий зашифрованный ключ"
 }

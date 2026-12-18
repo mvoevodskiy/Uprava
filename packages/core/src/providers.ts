@@ -74,3 +74,24 @@ export function validateProvider(p: ProviderInput): { code: ProviderValidationCo
   if (p.modelName != null && SECRET_VALUE_RE.test(p.modelName)) return { code: 'provider.raw_secret', field: 'modelName' };
   return null;
 }
+
+/** Normalizes an OpenAI-compatible base URL: trims whitespace and trailing slashes, strips trailing /chat/completions or /chat. */
+export function normalizeOpenAiBaseUrl(baseUrl: string): string {
+  const s = baseUrl.trim().replace(/\/+$/, '');
+  if (/\/chat\/completions$/i.test(s)) return s.replace(/\/chat\/completions$/i, '');
+  if (/\/chat$/i.test(s)) return s.replace(/\/chat$/i, '');
+  return s;
+}
+
+/** Resolves the OpenAI-compatible chat completions endpoint from any user-supplied base URL (/v1, /v1/, /v1/chat/, /v1/chat/completions). */
+export function resolveChatCompletionsUrl(baseUrl: string): string {
+  const s = baseUrl.trim().replace(/\/+$/, '');
+  if (/\/chat\/completions$/i.test(s)) return s;
+  if (/\/chat$/i.test(s)) return s + '/completions';
+  return s + '/chat/completions';
+}
+
+/** Resolves the OpenAI-compatible /models endpoint from any user-supplied base URL. */
+export function resolveModelsUrl(baseUrl: string): string {
+  return normalizeOpenAiBaseUrl(baseUrl) + '/models';
+}
