@@ -193,7 +193,7 @@ describe('decision card lifecycle', () => {
     await h.call('POST', `/api/v1/cards/${card.id}/confirm`, { token: mini });
     const noTotp = await h.call('POST', `/api/v1/cards/${card.id}/decide`, { token: mini, body: { decision: 'approve', paramsHash: card.params_hash } });
     expect(noTotp.status).toBe(403);
-    expect(noTotp.json.error).toMatchObject({ code: 'card.totp_required', message: 'Сумма выше порога — нужен код TOTP' });
+    expect(noTotp.json.error).toMatchObject({ code: 'card.totp_required', message: 'Сумма выше порога — нужен одноразовый код (2FA)' });
     const wrongTotp = await h.call('POST', `/api/v1/cards/${card.id}/decide`, { token: mini, body: { decision: 'approve', paramsHash: card.params_hash, totp: '000000' } });
     expect(wrongTotp.json.error.code).toBe('card.totp_required');
     // substituted params hash → refused

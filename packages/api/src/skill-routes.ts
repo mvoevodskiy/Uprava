@@ -11,7 +11,7 @@ import type { Hono } from 'hono';
 import * as D from '@uprava/db';
 import { DomainError, type Queryable } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
-import { audit, body, canManage, optStr, roleOf, str } from './routes';
+import { audit, body, canManage, canRead, optStr, requireCompanyScope, roleOf, str } from './routes';
 
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
 
@@ -52,6 +52,7 @@ export function registerSkillRoutes(app: Hono<Env>, deps: Deps): void {
     const companyId = c.req.query('companyId') || undefined;
     const role = c.req.query('role') || undefined;
     if (companyId && !/^[0-9a-f-]{36}$/i.test(companyId)) throw new DomainError('validation', 422, { field: 'companyId' });
+    if (companyId) canRead(a, companyId);
     const docs = await D.listRoleDocuments(db, { companyId, role });
     const items = [];
     for (const d of docs) {
@@ -79,6 +80,7 @@ export function registerSkillRoutes(app: Hono<Env>, deps: Deps): void {
     const a = c.get('actor'); requireManager(a);
     const b = await body(c);
     const companyId = optStr(b.companyId) ?? null;
+    requireCompanyScope(a, companyId);
     const r = await D.createRoleDocument(db, {
       companyId, role: str(b.role, 'role'), title: str(b.title, 'title'), content: str(b.content, 'content'),
       authorKind: authorKind(a), authorId: a.id,
@@ -91,6 +93,7 @@ export function registerSkillRoutes(app: Hono<Env>, deps: Deps): void {
     const a = c.get('actor'); requireManager(a);
     const b = await body(c);
     const doc = await D.getRoleDocument(db, c.req.param('documentId'));
+    requireCompanyScope(a, doc.company_id);
     const v = await D.createRoleDocumentVersion(db, doc.id, { content: str(b.content, 'content'), changelog: optStr(b.changelog) ?? null, authorKind: authorKind(a), authorId: a.id });
     await audit(db, a, 'skill.version.create', 'role_document_version', v.id, { companyId: doc.company_id, payload: { documentId: doc.id, version: v.version, contentHash: v.content_hash, changelog: v.changelog } });
     return c.json({ version: versionView(v) }, 201);
@@ -99,6 +102,10 @@ export function registerSkillRoutes(app: Hono<Env>, deps: Deps): void {
   app.post('/api/v1/skills/versions/:versionId/approve', async (c) => {
     const a = c.get('actor'); requireManager(a);
     const before = await D.getRoleDocumentVersion(db, c.req.param('versionId'));
+    requireCompanyScope(a, before.doc_company_id);
+    if (roleOf(a) !== 'owner' && before.author_id === a.id) {
+      throw new DomainError('skill.self_approve_forbidden', 403, { versionId: before.id, authorId: before.author_id });
+    }
     const v = await D.approveRoleDocumentVersion(db, before.id, { id: a.id });
     if (before.status !== 'accepted') {
       await audit(db, a, 'skill.version.approve', 'role_document_version', v.id, { companyId: before.doc_company_id, payload: { documentId: v.document_id, version: v.version, contentHash: v.content_hash, approvedBy: a.id, authorId: v.author_id, selfApproved: v.author_id === a.id } });
@@ -112,6 +119,7 @@ export function registerSkillRoutes(app: Hono<Env>, deps: Deps): void {
     const b = await body(c);
     const versionId = str(b.versionId, 'versionId');
     const agent = await D.getAgent(db, c.req.param('agentId'));
+    requireCompanyScope(a, agent.company_id);
     if (agent.status === 'terminated') throw new DomainError('agent.terminated', 409, { id: agent.id });
     const v = await D.getRoleDocumentVersion(db, versionId);
     if (v.status !== 'accepted') throw new DomainError('skill.version_not_accepted', 409, { status: v.status });
@@ -152,6 +160,7 @@ export function registerSkillRoutes(app: Hono<Env>, deps: Deps): void {
 
   app.get('/api/v1/agents/:agentId/skill', async (c) => {
     const agent = await D.getAgent(db, c.req.param('agentId'));
+    canRead(c.get('actor'), agent.company_id);
     const s = await D.getAgentActiveSkill(db, agent.id);
     return c.json({ agentId: agent.id, skill: s ? { ...activeSkillView(s), content: s.content } : null });
   });
@@ -184,7 +193,7 @@ export async function runMeta(db: Queryable, runId: string) {
   const rows = await D.listAudit(db, { objectType: 'run', objectId: runId, limit: 20 });
   const start = rows.find((r) => r.action === 'run.start');
   const p = (start?.payload ?? {}) as { agentId?: unknown };
-  return { ...metaFromPayload(start?.payload), agentId: typeof p.agentId === 'string' ? p.agentId : null };
+  return { ...metaFromPayload(start?.payload), agentId: typeof p.agentId === 'string' ? p.agentId : null, companyId: start?.company_id ?? null };
 }
 
 /** Full readable agent answer: transcript chunks joined, otherwise the final summary. */

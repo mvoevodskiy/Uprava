@@ -7,7 +7,7 @@ import { FORGE_CAPABILITIES, ForgeError, forgeHostingOf, forgeKindOf, normalizeF
 import * as D from '@uprava/db';
 import { DomainError, type Queryable } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
-import type { Helpers } from './routes';
+import { opaActorKind, requireCompanyScope, type Helpers } from './routes';
 import { metricsFor } from './metrics';
 
 const strList = (v: unknown, field: string): string[] | undefined => {
@@ -73,7 +73,9 @@ export function registerForgeRoutes(app: Hono<Env>, deps: Deps, now: () => Date,
     const a = c.get('actor'); requireOwner(a);
     const p = forgePatchFrom(await body(c));
     const r = await db.tx(async (q) => {
-      const x = await D.updateRepositoryForge(q, c.req.param('id'), p);
+      const cur = await D.getRepositoryForge(q, c.req.param('id'));
+      requireCompanyScope(a, cur.company_id);
+      const x = await D.updateRepositoryForge(q, cur.id, p);
       await audit(q, a, 'repo.forge.update', 'repository', x.id, { companyId: x.company_id, payload: { ...p } });
       return x;
     });
@@ -144,7 +146,7 @@ export function registerForgeRoutes(app: Hono<Env>, deps: Deps, now: () => Date,
       const { merge, duplicate } = await D.upsertForgeMerge(q, { repositoryId: r.id, companyId: r.company_id, mrIid: iid, headSha, targetBranch: chk.mr.targetBranch, requestedBy: a.id, gate: chk.gate });
       if (duplicate && merge.status !== 'requested' && merge.status !== 'failed') return { merge, decision: 'existing' as const, card: merge.card_id ? await D.getCard(q, merge.card_id) : null };
       const extra = { tests_green: chk.gate.testsGreen, protected_paths_touched: chk.protectedTouched.length > 0 || !chk.changedComplete, independent_reviews: 0, repo_id: r.id, mr_iid: iid, target_branch: chk.mr.targetBranch };
-      const input = await authzInput(q, { kind: a.kind === 'owner' ? 'system' : a.kind, id: a.id }, { class: 'merge.main', companyId: r.company_id, extra });
+      const input = await authzInput(q, { kind: opaActorKind(a), id: a.id }, { class: 'merge.main', companyId: r.company_id, extra });
       const d = await deps.opa.evaluate('uprava/authz/decision', input);
       if (d.allow) {
         const m = await D.setForgeMergeStatus(q, merge.id, { status: 'approved', errorCode: null });
@@ -180,7 +182,9 @@ export function registerForgeRoutes(app: Hono<Env>, deps: Deps, now: () => Date,
   /** Retry the merge step of an approved merge (e.g. after a forge outage); the gate is re-checked for the approved SHA. */
   app.post('/api/v1/forge/merges/:id/dispatch', async (c) => {
     const a = c.get('actor'); requireOwner(a);
-    return c.json(await deps.forge.dispatchMerge(c.req.param('id'), a));
+    const cur = await D.getForgeMerge(db, c.req.param('id'));
+    requireCompanyScope(a, cur.company_id);
+    return c.json(await deps.forge.dispatchMerge(cur.id, a));
   });
 
   app.get('/api/v1/repos/:id/forge/deliveries', async (c) => {

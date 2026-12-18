@@ -58,7 +58,7 @@ export function Overview() {
         {cards.data?.items.slice(0, 6).map((c) => <button key={c.id} className="row-btn" onClick={() => nav('decisions', c.id)} data-testid="pending-card">
           <HStack gap={3} vAlign="center" hAlign="between">
             <HStack gap={2} vAlign="center"><Text type="code" color="secondary">{c.code}</Text><Text type="label">{t(`ui.card_type.${c.card_type}`)}</Text></HStack>
-            <HStack gap={2} vAlign="center">{c.amount_minor != null && <Text type="label">{money(c.amount_minor)}</Text>}{c.requires_totp && <Badge label="TOTP" variant="warning" />}<StatusBadge status={c.status} /></HStack>
+            <HStack gap={2} vAlign="center">{c.amount_minor != null && <Text type="label">{money(c.amount_minor)}</Text>}{c.requires_totp && <Badge label={t('ui.decisions.totp_badge')} variant="warning" />}<StatusBadge status={c.status} /></HStack>
           </HStack>
         </button>)}
       </VStack></Card>

@@ -4,7 +4,7 @@ import { parseStatementFile, ImportError, type CsvMapping, type FileEncoding, ty
 import * as D from '@uprava/db';
 import { DomainError, type Queryable } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
-import type { Helpers } from './routes';
+import { canRead, opaActorKind, requireCompanyScope, seesAll, type Helpers } from './routes';
 import { metricsFor } from './metrics';
 import { BankReconciliationScheduler } from './reconciliation';
 
@@ -93,6 +93,7 @@ export function registerBankRoutes(app: Hono<Env>, deps: Deps, now: () => Date, 
     if (a.kind === 'observer' && !a.delegated) throw new DomainError('auth.read_only', 403);
     const b = await body(c);
     const companyId = a.kind === 'agent' ? a.companyId! : str(b.companyId, 'companyId');
+    requireCompanyScope(a, companyId);
     const amountMinor = optInt(b.amountMinor, 'amountMinor');
     const rcp = (b.recipient ?? {}) as Record<string, unknown>;
     const out = await db.tx(async (q: Queryable) => {
@@ -103,7 +104,7 @@ export function registerBankRoutes(app: Hono<Env>, deps: Deps, now: () => Date, 
       });
       if (duplicate && payment.status !== 'requested') return { payment, decision: 'existing' as const, card: payment.card_id ? await D.getCard(q, payment.card_id) : null };
       if (!duplicate) await audit(q, a, 'bank.payment.request', 'bank_payment', payment.id, { companyId, decision: 'card', payload: { amountMinor, idempotencyKey: payment.idempotency_key } });
-      const input = await authzInput(q, { kind: a.kind === 'owner' ? 'system' : a.kind, id: a.id }, { class: 'payment.outgoing', companyId, amountMinor, extra: { portfolio: 'commercial', external: true } });
+      const input = await authzInput(q, { kind: opaActorKind(a), id: a.id }, { class: 'payment.outgoing', companyId, amountMinor, extra: { portfolio: 'commercial', external: true } });
       const d = await deps.opa.evaluate('uprava/authz/decision', input);
       if (d.allow) {
         const p = await D.approveBankPayment(q, payment.id, { kind: 'opa_allow', decisionId: d.decisionId });
@@ -133,37 +134,57 @@ export function registerBankRoutes(app: Hono<Env>, deps: Deps, now: () => Date, 
   });
 
   app.get('/api/v1/bank/payments', async (c) => {
-    requireOwner(c.get('actor'));
-    return c.json({ items: await D.listBankPayments(db, { companyId: c.req.query('companyId'), status: c.req.query('status') }) });
+    const a = c.get('actor'); requireOwner(a);
+    const companyId = c.req.query('companyId');
+    if (companyId) canRead(a, companyId);
+    const items = await D.listBankPayments(db, { companyId, status: c.req.query('status') });
+    return c.json({ items: seesAll(a) ? items : items.filter((p) => (a.readable ?? [a.companyId]).includes(p.company_id)) });
   });
-  app.get('/api/v1/bank/payments/:id', async (c) => { requireOwner(c.get('actor')); return c.json(await D.getBankPayment(db, c.req.param('id'))); });
+  app.get('/api/v1/bank/payments/:id', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const p = await D.getBankPayment(db, c.req.param('id'));
+    canRead(a, p.company_id);
+    return c.json(p);
+  });
 
   /** Retry of the send step for an approved payment (e.g. after a failure before the call). Approval is re-verified. */
   app.post('/api/v1/bank/payments/:id/send', async (c) => {
     const a = c.get('actor'); requireOwner(a);
-    const r = await D.dispatchBankPayment(db, await dispatchDeps(a), c.req.param('id'));
+    const cur = await D.getBankPayment(db, c.req.param('id'));
+    requireCompanyScope(a, cur.company_id);
+    const r = await D.dispatchBankPayment(db, await dispatchDeps(a), cur.id);
     metricsFor(db).bankOps.inc({ kind: 'payment_send', result: r.sent ? 'sent' : 'not_sent' });
     return c.json({ payment: r.payment, sent: r.sent });
   });
   app.post('/api/v1/bank/payments/:id/refresh', async (c) => {
-    requireOwner(c.get('actor'));
-    return c.json(await D.refreshBankPayment(db, { bank: await deps.bank.get(), holdingId: deps.holdingId }, c.req.param('id')));
+    const a = c.get('actor'); requireOwner(a);
+    const cur = await D.getBankPayment(db, c.req.param('id'));
+    requireCompanyScope(a, cur.company_id);
+    return c.json(await D.refreshBankPayment(db, { bank: await deps.bank.get(), holdingId: deps.holdingId }, cur.id));
   });
 
   // ── invoices (incoming money; owner-only like /treasury/invoices) ──
   app.post('/api/v1/bank/invoices', async (c) => {
     const a = c.get('actor'); requireOwner(a);
     const b = await body(c);
+    const companyId = str(b.companyId, 'companyId');
+    requireCompanyScope(a, companyId);
     const payer = (b.payer && typeof b.payer === 'object' ? b.payer : undefined) as { name?: string; inn?: string; kpp?: string } | undefined;
     const r = await D.issueBankInvoice(db, { bank: await deps.bank.get() }, {
-      companyId: str(b.companyId, 'companyId'), initiativeId: optStr(b.initiativeId), idempotencyKey: str(b.idempotencyKey, 'idempotencyKey'),
+      companyId, initiativeId: optStr(b.initiativeId), idempotencyKey: str(b.idempotencyKey, 'idempotencyKey'),
       amountMinor: optInt(b.amountMinor, 'amountMinor') ?? 0, description: str(b.description, 'description'), payer, dueDate: optStr(b.dueDate), accountNumber: optStr(b.accountNumber),
       emails: Array.isArray(b.emails) ? b.emails.filter((x): x is string => typeof x === 'string') : undefined,
     });
     if (!r.duplicate) await audit(db, a, 'bank.invoice.create', 'bank_invoice', r.invoice.id, { companyId: r.invoice.company_id, decision: 'executed', payload: { amountMinor: Number(r.invoice.amount_minor), invoiceNumber: r.invoice.invoice_number } });
     return c.json(r, r.duplicate ? 200 : 201);
   });
-  app.get('/api/v1/bank/invoices', async (c) => { requireOwner(c.get('actor')); return c.json({ items: await D.listBankInvoices(db, { companyId: c.req.query('companyId') }) }); });
+  app.get('/api/v1/bank/invoices', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const companyId = c.req.query('companyId');
+    if (companyId) canRead(a, companyId);
+    const items = await D.listBankInvoices(db, { companyId });
+    return c.json({ items: seesAll(a) ? items : items.filter((inv) => (a.readable ?? [a.companyId]).includes(inv.company_id)) });
+  });
   app.post('/api/v1/bank/invoices/:id/refresh', async (c) => {
     requireOwner(c.get('actor'));
     return c.json(await D.refreshBankInvoice(db, { bank: await deps.bank.get(), holdingId: deps.holdingId }, c.req.param('id')));

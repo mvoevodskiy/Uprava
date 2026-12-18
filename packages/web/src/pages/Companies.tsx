@@ -14,7 +14,7 @@ import { TabList, Tab } from '@astryxdesign/core/TabList';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { api, ApiError } from '../api';
 import { useI18n } from '../i18n';
-import { ErrorBanner, Loading, PageHead, SettingLink, canManage, isOwnerRole, useAction, useApp, useFmtDate, useLoad } from '../ui';
+import { ErrorBanner, Loading, PageHead, SettingLink, canManage, roleOf, isOwnerRole, useAction, useApp, useFmtDate, useLoad } from '../ui';
 
 export function Companies() {
   const { t } = useI18n();
@@ -506,7 +506,13 @@ function SkillsPanel({ companies, agents, onDeployed }: { companies: any[]; agen
             </HStack>
             {open[d.id] && v.id !== cur?.id && <pre className="skill-text">{v.content}</pre>}
             {manage && <HStack gap={2} vAlign="end" wrap="wrap">
-              {v.status === 'proposed' && <Button label={t('ui.skills.approve')} size="sm" variant="primary" isDisabled={act.busy} onClick={() => void approve(v)} data-testid={`skill-approve-${v.id}`} />}
+              {v.status === 'proposed' && (() => {
+                const isSelfDraft = roleOf(me) !== 'owner' && v.authorId === me.id;
+                return <>
+                  <Button label={t('ui.skills.approve')} size="sm" variant="primary" isDisabled={act.busy || isSelfDraft} onClick={() => void approve(v)} data-testid={`skill-approve-${v.id}`} />
+                  {isSelfDraft && <Text type="supporting" data-testid={`skill-self-approve-hint-${v.id}`}>{t('ui.skills.self_approve_hint')}</Text>}
+                </>;
+              })()}
               {v.status === 'accepted' && <>
                 <Selector label={t('ui.skills.deploy_agent')} value={deploy[v.id] ?? ''} onChange={(x: string) => setDeploy({ ...deploy, [v.id]: x })}
                   options={candidates.map((a) => ({ value: a.id, label: `${a.display_name} · ${coName(a.company_id)}` }))} placeholder={t('ui.skills.deploy_pick')} />

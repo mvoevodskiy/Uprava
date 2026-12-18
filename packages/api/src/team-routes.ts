@@ -5,7 +5,7 @@ import { verifyTotp } from '@uprava/core';
 import * as D from '@uprava/db';
 import { DomainError } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
-import { body, str, optStr, requireOwner, audit } from './routes';
+import { body, str, optStr, requireCompanyScope, requireOwner, audit } from './routes';
 import { esc } from './mailer';
 import { seal, unseal } from './totp-seal';
 
@@ -326,8 +326,11 @@ export function registerTeamRoutes(app: Hono<Env>, deps: Deps, now: () => Date):
     const status = optStr(b.status);
     if (status && !['planned', 'active', 'paused', 'done', 'cancelled'].includes(status)) throw new DomainError('validation', 422, { field: 'status' });
     const r = await db.tx(async (q) => {
+      const cur = await D.one<{ id: string; company_id: string }>(q, 'SELECT id, company_id FROM initiatives WHERE id = $1', [c.req.param('id')]).catch(() => undefined);
+      if (!cur) throw new DomainError('not_found', 404);
+      requireCompanyScope(a, cur.company_id);
       const x = await D.one<any>(q, 'UPDATE initiatives SET status = coalesce($2, status), title = coalesce($3, title), budget_minor = coalesce($4, budget_minor) WHERE id = $1 RETURNING *',
-        [c.req.param('id'), status ?? null, optStr(b.title) ?? null, typeof b.budgetMinor === 'number' ? b.budgetMinor : null]).catch(() => undefined);
+        [cur.id, status ?? null, optStr(b.title) ?? null, typeof b.budgetMinor === 'number' ? b.budgetMinor : null]).catch(() => undefined);
       if (!x) throw new DomainError('not_found', 404);
       await audit(q, a, 'initiative.update', 'initiative', x.id, { companyId: x.company_id, payload: { status: x.status, title: x.title } });
       return x;

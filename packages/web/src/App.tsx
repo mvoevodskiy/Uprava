@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type JSX } from 'react';
+import { useCallback, useEffect, useMemo, useState, type JSX, type ReactNode } from 'react';
 import { Theme } from '@astryxdesign/core/theme';
 import { InternationalizationProvider } from '@astryxdesign/core/i18n';
 import ruRaw from '@astryxdesign/core/locales/ru-RU.json';
@@ -10,6 +10,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Card } from '@astryxdesign/core/Card';
 import { Badge } from '@astryxdesign/core/Badge';
+import { Banner } from '@astryxdesign/core/Banner';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { LayoutDashboard, Inbox, Building2, Wallet, Settings2, Languages, ScrollText, Landmark, Banknote, Cpu, Users, ShieldCheck, Sparkles, LogOut, Moon, Sun, Menu } from 'lucide-react';
 import { kabinetTheme } from './theme/kabinet.js';
@@ -61,8 +62,10 @@ const AUTH_PAGES = ['forgot-password', 'reset-password', 'invite'];
 
 const parse = () => { const [page = 'overview', arg = ''] = (location.hash.replace(/^#\/?/, '').split('?')[0] ?? '').split('/'); return { page: PAGES[page] || page === 'menu' || AUTH_PAGES.includes(page) ? page : 'overview', arg: decodeURIComponent(arg) }; };
 
+const OWNER_ONLY_PAGES = new Set(['team', 'subscriptions']);
+
 export function Root() {
-  const { locale, setLocale, ready } = useI18n();
+  const { t, locale, setLocale, ready } = useI18n();
   const [mode, setMode] = useState<'light' | 'dark'>(() => (localStorage.getItem('uprava.mode') as 'light' | 'dark') ?? (MINI && window.Telegram?.WebApp?.colorScheme === 'dark' ? 'dark' : 'light'));
   const [session, setSession] = useState<Session | null>(() => loadSession());
   const [me, setMe] = useState<Me | null>(null);
@@ -98,11 +101,17 @@ export function Root() {
   else if (!session || !ctx) body = <Login onSession={(s) => { saveSession(s); setSession(s); }} tools={tools} mini={MINI} />;
   else {
     const allowed = pagesFor(me!);
-    const page = route.page === 'menu' || allowed.includes(route.page) ? route.page : 'overview';
+    const forbidden = route.page !== 'menu' && !allowed.includes(route.page);
+    const page = forbidden ? 'overview' : route.page;
     const Page = PAGES[page] ?? (page === 'menu' ? MobileMenu : Overview);
+    const forbiddenBanner = forbidden ? (
+      <div style={{ marginBottom: 16 }} data-testid="route-forbidden-banner">
+        <Banner status="warning" title={OWNER_ONLY_PAGES.has(route.page) ? t('ui.nav.forbidden_owner_only') : t('ui.nav.forbidden_role')} />
+      </div>
+    ) : null;
     body = <App.Provider value={ctx}>{MINI
-      ? <MiniShell pending={pending} tools={miniTools}><Page /></MiniShell>
-      : <AppShell sideNav={<Nav pending={pending} />} contentPadding={8} variant="wash" height="auto"><VStack gap={0}><TopBar tools={tools} />{<Page key={page} />}</VStack></AppShell>}</App.Provider>;
+      ? <MiniShell pending={pending} tools={miniTools}>{forbiddenBanner}<Page /></MiniShell>
+      : <AppShell sideNav={<Nav pending={pending} />} contentPadding={8} variant="wash" height="auto"><VStack gap={0}><TopBar tools={tools} />{forbiddenBanner}{<Page key={page} />}</VStack></AppShell>}</App.Provider>;
   }
   return <InternationalizationProvider locale={locale === 'ru' ? 'ru-RU' : 'en-US'} messages={{ 'ru-RU': ruAstryx }}>
     <Theme theme={kabinetTheme} mode={mode}><section className={`app mode-${mode} ${MINI ? 'is-mini' : ''}`} lang={locale}>{body}</section></Theme>
@@ -143,7 +152,7 @@ function Nav({ pending }: { pending: number }) {
   </SideNav>; }}</App.Consumer>;
 }
 
-function MiniShell({ children, pending, tools }: { children: JSX.Element; pending: number; tools: JSX.Element }) {
+function MiniShell({ children, pending, tools }: { children: ReactNode; pending: number; tools: JSX.Element }) {
   const { t } = useI18n();
   return <App.Consumer>{(c) => { const items = navFor(c); const main = items.filter((n) => NAV.indexOf(n) < 4); const rest = items.filter((n) => !main.includes(n));
     const tabs = [...main, ...(rest.length ? [{ page: 'menu', icon: Menu, key: 'ui.nav.more' }] : [])];

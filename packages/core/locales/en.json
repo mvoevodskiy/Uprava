@@ -1050,5 +1050,16 @@
   "errors.skill.version_not_accepted": "The skill version is not approved yet",
   "errors.skill.company_mismatch": "The skill is not intended for this agent company",
   "errors.skill.no_companies": "The holding has no companies for the skill yet",
-  "errors.skill.deploy_failed": "Failed to deploy the skill to the agent"
+  "errors.skill.deploy_failed": "Failed to deploy the skill to the agent",
+  "errors.auth.suspended": "Account is suspended. Contact the holding owner.",
+  "errors.auth.role_forbidden": "Your role does not allow this action.",
+  "errors.auth.company_scope_forbidden": "Access to this company is outside your scope.",
+  "errors.auth.password_weak": "Password is too weak (minimum 8 characters).",
+  "errors.auth.reset_invalid": "Password reset link is invalid or expired.",
+  "errors.auth.totp_invalid": "Invalid one-time code.",
+  "errors.auth.totp_not_started": "Start two-factor authentication setup first.",
+  "errors.skill.self_approve_forbidden": "Your own skill draft must be approved by the owner or another authorized manager.",
+  "ui.skills.self_approve_hint": "Your own skill draft must be approved by the owner or another manager",
+  "ui.nav.forbidden_owner_only": "This section is available to the holding owner only.",
+  "ui.nav.forbidden_role": "This section is not available for your role."
 }

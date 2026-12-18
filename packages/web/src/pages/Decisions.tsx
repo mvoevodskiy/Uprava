@@ -31,7 +31,7 @@ function Queue() {
     </SegmentedControl>} />
     <Card padding={0}>{cards.loading ? <Loading /> : <Table hasHover idKey="id" data={cards.data?.items ?? []} columns={[
       { key: 'code', header: t('ui.decisions.col_card'), width: proportional(1.6), renderCell: (c: any) => <button className="row-btn" onClick={() => nav('decisions', c.id)} data-testid="card-row"><VStack gap={0}><HStack gap={2}><Text type="code" color="secondary">{c.code}</Text><Text type="label">{t(`ui.card_type.${c.card_type}`)}</Text></HStack><Text type="supporting">{c.action_class}</Text></VStack></button> },
-      { key: 'amount', header: t('ui.decisions.col_amount'), width: pixel(170), renderCell: (c: any) => <HStack gap={2}><Text type="label">{c.amount_minor != null ? money(c.amount_minor) : '—'}</Text>{c.requires_totp && <Badge label="TOTP" variant="warning" />}</HStack> },
+      { key: 'amount', header: t('ui.decisions.col_amount'), width: pixel(170), renderCell: (c: any) => <HStack gap={2}><Text type="label">{c.amount_minor != null ? money(c.amount_minor) : '—'}</Text>{c.requires_totp && <Badge label={t('ui.decisions.totp_badge')} variant="warning" />}</HStack> },
       { key: 'expires', header: t('ui.decisions.col_expires'), width: pixel(190), renderCell: (c: any) => <Text type="supporting">{fmtDate(c.expires_at)}</Text> },
       { key: 'status', header: t('ui.decisions.col_status'), width: pixel(130), renderCell: (c: any) => <StatusBadge status={c.status} /> },
     ]} />}</Card>

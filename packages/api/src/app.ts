@@ -25,6 +25,9 @@ export function errorBody(deps: Deps, locale: string, code: string, details: Rec
   const t = deps.i18n.translator(locale);
   let message = t.t(`errors.${code}`);
   if (message === `errors.${code}`) message = t.t('errors.generic', { code });
+  if (code === 'validation' && typeof details.message === 'string' && details.message) {
+    message = `${message}: ${details.message}`;
+  }
   return { error: { code, message, details } };
 }
 

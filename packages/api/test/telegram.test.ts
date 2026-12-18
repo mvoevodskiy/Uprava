@@ -175,7 +175,7 @@ describe('telegram bot channel for decision cards', () => {
     bot.clear();
     await dispatch();
     const m = sentFor(c.code)!;
-    expect(m.payload.text).toContain('TOTP');
+    expect(m.payload.text).toContain('2FA');
     expect(buttons(m.payload).map((x) => x.callback_data).filter(Boolean)).toEqual([callbackData('r', c), callbackData('t', c)]);
     const mid = await msgId(c.id);
     // forged approve presses are refused by the bot, cards.ts and OPA alike

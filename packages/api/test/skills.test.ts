@@ -70,14 +70,17 @@ describe('compiled skills lifecycle', () => {
     expect(r.json.error.code).toBe('skill.version_not_accepted');
   });
 
-  it('owner approves own version (self-approval) and director approves v2', async () => {
+  it('owner approves own version (self-approval), director cannot self-approve v2, owner approves v2', async () => {
     const a = await h.call('POST', `/api/v1/skills/versions/${v1.id}/approve`, { token: owner, body: {} });
     expect(a.status).toBe(200);
     expect(a.json.version.status).toBe('accepted');
     const log = await auditFor('skill.version.approve', v1.id);
     expect(log).toHaveLength(1);
     expect(log[0]!.payload).toMatchObject({ selfApproved: true, version: 1 });
-    const b = await h.call('POST', `/api/v1/skills/versions/${v2.id}/approve`, { token: tokens.director, body: {} });
+    const selfDeny = await h.call('POST', `/api/v1/skills/versions/${v2.id}/approve`, { token: tokens.director, body: {} });
+    expect(selfDeny.status).toBe(403);
+    expect(selfDeny.json.error.code).toBe('skill.self_approve_forbidden');
+    const b = await h.call('POST', `/api/v1/skills/versions/${v2.id}/approve`, { token: owner, body: {} });
     expect(b.status).toBe(200);
     expect(b.json.version.status).toBe('accepted');
   });

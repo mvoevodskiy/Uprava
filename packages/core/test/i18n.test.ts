@@ -35,7 +35,7 @@ describe('i18n (Δ10)', () => {
     const t = i.translator('en');
     expect(t.t('money.totp_required', { threshold: t.money(500_000_00) })).toBe('Amount above RUB\u00a0500,000 — a TOTP code is required');
     const ruOnly = new I18n({ dictionaries: { ru, en: {} }, enabled: ['ru', 'en'], portalDefault: 'ru', fallback: 'ru', userOverride: true });
-    expect(ruOnly.translator('en').t('money.totp_required', { threshold: t.money(500_000_00) })).toBe('Сумма больше RUB\u00a0500,000 — нужен код TOTP');
+    expect(ruOnly.translator('en').t('money.totp_required', { threshold: t.money(500_000_00) })).toBe('Сумма больше RUB\u00a0500,000 — нужен одноразовый код (2FA)');
     expect([...ruOnly.missing]).toEqual(['en:money.totp_required']);
     expect(t.t('no.such_key')).toBe('no.such_key');
     expect([...i.missing].sort()).toEqual(['en:no.such_key']);
