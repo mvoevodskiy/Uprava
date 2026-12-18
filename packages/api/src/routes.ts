@@ -6,6 +6,7 @@ import { DomainError, type Queryable } from '@uprava/db';
 import type { Actor, Deps, Env } from './context';
 import { registerBankRoutes } from './bank-routes';
 import { metricsFor } from './metrics';
+import { unseal } from './totp-seal';
 import { forgePatchFrom, hasForgePatch, registerForgeRoutes } from './forge-routes';
 import { registerTelegramRoutes } from './telegram';
 import { createDigestService, registerDigestRoutes } from './digest';
@@ -24,9 +25,13 @@ export const str = (v: unknown, f: string): string => { if (typeof v !== 'string
 export const optStr = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 export const optInt = (v: unknown, f: string) => { if (v === undefined || v === null) return undefined; if (!Number.isSafeInteger(v)) throw new DomainError('validation', 422, { field: f }); return v as number; };
 
-export function requireOwner(a: Actor): void { if (a.kind !== 'owner') throw new DomainError('auth.owner_only', 403); }
+export function requireOwner(a: Actor): void { if (a.kind !== 'owner' && !a.delegated) throw new DomainError('auth.owner_only', 403); }
+export const roleOf = (a: Actor) => a.role ?? (a.kind === 'owner' ? 'owner' : 'auditor');
+/** Holding-wide management (owner or director): UI write controls for companies, agents, forge. */
+const seesAll = (a: Actor) => a.kind === 'owner' || (a.kind === 'observer' && !a.readable);
+export const canManage = (a: Actor) => roleOf(a) === 'owner' || roleOf(a) === 'director';
 function canRead(a: Actor, companyId: string | null | undefined): void {
-  if (a.kind === 'observer' && companyId && !a.readable?.includes(companyId)) throw new DomainError('not_found', 404);
+  if (a.kind === 'observer' && a.readable && companyId && !a.readable.includes(companyId)) throw new DomainError('not_found', 404);
   if (a.kind === 'agent' && companyId && a.companyId !== companyId) throw new DomainError('not_found', 404);
 }
 const actorKind = (a: Actor) => (a.kind === 'agent' ? 'agent' : a.kind) as 'owner' | 'observer' | 'agent';
@@ -86,7 +91,11 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   // ── auth ──
   app.post('/api/v1/auth/login', async (c) => {
     const b = await body(c);
-    const p = await D.loginWithPassword(db, str(b.personId, 'personId'), str(b.password, 'password'));
+    const password = str(b.password, 'password');
+    const email = optStr(b.email) ?? (typeof b.login === 'string' && b.login.includes('@') ? b.login : undefined);
+    const personId = optStr(b.personId) ?? (typeof b.login === 'string' && !b.login.includes('@') ? b.login : undefined);
+    if (!email && !personId) throw new DomainError('validation', 422, { field: 'email' });
+    const p = email ? await D.loginWithEmail(db, email, password) : await D.loginWithPassword(db, personId!, password);
     const ttl = await D.getSetting<number>(db, 'session.web');
     const s = await D.createSession(db, { personId: p.id, channel: 'web', ttlSeconds: ttl, now: now() });
     await D.appendAudit(db, { actorKind: p.is_owner ? 'owner' : 'observer', actorId: p.id, action: 'auth.login', objectType: 'session', channel: 'web' });
@@ -114,7 +123,10 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const a = c.get('actor');
     const p = a.personId ? await D.getPerson(db, a.personId) : undefined;
     const tz = await D.resolveTimezone(db, a.personId);
+    const holding = await D.one<{ name: string }>(db, 'SELECT name FROM holdings WHERE id = $1', [p?.holding_id ?? deps.holdingId]);
     return c.json({ kind: a.kind, id: a.id, channel: a.channel, locale: a.locale, personalLocale: p?.locale ?? null, displayName: p?.display_name ?? null, readableCompanies: a.readable ?? null,
+      role: a.kind === 'agent' ? 'agent' : roleOf(a), email: p?.email ?? null, holdingName: holding?.name ?? null, status: p?.status ?? null,
+      totpEnabled: p ? !!(p.totp_secret_ref && deps.secrets.get(p.totp_secret_ref)) || !!p.totp_secret_sealed : false, devMode: !!deps.dev,
       timezone: tz.timezone, effectiveTimezone: tz.effectiveTimezone, timezoneSource: tz.source });
   });
   app.post('/api/v1/auth/logout', async (c) => { await D.revokeSession(db, c.get('actor').token); return c.json({ ok: true }); });
@@ -122,7 +134,8 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   async function checkTotp(personId: string, code: unknown): Promise<boolean> {
     if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return false;
     const p = await D.getPerson(db, personId);
-    const secret = p.totp_secret_ref ? deps.secrets.get(p.totp_secret_ref) : undefined;
+    // Enrolled in the cabinet (sealed at rest) first, then the bootstrap reference from the secret store.
+    const secret = (p.totp_secret_sealed ? unseal(deps, p.totp_secret_sealed) : undefined) ?? (p.totp_secret_ref ? deps.secrets.get(p.totp_secret_ref) : undefined);
     return !!secret && verifyTotp(secret, code, now());
   }
   app.post('/api/v1/auth/totp/verify', async (c) => {
@@ -134,6 +147,7 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   // ── companies, repos, initiatives ──
   app.get('/api/v1/companies', async (c) => {
     const a = c.get('actor');
+    if (c.req.query('includeArchived') === 'true' && a.kind === 'owner') return c.json({ items: await D.listCompaniesAll(db) });
     return c.json({ items: await D.listCompanies(db, a.kind === 'observer' ? a.readable : a.kind === 'agent' ? [a.companyId!] : undefined) });
   });
   app.post('/api/v1/companies', async (c) => {
@@ -150,7 +164,7 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   app.patch('/api/v1/companies/:id', async (c) => {
     const a = c.get('actor'); requireOwner(a);
     const b = await body(c);
-    const r = await db.tx(async (q) => { const x = await D.updateCompany(q, c.req.param('id'), { name: optStr(b.name) }); await audit(q, a, 'company.update', 'company', x.id, { companyId: x.id, payload: b }); return x; });
+    const r = await db.tx(async (q) => { const x = await D.updateCompany(q, c.req.param('id'), { name: optStr(b.name), archived: typeof b.archived === 'boolean' ? b.archived : undefined }); await audit(q, a, 'company.update', 'company', x.id, { companyId: x.id, payload: b }); return x; });
     return c.json(r);
   });
 
@@ -158,7 +172,7 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const a = c.get('actor'); const companyId = c.req.query('companyId');
     if (companyId) canRead(a, companyId);
     const items = await D.listRepositories(db, companyId);
-    return c.json({ items: a.kind === 'owner' ? items : items.filter((r) => (a.readable ?? [a.companyId]).includes(r.company_id)) });
+    return c.json({ items: seesAll(a) ? items : items.filter((r) => (a.readable ?? [a.companyId]).includes(r.company_id)) });
   });
   app.post('/api/v1/repos', async (c) => {
     const a = c.get('actor'); requireOwner(a);
@@ -199,7 +213,7 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     enabled: x.enabled, priority: x.priority, companyId: x.company_id, hasSecret: !!x.secret_ref, extraParamKeys: Object.keys(x.extra_params ?? {}) });
   app.get('/api/v1/providers', async (c) => {
     const a = c.get('actor');
-    const companyIds = a.kind === 'owner' ? null : (a.kind === 'agent' ? [a.companyId!] : a.readable ?? []);
+    const companyIds = seesAll(a) ? null : (a.kind === 'agent' ? [a.companyId!] : a.readable ?? []);
     const items = await D.listProviders(db, { companyIds, enabledOnly: c.req.query('enabled') === 'true' });
     return c.json({ items: items.map(D.publicProvider) });
   });
@@ -291,7 +305,7 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   app.get('/api/v1/agents', async (c) => {
     const a = c.get('actor'); const companyId = c.req.query('companyId'); if (companyId) canRead(a, companyId);
     const items = (await D.listAgents(db, companyId)) as HeartbeatAgentRow[];
-    const visible = a.kind === 'owner' ? items : items.filter((x) => (a.readable ?? [a.companyId]).includes(x.company_id));
+    const visible = seesAll(a) ? items : items.filter((x) => (a.readable ?? [a.companyId]).includes(x.company_id));
     return c.json({ items: visible.map((x) => ({ ...x, ...heartbeatView(x) })) });
   });
   app.post('/api/v1/agents', async (c) => {
@@ -473,7 +487,7 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   app.get('/api/v1/cards', async (c) => {
     const a = c.get('actor');
     const items = await D.listCards(db, { status: c.req.query('status'), companyId: c.req.query('companyId') });
-    return c.json({ items: a.kind === 'owner' ? items : items.filter((x) => !x.company_id || (a.readable ?? [a.companyId]).includes(x.company_id)) });
+    return c.json({ items: seesAll(a) ? items : items.filter((x) => !x.company_id || (a.readable ?? [a.companyId]).includes(x.company_id)) });
   });
   app.get('/api/v1/cards/:id', async (c) => { const x = await D.getCard(db, c.req.param('id')); canRead(c.get('actor'), x.company_id); return c.json(x); });
 
@@ -521,6 +535,15 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
         const r = await D.setAutonomyLevel(q, card.company_id!, String(p.actionClass), p.to as 'L2' | 'L3', deps.ownerId, card.id);
         return { assignmentId: r.id, level: r.level };
       }
+      case 'constitution.change': {
+        const versionId = String(p.versionId ?? '');
+        const v = await D.one<{ id: string; version: number; status: string }>(q, 'SELECT id, version, status FROM constitution_versions WHERE id::text = $1 AND holding_id = $2', [versionId, deps.holdingId]);
+        if (!v) throw new DomainError('not_found', 404, { versionId });
+        if (v.status !== 'proposed') throw new DomainError('constitution.already_decided', 409, { status: v.status });
+        // Earlier accepted versions stay immutable history; the current constitution is the latest accepted version.
+        await q.query(`UPDATE constitution_versions SET status = 'accepted', approved_by_card_id = $2, decided_at = $3 WHERE id = $1`, [v.id, card.id, now()]);
+        return { versionId: v.id, version: v.version, constitution: 'accepted' };
+      }
       case 'switch.unlock':
         await q.query(`INSERT INTO switches(key, is_blocking, changed_by, card_id) VALUES ($1, false, $2, $3) ON CONFLICT (key) DO UPDATE SET is_blocking = false, changed_by = $2, card_id = $3, changed_at = now()`, [p.key, deps.ownerId, card.id]);
         return { key: p.key, blocking: false };
@@ -563,6 +586,9 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
         await D.markExecuted(q, card.id);
       }
       if (decision !== 'approve' && card.action_class === 'merge.main' && (card.params as { forgeMergeId?: string }).forgeMergeId) await D.setForgeMergeStatus(q, String((card.params as { forgeMergeId?: string }).forgeMergeId), { status: 'rejected', errorCode: 'card.' + decision });
+      if (decision === 'reject' && card.card_type === 'constitution.change' && (card.params as { versionId?: string }).versionId) {
+        await q.query(`UPDATE constitution_versions SET status = 'rejected', decided_at = $2 WHERE id::text = $1 AND status = 'proposed'`, [String((card.params as { versionId?: string }).versionId), now()]);
+      }
       if (decision !== 'approve' && card.action_class === 'payment.outgoing') await D.rejectBankPayment(q, String((card.params as { bankPaymentId?: string }).bankPaymentId));
       await audit(q, a, `card.${decision}`, 'decision_card', card.id, { companyId: card.company_id, decision: decision === 'approve' ? 'executed' : 'deny', opaDecisionId, payload: { code: card.code, effect, totpVerified } });
       let events: unknown[] = [];
@@ -636,11 +662,11 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   app.get('/api/v1/treasury/balances', async (c) => {
     const a = c.get('actor');
     const items = await D.balances(db, deps.holdingId);
-    return c.json({ items: a.kind === 'owner' ? items : items.filter((x) => x.company_id && (a.readable ?? [a.companyId]).includes(x.company_id)), balanced: await D.bookIsBalanced(db) });
+    return c.json({ items: seesAll(a) ? items : items.filter((x) => x.company_id && (a.readable ?? [a.companyId]).includes(x.company_id)), balanced: await D.bookIsBalanced(db) });
   });
   app.get('/api/v1/treasury/ledger', async (c) => {
     const a = c.get('actor'); const companyId = c.req.query('companyId');
-    if (a.kind !== 'owner' && !companyId) throw new DomainError('validation', 422, { field: 'companyId' });
+    if (!seesAll(a) && !companyId) throw new DomainError('validation', 422, { field: 'companyId' });
     if (companyId) canRead(a, companyId);
     return c.json({ items: await D.ledger(db, { companyId }) });
   });
@@ -681,7 +707,7 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   app.get('/api/v1/settings/overrides', async (c) => {
     const a = c.get('actor'); const companyId = c.req.query('companyId'); if (companyId) canRead(a, companyId);
     const items = await D.listOverrides(db, companyId);
-    return c.json({ items: a.kind === 'owner' ? items : items.filter((x) => (a.readable ?? []).includes(x.company_id)) });
+    return c.json({ items: seesAll(a) ? items : items.filter((x) => (a.readable ?? []).includes(x.company_id)) });
   });
   app.get('/api/v1/settings/history', async (c) => { requireOwner(c.get('actor')); return c.json({ items: await D.settingHistory(db, { key: c.req.query('key'), companyId: c.req.query('companyId') }) }); });
 
@@ -882,7 +908,11 @@ export function registerUiRoutes(app: Hono<Env>, deps: Deps, now: () => Date): v
   app.post('/api/v1/dev/miniapp-login', async (c) => {
     requireDev();
     const b = await body(c);
-    const p = await D.loginWithPassword(db, str(b.personId, 'personId'), str(b.password, 'password'));
+    const password = str(b.password, 'password');
+    const email = optStr(b.email) ?? (typeof b.login === 'string' && b.login.includes('@') ? b.login : undefined);
+    const personId = optStr(b.personId) ?? (typeof b.login === 'string' && !b.login.includes('@') ? b.login : undefined);
+    if (!email && !personId) throw new DomainError('validation', 422, { field: 'email' });
+    const p = email ? await D.loginWithEmail(db, email, password) : await D.loginWithPassword(db, personId!, password);
     const ttl = await D.getSetting<number>(db, 'session.miniapp');
     const s = await D.createSession(db, { personId: p.id, channel: 'telegram_miniapp', ttlSeconds: ttl, now: now() });
     await D.appendAudit(db, { actorKind: p.is_owner ? 'owner' : 'observer', actorId: p.id, action: 'auth.login', objectType: 'session', channel: 'telegram_miniapp', payload: { dev: true } });
@@ -914,7 +944,7 @@ export function registerUiRoutes(app: Hono<Env>, deps: Deps, now: () => Date): v
   app.get('/api/v1/treasury/invoices', async (c) => {
     const a = c.get('actor');
     const rows = await db.query<{ company_id: string }>('SELECT * FROM payment_invoices ORDER BY created_at DESC LIMIT 200');
-    return c.json({ items: rows.filter((r) => a.kind === 'owner' || (a.kind === 'observer' && a.readable?.includes(r.company_id))) });
+    return c.json({ items: rows.filter((r) => seesAll(a) || (a.kind === 'observer' && a.readable?.includes(r.company_id))) });
   });
 
   /** Webhook tester (mock T-Bank only): builds a correctly signed notification and feeds it through the real webhook path. */
@@ -934,8 +964,9 @@ export function registerUiRoutes(app: Hono<Env>, deps: Deps, now: () => Date): v
   /** Constitution and company scope (read model for the cabinet and Mini App). */
   app.get('/api/v1/constitution', async (c) => {
     const a = c.get('actor');
-    const current = await D.one(db, `SELECT id, version, content, content_hash, status, decided_at FROM constitution_versions WHERE holding_id = $1 ORDER BY version DESC LIMIT 1`, [deps.holdingId]);
-    const companies = (await D.listCompanies(db)).filter((x) => a.kind === 'owner' || a.readable?.includes(x.id));
+    const current = await D.one(db, `SELECT id, version, content, content_hash, status, decided_at FROM constitution_versions WHERE holding_id = $1 AND status = 'accepted' ORDER BY version DESC LIMIT 1`, [deps.holdingId])
+      ?? await D.one(db, `SELECT id, version, content, content_hash, status, decided_at FROM constitution_versions WHERE holding_id = $1 ORDER BY version DESC LIMIT 1`, [deps.holdingId]);
+    const companies = (await D.listCompanies(db)).filter((x) => seesAll(a) || a.readable?.includes(x.id));
     const scope = [];
     for (const co of companies) {
       scope.push({ id: co.id, name: co.name, slug: co.slug, role: co.role,

@@ -7,7 +7,8 @@ import { sha256 } from './cards';
 import { ensureHoldingAccounts } from './treasury';
 import { upsertLanguage } from './i18n';
 
-export interface PersonRow { id: string; holding_id: string; display_name: string; is_owner: boolean; telegram_user_id: number | null; locale: string | null; totp_secret_ref: string | null }
+export type PersonRole = 'owner' | 'director' | 'accountant' | 'auditor';
+export interface PersonRow { id: string; holding_id: string; display_name: string; is_owner: boolean; telegram_user_id: number | null; locale: string | null; totp_secret_ref: string | null; email?: string | null; role?: PersonRole; status?: 'active' | 'suspended'; company_scope?: string[] | null; totp_secret_sealed?: string | null; totp_pending_sealed?: string | null; password_hash?: string | null }
 
 export function hashPassword(pw: string): string {
   const salt = randomBytes(16);
@@ -58,8 +59,21 @@ export const personByTelegram = (q: Queryable, tgId: number) => one<PersonRow>(q
 export async function loginWithPassword(q: Queryable, personId: string, password: string): Promise<PersonRow> {
   const r = await one<PersonRow & { password_hash: string | null }>(q, 'SELECT * FROM people WHERE id = $1', [personId]).catch(() => undefined);
   if (!r || !checkPassword(password, r.password_hash)) throw new DomainError('auth.invalid_credentials', 401);
+  if (r.status === 'suspended') throw new DomainError('auth.suspended', 403);
   return r;
 }
+
+export const personByEmail = (q: Queryable, email: string) => one<PersonRow>(q, 'SELECT * FROM people WHERE lower(email) = lower($1)', [email.trim()]);
+
+/** Sign-in by email (preferred) — same generic error for unknown email and wrong password. */
+export async function loginWithEmail(q: Queryable, email: string, password: string): Promise<PersonRow> {
+  const r = await personByEmail(q, email);
+  if (!r || !checkPassword(password, r.password_hash ?? null)) throw new DomainError('auth.invalid_credentials', 401);
+  if (r.status === 'suspended') throw new DomainError('auth.suspended', 403);
+  return r;
+}
+
+export const effectiveRole = (p: PersonRow): PersonRole => (p.is_owner ? 'owner' : (p.role ?? 'auditor'));
 
 export async function readableCompanyIds(q: Queryable, personId: string): Promise<string[]> {
   return (await q.query<{ object_id: string }>(`SELECT object_id FROM grants WHERE person_id = $1 AND action = 'read' AND object_type = 'company'

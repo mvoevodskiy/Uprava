@@ -94,7 +94,7 @@ function CardDetail({ id }: { id: string }) {
       {c.requires_totp && <HStack gap={2} vAlign="center" wrap="wrap"><Text type="supporting">{t('ui.decisions.totp_rule', { threshold: money(threshold) })}</Text><SettingLink k="confirm.totp.threshold" /></HStack>}
       {open && isOwner && <VStack gap={3}>
         {needTotp && <HStack gap={2} vAlign="end" wrap="wrap"><TextInput label={t('ui.decisions.totp_label')} value={totp} onChange={setTotp} placeholder="000000" htmlName="totp" width={180} />
-          {me && <Button label={t('ui.decisions.dev_code')} size="sm" variant="ghost" onClick={() => void api('GET', 'dev/totp').then((r) => { setDevCode(r.code); setTotp(r.code); }).catch(() => setDevCode(null))} />}{devCode && <Text type="code">{devCode}</Text>}</HStack>}
+          {me.devMode && <Button label={t('ui.decisions.dev_code')} size="sm" variant="ghost" onClick={() => void api('GET', 'dev/totp').then((r) => { setDevCode(r.code); setTotp(r.code); }).catch(() => setDevCode(null))} />}{devCode && <Text type="code">{devCode}</Text>}</HStack>}
         {!(c.second_tap_deadline && left > 0)
           ? <HStack gap={2} wrap="wrap"><Button label={t('ui.decisions.approve_first')} variant="primary" onClick={() => void firstTap()} isLoading={act.busy} data-testid="first-tap" />
               <Button label={t('ui.decisions.return')} variant="secondary" onClick={() => void decide('return')} /><Button label={t('ui.decisions.reject')} variant="destructive" onClick={() => void decide('reject')} data-testid="reject" /></HStack>

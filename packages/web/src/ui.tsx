@@ -7,10 +7,33 @@ import { Spinner } from '@astryxdesign/core/Spinner';
 import { ApiError, api } from './api';
 import { useI18n } from './i18n';
 
-export interface Me { kind: 'owner' | 'observer' | 'agent'; id: string; channel: string; locale: string; personalLocale: string | null; displayName: string | null; timezone: string | null; effectiveTimezone: string }
+export type Role = 'owner' | 'director' | 'accountant' | 'auditor' | 'agent';
+export interface Me { kind: 'owner' | 'observer' | 'agent'; id: string; channel: string; locale: string; personalLocale: string | null; displayName: string | null; timezone: string | null; effectiveTimezone: string;
+  role?: Role; email?: string | null; holdingName?: string | null; status?: string | null; totpEnabled?: boolean; devMode?: boolean; readableCompanies?: string[] | null }
 export interface AppCtx { me: Me; setMe: (m: Me) => void; nav: (page: string, arg?: string) => void; page: string; arg: string; mini: boolean; isOwner: boolean; refreshCounts: () => void }
 export const App = createContext<AppCtx | null>(null);
 export function useApp(): AppCtx { const c = useContext(App); if (!c) throw new Error('App context missing'); return c; }
+
+/** Effective RBAC role of the signed-in person. */
+export function roleOf(me: Me): Role { return me.role ?? (me.kind === 'owner' ? 'owner' : me.kind === 'agent' ? 'agent' : 'auditor'); }
+/** Owner or director: manage companies, initiatives, agents, repositories, providers. */
+export const canManage = (me: Me) => ['owner', 'director'].includes(roleOf(me));
+/** Roles that may read the audit log and runs. */
+export const canAudit = (me: Me) => ['owner', 'director', 'accountant', 'auditor'].includes(roleOf(me)) && !(me.kind === 'observer' && roleOf(me) === 'auditor' && !!me.readableCompanies);
+/** Strict owner: team, invitations, mail, constitution publishing, global settings. */
+export const isOwnerRole = (me: Me) => roleOf(me) === 'owner';
+/** Bank operations (statements, imports, payments, reconciliation): owner or accountant. */
+export const canBank = (me: Me) => ['owner', 'accountant'].includes(roleOf(me));
+/** Pages visible to a role; the team page is owner-only. */
+export function pagesFor(me: Me): string[] {
+  const r = roleOf(me);
+  if (r === 'accountant') return ['overview', 'treasury', 'bank', 'decisions', 'audit', 'security'];
+  if (r === 'director') return ['overview', 'decisions', 'companies', 'treasury', 'bank', 'constitution', 'providers', 'settings', 'dictionaries', 'audit', 'security'];
+  if (r === 'owner') return ['overview', 'decisions', 'companies', 'treasury', 'bank', 'constitution', 'providers', 'settings', 'dictionaries', 'audit', 'team', 'security'];
+  return ['overview', 'decisions', 'companies', 'treasury', 'bank', 'constitution', 'providers', 'settings', 'dictionaries', 'audit', 'security'];
+}
+/** Holding-wide cash desk view (ledger without a company filter). */
+export const seesHolding = (me: Me) => me.kind === 'owner' || !me.readableCompanies;
 
 /** Loads data from the API; `reload()` re-fetches. Errors are shown with the server's localized message. */
 export function useLoad<T = any>(path: string | null, deps: unknown[] = []) {

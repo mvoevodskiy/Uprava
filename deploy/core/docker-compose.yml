@@ -72,6 +72,11 @@ services:
       UPRAVA_OWNER_TG_CHAT_ID: "${UPRAVA_OWNER_TG_CHAT_ID:-}"
       # Public HTTPS address of Uprava through the webhook proxy; needed to register the webhook
       UPRAVA_PUBLIC_URL: "${UPRAVA_PUBLIC_URL:-}"
+      # Outgoing mail for invitations, password resets and delivery checks (smtp:// or smtps://; credentials only in .env)
+      SMTP_URL: "${SMTP_URL:-}"
+      SMTP_FROM: "${SMTP_FROM:-}"
+      # Optional key for sealing user TOTP secrets; empty = derived from the owner TOTP secret / owner password
+      UPRAVA_SEAL_KEY: "${UPRAVA_SEAL_KEY:-}"
       TELEGRAM_DISPATCH_INTERVAL_MS: "${TELEGRAM_DISPATCH_INTERVAL_MS:-5000}"
       UPRAVA_EXEC_ADAPTER: "${UPRAVA_EXEC_ADAPTER:-mock}"
       PAPERCLIP_URL: "${PAPERCLIP_URL:-}"

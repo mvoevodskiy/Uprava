@@ -11,13 +11,17 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.0",
+    "@uprava/bank": "workspace:*",
+    "@uprava/bank-import": "workspace:*",
     "@uprava/core": "workspace:*",
     "@uprava/db": "workspace:*",
     "@uprava/execution-port": "workspace:*",
+    "@uprava/forge": "workspace:*",
     "@uprava/opa": "workspace:*",
     "hono": "^5.0.0",
-    "@uprava/bank": "workspace:*",
-    "@uprava/bank-import": "workspace:*",
-    "@uprava/forge": "workspace:*"
+    "nodemailer": "^10.6.7"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^8.0.2"
   }
 }

@@ -9,14 +9,15 @@ import { Text } from '@astryxdesign/core/Text';
 import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Card } from '@astryxdesign/core/Card';
-import { Selector } from '@astryxdesign/core/Selector';
-import { TextInput } from '@astryxdesign/core/TextInput';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { LayoutDashboard, Inbox, Building2, Wallet, Settings2, Languages, ScrollText, Landmark, Banknote, Cpu, LogOut, Moon, Sun, Menu } from 'lucide-react';
+import { LayoutDashboard, Inbox, Building2, Wallet, Settings2, Languages, ScrollText, Landmark, Banknote, Cpu, Users, ShieldCheck, LogOut, Moon, Sun, Menu } from 'lucide-react';
 import { kabinetTheme } from './theme/kabinet.js';
 import { api, loadSession, saveSession, setUnauthorizedHandler, type Session } from './api';
 import { useI18n } from './i18n';
-import { App, ErrorBanner, useAction, type Me } from './ui';
+import { App, pagesFor, roleOf, type Me } from './ui';
+import { AcceptInvite, ForgotPassword, Login, ResetPassword } from './pages/Auth';
+import { Team } from './pages/Team';
+import { Security } from './pages/Security';
 import { Logo } from './components/Logo';
 import { Overview } from './pages/Overview';
 import { Decisions } from './pages/Decisions';
@@ -38,7 +39,7 @@ const tgInitData = bootHash.get('tgWebAppData') ?? window.Telegram?.WebApp?.init
 const MINI = new URLSearchParams(location.search).get('tg') === '1' || !!tgInitData;
 if (tgInitData) history.replaceState(null, '', location.pathname + location.search + '#/overview');
 
-const PAGES: Record<string, () => JSX.Element> = { overview: Overview, decisions: Decisions, companies: Companies, treasury: Treasury, bank: Bank, settings: Settings, dictionaries: Dictionaries, audit: AuditRuns, constitution: Constitution, providers: Providers };
+const PAGES: Record<string, () => JSX.Element> = { overview: Overview, decisions: Decisions, companies: Companies, treasury: Treasury, bank: Bank, settings: Settings, dictionaries: Dictionaries, audit: AuditRuns, constitution: Constitution, providers: Providers, team: Team, security: Security };
 const NAV = [
   { page: 'overview', icon: LayoutDashboard, key: 'ui.nav.overview' },
   { page: 'decisions', icon: Inbox, key: 'ui.nav.decisions' },
@@ -50,9 +51,12 @@ const NAV = [
   { page: 'settings', icon: Settings2, key: 'ui.nav.settings' },
   { page: 'dictionaries', icon: Languages, key: 'ui.nav.dictionaries' },
   { page: 'audit', icon: ScrollText, key: 'ui.nav.audit' },
+  { page: 'team', icon: Users, key: 'ui.nav.team' },
+  { page: 'security', icon: ShieldCheck, key: 'ui.nav.security' },
 ];
+const AUTH_PAGES = ['forgot-password', 'reset-password', 'invite'];
 
-const parse = () => { const [page = 'overview', arg = ''] = location.hash.replace(/^#\/?/, '').split('/'); return { page: PAGES[page] || page === 'menu' ? page : 'overview', arg: decodeURIComponent(arg) }; };
+const parse = () => { const [page = 'overview', arg = ''] = (location.hash.replace(/^#\/?/, '').split('?')[0] ?? '').split('/'); return { page: PAGES[page] || page === 'menu' || AUTH_PAGES.includes(page) ? page : 'overview', arg: decodeURIComponent(arg) }; };
 
 export function Root() {
   const { locale, setLocale, ready } = useI18n();
@@ -85,12 +89,17 @@ export function Root() {
   const miniTools = <Tools mode={mode} setMode={setMode} onLogout={session ? logout : undefined} tz={false} signedIn={!!(session && me)} />;
   let body: JSX.Element;
   if (!ready) body = <section className="boot" />;
-  else if (!session || !ctx) body = <Login onSession={(s) => { saveSession(s); setSession(s); }} tools={tools} />;
+  else if (route.page === 'invite') body = <AcceptInvite tools={tools} onSession={(s) => { saveSession(s); setSession(s); setMe(null); }} />;
+  else if (route.page === 'reset-password') body = <ResetPassword tools={tools} />;
+  else if (route.page === 'forgot-password') body = <ForgotPassword tools={tools} />;
+  else if (!session || !ctx) body = <Login onSession={(s) => { saveSession(s); setSession(s); }} tools={tools} mini={MINI} />;
   else {
-    const Page = PAGES[route.page] ?? (route.page === 'menu' ? MobileMenu : Overview);
+    const allowed = pagesFor(me!);
+    const page = route.page === 'menu' || allowed.includes(route.page) ? route.page : 'overview';
+    const Page = PAGES[page] ?? (page === 'menu' ? MobileMenu : Overview);
     body = <App.Provider value={ctx}>{MINI
       ? <MiniShell pending={pending} tools={miniTools}><Page /></MiniShell>
-      : <AppShell sideNav={<Nav pending={pending} />} contentPadding={8} variant="wash" height="auto"><VStack gap={0}><TopBar tools={tools} />{<Page key={route.page} />}</VStack></AppShell>}</App.Provider>;
+      : <AppShell sideNav={<Nav pending={pending} />} contentPadding={8} variant="wash" height="auto"><VStack gap={0}><TopBar tools={tools} />{<Page key={page} />}</VStack></AppShell>}</App.Provider>;
   }
   return <InternationalizationProvider locale={locale === 'ru' ? 'ru-RU' : 'en-US'} messages={{ 'ru-RU': ruAstryx }}>
     <Theme theme={kabinetTheme} mode={mode}><section className={`app mode-${mode} ${MINI ? 'is-mini' : ''}`} lang={locale}>{body}</section></Theme>
@@ -112,69 +121,43 @@ function Tools({ mode, setMode, onLogout, tz = true, signedIn }: { mode: 'light'
 function TopBar({ tools }: { tools: JSX.Element }) {
   const { t } = useI18n();
   return <App.Consumer>{(c) => <HStack hAlign="between" vAlign="center" paddingBlockEnd={5}>
-    <Text type="label" color="secondary">{t('ui.app.holding')} · {c?.me.displayName} · {t(c?.isOwner ? 'ui.role.owner' : 'ui.role.observer')}</Text>
+    <Text type="label" color="secondary">{c?.me.holdingName || t('ui.app.holding')} · {c?.me.displayName} · {c && t('ui.role.' + roleOf(c.me))}</Text>
     {tools}
   </HStack>}</App.Consumer>;
 }
 
+const navFor = (c: { me: Me } | null) => c ? NAV.filter((n) => pagesFor(c.me).includes(n.page)) : NAV;
+
 function Nav({ pending }: { pending: number }) {
   const { t } = useI18n();
-  return <App.Consumer>{(c) => <SideNav header={<VStack gap={1} paddingBlock={1}><Logo onDark height={30} /><Text type="supporting" className="nav-sub">{t('ui.app.holding')}</Text></VStack>}>
+  return <App.Consumer>{(c) => { const items = navFor(c); const main = items.filter((n) => NAV.indexOf(n) < 4); return <SideNav header={<VStack gap={1} paddingBlock={1}><Logo onDark height={30} /><Text type="supporting" className="nav-sub">{c?.me.holdingName || t('ui.app.holding')}</Text></VStack>}>
     <SideNavSection title={t('ui.nav.main')}>
-      {NAV.slice(0, 4).map((n) => <SideNavItem key={n.page} label={t(n.key)} icon={n.icon} isSelected={c?.page === n.page} onClick={() => c?.nav(n.page)} endContent={n.page === 'decisions' && pending ? <span className="nav-count">{pending}</span> : undefined} />)}
+      {main.map((n) => <SideNavItem key={n.page} label={t(n.key)} icon={n.icon} isSelected={c?.page === n.page} onClick={() => c?.nav(n.page)} endContent={n.page === 'decisions' && pending ? <span className="nav-count">{pending}</span> : undefined} />)}
     </SideNavSection>
     <SideNavSection title={t('ui.nav.manage')}>
-      {NAV.slice(4).map((n) => <SideNavItem key={n.page} label={t(n.key)} icon={n.icon} isSelected={c?.page === n.page} onClick={() => c?.nav(n.page)} />)}
+      {items.filter((n) => !main.includes(n)).map((n) => <SideNavItem key={n.page} label={t(n.key)} icon={n.icon} isSelected={c?.page === n.page} onClick={() => c?.nav(n.page)} />)}
     </SideNavSection>
-  </SideNav>}</App.Consumer>;
+  </SideNav>; }}</App.Consumer>;
 }
 
 function MiniShell({ children, pending, tools }: { children: JSX.Element; pending: number; tools: JSX.Element }) {
   const { t } = useI18n();
-  const tabs = [...NAV.slice(0, 4), { page: 'menu', icon: Menu, key: 'ui.nav.more' }];
-  return <App.Consumer>{(c) => <VStack gap={0} className="mini">
+  return <App.Consumer>{(c) => { const items = navFor(c); const main = items.filter((n) => NAV.indexOf(n) < 4); const rest = items.filter((n) => !main.includes(n));
+    const tabs = [...main, ...(rest.length ? [{ page: 'menu', icon: Menu, key: 'ui.nav.more' }] : [])];
+    return <VStack gap={0} className="mini">
     <HStack hAlign="between" vAlign="center" className="mini-head"><Logo onDark height={24} />{tools}</HStack>
     <VStack gap={0} className="mini-body">{children}</VStack>
     <HStack hAlign="between" className="mini-tabs">{tabs.map((n) => {
-      const sel = c?.page === n.page || (n.page === 'menu' && NAV.slice(4).some((x) => x.page === c?.page));
+      const sel = c?.page === n.page || (n.page === 'menu' && rest.some((x) => x.page === c?.page));
       return <button key={n.page} className={`mini-tab ${sel ? 'is-sel' : ''}`} onClick={() => c?.nav(n.page)} aria-label={t(n.key)}>
         <Icon icon={n.icon} size="sm" /><span>{t(n.key)}</span>{n.page === 'decisions' && pending > 0 && <span className="nav-count">{pending}</span>}
       </button>;
     })}</HStack>
-  </VStack>}</App.Consumer>;
+  </VStack>; }}</App.Consumer>;
 }
 
 function MobileMenu() {
   const { t } = useI18n();
   return <App.Consumer>{(c) => <VStack gap={2}><Card padding={4}><TimezoneSelect /></Card>
-      {NAV.slice(4).map((n) => <Card key={n.page} padding={4}><HStack gap={3} vAlign="center"><Icon icon={n.icon} size="md" color="accent" /><span className="grow"><Button label={t(n.key)} variant="ghost" onClick={() => c?.nav(n.page)} /></span></HStack></Card>)}</VStack>}</App.Consumer>;
-}
-
-function Login({ onSession, tools }: { onSession: (s: Session) => void; tools: JSX.Element }) {
-  const { t } = useI18n();
-  const [accounts, setAccounts] = useState<Array<{ personId: string; displayName: string; role: string; password: string }>>([]);
-  const [personId, setPersonId] = useState('');
-  const [password, setPassword] = useState('');
-  const act = useAction();
-  useEffect(() => { api('GET', 'dev/accounts').then((r) => { setAccounts(r.items); if (r.items[0]) { setPersonId(r.items[0].personId); } }).catch(() => undefined); }, []);
-  const submit = () => act.run(async () => {
-    const s = await api<Session>('POST', MINI ? 'dev/miniapp-login' : 'auth/login', { personId, password });
-    onSession(s);
-  });
-  return <VStack gap={0} className="login-wrap">
-    <HStack hAlign="end" padding={4}>{tools}</HStack>
-    <Card padding={8} className="login-card">
-      <VStack gap={5}>
-        <Logo height={40} />
-        <VStack gap={1}><Text type="large">{t(MINI ? 'ui.login.title_mini' : 'ui.login.title')}</Text><Text type="supporting">{t('ui.login.subtitle')}</Text></VStack>
-        {accounts.length > 0
-          ? <Selector label={t('ui.login.account')} value={personId} onChange={(v: string) => setPersonId(v)} options={accounts.map((a) => ({ value: a.personId, label: `${a.displayName} · ${t(a.role === 'owner' ? 'ui.role.owner' : 'ui.role.observer')}` }))} />
-          : <TextInput label={t('ui.login.person_id')} value={personId} onChange={setPersonId} />}
-        <TextInput label={t('ui.login.password')} type="password" value={password} onChange={setPassword} onEnter={submit} htmlName="password" autoComplete="current-password" />
-        {accounts.length > 0 && <Text type="supporting">{t('ui.login.demo_hint', { owner: accounts.find((a) => a.role === 'owner')?.password ?? '', observer: accounts.find((a) => a.role === 'observer')?.password ?? '' })}</Text>}
-        <ErrorBanner error={act.error} />
-        <Button label={t('ui.login.submit')} variant="primary" onClick={submit} isLoading={act.busy} data-testid="login-submit" />
-      </VStack>
-    </Card>
-  </VStack>;
+      {navFor(c).filter((n) => NAV.indexOf(n) >= 4).map((n) => <Card key={n.page} padding={4}><HStack gap={3} vAlign="center"><Icon icon={n.icon} size="md" color="accent" /><span className="grow"><Button label={t(n.key)} variant="ghost" onClick={() => c?.nav(n.page)} /></span></HStack></Card>)}</VStack>}</App.Consumer>;
 }

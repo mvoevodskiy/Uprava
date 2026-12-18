@@ -2,14 +2,16 @@ import { Hono, type Context } from 'hono';
 import { BankError } from '@uprava/bank';
 import { ImportError } from '@uprava/bank-import';
 import { ForgeError } from '@uprava/forge';
-import { DomainError, findSession, getAgent, getPerson, readableCompanyIds } from '@uprava/db';
+import { DomainError, findSession, getAgent, getPerson, readableCompanyIds, effectiveRole } from '@uprava/db';
+import { mutationDenied, roleAllows } from './rbac';
 import type { Actor, Deps, Env } from './context';
 import { registerRoutes, registerUiRoutes } from './routes';
+import { registerTeamRoutes } from './team-routes';
 import { instrumentOpa, logEvent, metricsAccessFromEnv, metricsFor, observabilityMiddleware, registerMetricsRoute, type MetricsAccess } from './metrics';
 
-const PUBLIC = [/^\/health$/, /^\/ready$/, /^\/api\/v1\/auth\/(login|telegram)$/, /^\/api\/v1\/treasury\/webhooks\/tbank$/, /^\/api\/v1\/forge\/webhooks\/[^/]+$/, /^\/api\/v1\/telegram\/webhook$/];
+const PUBLIC = [/^\/health$/, /^\/ready$/, /^\/api\/v1\/auth\/(login|telegram|invite\/accept|password-reset\/(request|confirm))$/, /^\/api\/v1\/treasury\/webhooks\/tbank$/, /^\/api\/v1\/forge\/webhooks\/[^/]+$/, /^\/api\/v1\/telegram\/webhook$/];
 /** Public reads: approved UI dictionaries (needed before sign-in) and dev-only helpers (404 unless deps.dev). */
-const PUBLIC_GET = [/^\/api\/v1\/i18n\/dictionaries\/[a-z]{2}(-[A-Z]{2})?$/, /^\/api\/v1\/i18n\/languages$/, /^\/api\/v1\/dev\/accounts$/];
+const PUBLIC_GET = [/^\/api\/v1\/i18n\/dictionaries\/[a-z]{2}(-[A-Z]{2})?$/, /^\/api\/v1\/i18n\/languages$/, /^\/api\/v1\/dev\/accounts$/, /^\/api\/v1\/auth\/config$/, /^\/api\/v1\/auth\/invite\/[^/]+$/];
 const PUBLIC_POST = [/^\/api\/v1\/dev\/miniapp-login$/];
 
 function pickLocale(c: Context, deps: Deps): string {
@@ -79,18 +81,31 @@ export function createApp(depsIn: Deps, opts: AppOptions = {}) {
       actor = { kind: 'agent', id: a.id, agentId: a.id, companyId: a.company_id, channel: 'system', locale: c.get('locale'), token };
     } else {
       const p = await getPerson(deps.db, s.person_id!);
-      const isOwner = p.is_owner && p.id === deps.ownerId;
+      if (p.status === 'suspended') throw new DomainError('auth.unauthenticated', 401);
+      const role = effectiveRole(p);
+      const isOwner = role === 'owner';
       const locale = deps.i18n.localeFor(p.locale ?? (c.req.header('accept-language') ? c.get('locale') : undefined));
+      // Legacy observers (created before roles existed, via company read grants) keep their old scope and get no role delegation.
+      const grants = isOwner ? [] : await readableCompanyIds(deps.db, p.id);
+      const legacyObserver = !isOwner && role === 'auditor' && grants.length > 0;
+      let readable: string[] | undefined;
+      if (isOwner) readable = undefined;
+      else if (p.company_scope && p.company_scope.length) readable = p.company_scope;
+      else if (legacyObserver) readable = grants;
+      else readable = undefined; // whole holding (director / accountant / invited auditor)
       actor = {
         kind: isOwner ? 'owner' : 'observer', id: p.id, personId: p.id, channel: s.channel, locale, token,
-        readable: isOwner ? undefined : await readableCompanyIds(deps.db, p.id),
+        readable, role, legacyObserver,
       };
       c.set('locale', locale);
     }
     c.set('actor', actor);
-    // RBAC: observers are read-only everywhere except their own personal settings / language / logout.
-    const personal = /^\/api\/v1\/(settings\/me\/|i18n\/me\/|auth\/logout$|auth\/totp\/verify$)/.test(c.req.path);
-    if (actor.kind === 'observer' && c.req.method !== 'GET' && !personal) throw new DomainError('auth.read_only', 403);
+    // RBAC: non-owner roles are limited by role; auditors are read-only everywhere except personal settings.
+    if (actor.kind === 'observer') {
+      const role = actor.role ?? 'auditor';
+      if (mutationDenied(actor, c.req.method, c.req.path)) throw new DomainError(role === 'auditor' ? 'auth.read_only' : 'auth.role_forbidden', 403);
+      actor.delegated = !actor.legacyObserver && roleAllows(role, c.req.method, c.req.path);
+    }
     return next();
   });
 
@@ -111,5 +126,6 @@ export function createApp(depsIn: Deps, opts: AppOptions = {}) {
 
   registerRoutes(app, deps, now);
   registerUiRoutes(app, deps, now);
+  registerTeamRoutes(app, deps, now);
   return app;
 }

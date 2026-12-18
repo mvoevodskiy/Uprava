@@ -11,7 +11,7 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { ErrorBanner, Loading, PageHead, useAction, useApp, useLoad } from '../ui';
+import { ErrorBanner, Loading, PageHead, canManage, useAction, useApp, useLoad } from '../ui';
 
 // priority column: lower number = tried first
 const TYPES = ['grok_build', 'cursor_agent', 'codex', 'claude', 'qwen', 'openai_compatible'] as const;
@@ -20,7 +20,7 @@ const EMPTY = { providerType: 'grok_build', slug: '', name: '', authMode: 'subsc
 
 /** «Модели и подписки»: several instances per provider type; only secret references, never key values. */
 export function Providers() {
-  const { t } = useI18n(); const { isOwner } = useApp();
+  const { t } = useI18n(); const { me } = useApp(); const isOwner = canManage(me);
   const list = useLoad<{ items: any[] }>('providers');
   const companies = useLoad<{ items: any[] }>('companies');
   const [f, setF] = useState({ ...EMPTY });

@@ -47,7 +47,7 @@ try {
   await step('overview loads live data', async () => {
     await page.getByTestId('pending-card').first().waitFor();
     await page.getByRole('heading', { name: 'Рубильники' }).waitFor();
-    await page.getByText('БД: OK').waitFor();
+    await page.getByText('БД: Работает').waitFor();
     await page.locator('.chart svg').first().waitFor();
     await page.waitForTimeout(600);
     await page.screenshot({ path: `${shots}/1-desktop-light-ru-overview.png`, fullPage: true });
@@ -208,7 +208,7 @@ try {
     await mp.getByText('Рамки компаний').waitFor();
   });
   if (errors.length) throw new Error(`console/page errors:\n${errors.join('\n')}`);
-  console.log(`\nE2E OK: ${results.length} steps, 0 console errors, 0 page errors. Screenshots: ${shots}`);
+  console.log(`\nE2E passed: ${results.length} steps, 0 console errors, 0 page errors. Screenshots: ${shots}`);
 } catch (e) {
   console.error('E2E FAILED:', e.message);
   if (errors.length) console.error(errors.join('\n'));

@@ -11,7 +11,7 @@ import { TabList, Tab } from '@astryxdesign/core/TabList';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { ErrorBanner, PageHead, fmtSetting, useAction, useApp, useLoad , useFmtDate } from '../ui';
+import { ErrorBanner, PageHead, canAudit, fmtSetting, isOwnerRole, useAction, useApp, useLoad , useFmtDate } from '../ui';
 import { canRegisterWebhook, telegramMissing, type TelegramStatus } from '../telegram';
 
 /** Editable text ⇄ stored value: money in rubles, bps in percent, other numbers as-is. */
@@ -35,7 +35,7 @@ function fromInput(s: string, type?: string): unknown {
 }
 
 export function Settings() {
-  const { t } = useI18n(); const { arg, isOwner } = useApp();
+  const { t } = useI18n(); const { arg, me } = useApp(); const isOwner = isOwnerRole(me);
   const [tab, setTab] = useState('all');
   return <VStack gap={4}>
     <PageHead title={t('ui.settings.title')} subtitle={t('ui.settings.subtitle')} actions={!isOwner && <Badge label={t('ui.settings.read_only')} variant="warning" />} />
@@ -50,8 +50,9 @@ export function Settings() {
 }
 
 function SettingsTable({ focus, companyId }: { focus?: string; companyId?: string }) {
-  const i18n = useI18n(); const { t } = i18n; const { isOwner, nav, refreshCounts } = useApp();
+  const i18n = useI18n(); const { t } = i18n; const { me, nav, refreshCounts } = useApp(); const isOwner = isOwnerRole(me);
   const [q, setQ] = useState(focus ?? '');
+  const [cat, setCat] = useState('');
   useEffect(() => { if (focus) setQ(focus); }, [focus]);
   const settings = useLoad<{ items: any[]; editable: boolean }>(`settings${companyId ? `?companyId=${companyId}` : ''}`, [companyId]);
   const defs = useLoad<{ items: any[] }>('settings/definitions');
@@ -60,13 +61,16 @@ function SettingsTable({ focus, companyId }: { focus?: string; companyId?: strin
   const act = useAction();
   const def = (k: string) => defs.data?.items.find((d) => d.key === k);
   const rows = useMemo(() => (settings.data?.items ?? []).filter((s) => !companyId || def(s.key)?.scope === 'company')
-    .filter((s) => !q || s.key.includes(q.toLowerCase()) || t(`ui.section.${s.section}`).toLowerCase().includes(q.toLowerCase())), [settings.data, defs.data, q, companyId, t]);
+    .filter((s) => !cat || s.section === cat)
+    .filter((s) => !q || s.key.includes(q.toLowerCase()) || t(`ui.section.${s.section}`).toLowerCase().includes(q.toLowerCase())), [settings.data, defs.data, q, cat, companyId, t]);
+  const sections = useMemo(() => [...new Set((settings.data?.items ?? []).filter((s) => !companyId || def(s.key)?.scope === 'company').map((s) => String(s.section)))].sort((a, b) => t(`ui.section.${a}`).localeCompare(t(`ui.section.${b}`))), [settings.data, defs.data, companyId, t]);
   const save = (key: string, value: unknown, reset = false) => act.run(async () => {
     const r = await api('PUT', `settings/${key}`, reset ? { reset: true, ...(companyId ? { scope: 'company', companyId } : {}) } : { value, ...(companyId ? { scope: 'company', companyId } : {}) });
     setRes(r); setEdit(null); settings.reload(); refreshCounts();
   });
   return <VStack gap={3}>
-    <HStack gap={3} vAlign="end"><TextInput label={t('ui.settings.search')} value={q} onChange={setQ} hasClear placeholder="confirm.totp" htmlName="settings-search" width={360} /><Text type="supporting">{t('ui.settings.count', { count: rows.length })}</Text></HStack>
+    <HStack gap={3} vAlign="end" wrap="wrap"><TextInput label={t('ui.settings.search')} value={q} onChange={setQ} hasClear placeholder="confirm.totp" htmlName="settings-search" width={360} />
+      <Selector label={t('ui.settings.category')} value={cat} onChange={(v: string) => setCat(v)} options={[{ value: '', label: t('ui.settings.category_all') }, ...sections.map((x) => ({ value: x, label: t(`ui.section.${x}`) }))]} data-testid="settings-category" /><Text type="supporting">{t('ui.settings.count', { count: rows.length })}</Text></HStack>
     {res?.status === 'card_required' && <Banner status="warning" title={t('ui.settings.card_required', { code: res.card.code })} description={t('ui.settings.card_required_hint')} endContent={<Button label={t('ui.common.open')} size="sm" variant="secondary" onClick={() => nav('decisions', res.card.id)} data-testid="open-setting-card" />} />}
     {res?.status === 'applied' && <Banner status="success" title={t('ui.settings.applied')} />}
     <ErrorBanner error={act.error ?? settings.error} />
@@ -98,10 +102,10 @@ function CompanyTab() {
 
 function History() {
   const fmtDate = useFmtDate();
-  const { t, locale } = useI18n(); const { isOwner, nav, refreshCounts } = useApp();
-  const h = useLoad<{ items: any[] }>(isOwner ? 'settings/history' : null);
+  const { t, locale } = useI18n(); const { me, nav, refreshCounts } = useApp(); const isOwner = isOwnerRole(me); const audit = canAudit(me);
+  const h = useLoad<{ items: any[] }>(audit ? 'settings/history' : null);
   const act = useAction(); const [res, setRes] = useState<any>(null);
-  if (!isOwner) return <Banner status="info" title={t('ui.settings.read_only')} />;
+  if (!audit) return <Banner status="info" title={t('ui.settings.read_only')} />;
   return <VStack gap={3}>
     {res?.card && <Banner status="warning" title={t('ui.settings.card_required', { code: res.card.code })} endContent={<Button label={t('ui.common.open')} size="sm" variant="secondary" onClick={() => nav('decisions', res.card.id)} />} />}
     {res?.status === 'applied' && <Banner status="success" title={t('ui.settings.applied')} />}
@@ -110,7 +114,7 @@ function History() {
       { key: 'k', header: t('ui.settings.key'), width: proportional(1.2), renderCell: (x: any) => <VStack gap={0}><Text type="code">{x.key}</Text><Text type="supporting">{fmtDate(x.created_at ?? x.changed_at)}</Text></VStack> },
       { key: 'v', header: t('ui.settings.change'), width: proportional(1.2), renderCell: (x: any) => <Text type="code">{JSON.stringify(x.old_value)} → {JSON.stringify(x.new_value)}</Text> },
       { key: 'r', header: t('ui.settings.risk'), width: pixel(140), renderCell: (x: any) => x.raises_risk ? <Badge label={t('ui.settings.raises')} variant="warning" /> : <Text type="supporting">—</Text> },
-      { key: 'x', header: '', width: pixel(140), renderCell: (x: any) => <Button label={t('ui.settings.rollback')} size="sm" variant="secondary" onClick={() => void act.run(async () => { setRes(await api('POST', `settings/history/${x.id}/rollback`)); h.reload(); refreshCounts(); })} /> },
+      { key: 'x', header: '', width: pixel(140), renderCell: (x: any) => isOwner ? <Button label={t('ui.settings.rollback')} size="sm" variant="secondary" onClick={() => void act.run(async () => { setRes(await api('POST', `settings/history/${x.id}/rollback`)); h.reload(); refreshCounts(); })} /> : null },
     ]} /></Card>
   </VStack>;
 }

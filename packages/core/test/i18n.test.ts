@@ -8,10 +8,10 @@ const make = (o: Partial<ConstructorParameters<typeof I18n>[0]> = {}) =>
   new I18n({ dictionaries, enabled: ['ru', 'en'], portalDefault: 'ru', fallback: 'ru', userOverride: true, ...o });
 
 describe('i18n (Δ10)', () => {
-  it('dictionaries are valid ICU; reports keys missing in en', () => {
+  it('dictionaries are valid ICU and ru/en have the same keys', () => {
     const issues = validateDictionaries(dictionaries, 'ru');
     expect(issues.filter((i) => i.problem !== 'missing')).toEqual([]);
-    expect(issues).toEqual([{ locale: 'en', key: 'money.totp_required', problem: 'missing' }]);
+    expect(issues).toEqual([]);
   });
 
   it('user locale overrides the portal default; disabled or not allowed → portal default', () => {
@@ -33,9 +33,12 @@ describe('i18n (Δ10)', () => {
   it('falls back and records missing keys', () => {
     const i = make();
     const t = i.translator('en');
-    expect(t.t('money.totp_required', { threshold: t.money(500_000_00) })).toBe('Сумма больше RUB\u00a0500,000 — нужен код TOTP');
+    expect(t.t('money.totp_required', { threshold: t.money(500_000_00) })).toBe('Amount above RUB\u00a0500,000 — a TOTP code is required');
+    const ruOnly = new I18n({ dictionaries: { ru, en: {} }, enabled: ['ru', 'en'], portalDefault: 'ru', fallback: 'ru', userOverride: true });
+    expect(ruOnly.translator('en').t('money.totp_required', { threshold: t.money(500_000_00) })).toBe('Сумма больше RUB\u00a0500,000 — нужен код TOTP');
+    expect([...ruOnly.missing]).toEqual(['en:money.totp_required']);
     expect(t.t('no.such_key')).toBe('no.such_key');
-    expect([...i.missing].sort()).toEqual(['en:money.totp_required', 'en:no.such_key']);
+    expect([...i.missing].sort()).toEqual(['en:no.such_key']);
   });
 
   it('money: ru `1 840 000 ₽`, en `RUB 1,840,000`, kopecks shown only when non-zero', () => {

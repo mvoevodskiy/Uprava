@@ -5,7 +5,7 @@ import { getSetting } from './settings';
 
 export interface CompanyRow {
   id: string; holding_id: string; slug: string; name: string; role: CompanyRole; exec_company_id: string | null;
-  autonomy_level: 'L1' | 'L2' | 'L3'; monthly_budget_minor: number; created_at: Date; updated_at: Date;
+  autonomy_level: 'L1' | 'L2' | 'L3'; monthly_budget_minor: number; created_at: Date; updated_at: Date; archived_at?: Date | null;
 }
 export interface RepoRow { id: string; company_id: string; name: string; hosting: RepoHosting; ssh_url: string; forge_base_url: string | null; default_branch: string; protected_paths: string[]; created_at: Date }
 
@@ -25,6 +25,9 @@ export async function createCompany(q: Queryable, c: NewCompany): Promise<Compan
 }
 
 export const listCompanies = (q: Queryable, ids?: string[]) =>
+  q.query<CompanyRow>('SELECT * FROM companies WHERE ($1::uuid[] IS NULL OR id = ANY($1)) AND ($2::boolean OR archived_at IS NULL) ORDER BY created_at, slug', [ids ?? null, false]);
+
+export const listCompaniesAll = (q: Queryable, ids?: string[]) =>
   q.query<CompanyRow>('SELECT * FROM companies WHERE ($1::uuid[] IS NULL OR id = ANY($1)) ORDER BY created_at, slug', [ids ?? null]);
 
 export async function getCompany(q: Queryable, id: string): Promise<CompanyRow> {
@@ -33,10 +36,11 @@ export async function getCompany(q: Queryable, id: string): Promise<CompanyRow> 
   return r;
 }
 
-export async function updateCompany(q: Queryable, id: string, p: { name?: string; execCompanyId?: string }): Promise<CompanyRow> {
+export async function updateCompany(q: Queryable, id: string, p: { name?: string; execCompanyId?: string; archived?: boolean }): Promise<CompanyRow> {
   await getCompany(q, id);
-  return (await one<CompanyRow>(q, `UPDATE companies SET name = coalesce($2, name), exec_company_id = coalesce($3, exec_company_id) WHERE id = $1 RETURNING *`,
-    [id, p.name ?? null, p.execCompanyId ?? null]))!;
+  return (await one<CompanyRow>(q, `UPDATE companies SET name = coalesce($2, name), exec_company_id = coalesce($3, exec_company_id),
+      archived_at = CASE WHEN $4::boolean IS NULL THEN archived_at WHEN $4 THEN coalesce(archived_at, now()) ELSE NULL END WHERE id = $1 RETURNING *`,
+    [id, p.name ?? null, p.execCompanyId ?? null, p.archived ?? null]))!;
 }
 
 const SSH = /^(ssh:\/\/[^\s@]+@[^\s/]+(:\d+)?\/\S+|git@[^\s:]+:\S+)$/;

@@ -17,7 +17,7 @@ import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { ErrorBanner, PageHead, SettingLink, useAction, useApp, useFmtDate, useLoad } from '../ui';
+import { ErrorBanner, PageHead, SettingLink, canAudit, canBank, useAction, useApp, useFmtDate, useLoad } from '../ui';
 import {
   MATCH_TONE, PAYMENT_TONE, bytesToBase64, canRefresh, canSend, currencyCode, guessFormat, importSummary, newIdempotencyKey, paymentBody, reconciliation,
   shortAccount, sumOverdraftRubMinor, sumOwnRubMinor, textToBase64, validatePaymentForm, type ImportResponse, type MatchStatus, type PaymentField, type PaymentForm, type BankPaymentStatus,
@@ -43,11 +43,13 @@ function Amount({ op }: { op: Pick<Operation, 'direction' | 'amount_minor' | 'cu
 }
 
 export function Bank() {
-  const { t } = useI18n(); const { isOwner, arg } = useApp();
+  const { t } = useI18n(); const { me, arg } = useApp();
+  // Read: every role that may GET /bank/* (owner, director, accountant, auditor); write: owner and accountant.
+  const canRead = canAudit(me) || canBank(me); const canWrite = canBank(me);
   const [tab, setTab] = useState(['accounts', 'statements', 'payments', 'reconciliation'].includes(arg) ? arg : 'accounts');
   useEffect(() => { if (['accounts', 'statements', 'payments', 'reconciliation'].includes(arg)) setTab(arg); }, [arg]);
-  const cfg = useLoad<any>(isOwner ? 'bank/config' : null);
-  if (!isOwner) return <VStack gap={4}><PageHead title={t('ui.bank.title')} subtitle={t('ui.bank.subtitle')} /><Banner status="info" title={t('ui.bank.owner_only')} /></VStack>;
+  const cfg = useLoad<any>(canRead ? 'bank/config' : null);
+  if (!canRead) return <VStack gap={4}><PageHead title={t('ui.bank.title')} subtitle={t('ui.bank.subtitle')} /><Banner status="info" title={t('ui.bank.owner_only')} /></VStack>;
   const c = cfg.data;
   return <VStack gap={4}>
     <PageHead title={t('ui.bank.title')} subtitle={t('ui.bank.subtitle')} actions={c && <>
@@ -63,14 +65,14 @@ export function Bank() {
       <Tab value="accounts" label={t('ui.bank.tab.accounts')} /><Tab value="statements" label={t('ui.bank.tab.statements')} />
       <Tab value="payments" label={t('ui.bank.tab.payments')} /><Tab value="reconciliation" label={t('ui.bank.tab.reconciliation')} />
     </TabList>
-    {tab === 'accounts' && <Accounts />}
-    {tab === 'statements' && <Statements />}
-    {tab === 'payments' && <Payments />}
+    {tab === 'accounts' && <Accounts canWrite={canWrite} />}
+    {tab === 'statements' && <Statements canWrite={canWrite} />}
+    {tab === 'payments' && <Payments canWrite={canWrite} />}
     {tab === 'reconciliation' && <Reconciliation />}
   </VStack>;
 }
 
-function Accounts() {
+function Accounts({ canWrite }: { canWrite: boolean }) {
   const { t, money } = useI18n();
   const accounts = useLoad<{ items: Account[] }>('bank/accounts');
   const act = useAction();
@@ -95,7 +97,7 @@ function Accounts() {
           <Text type="supporting">{fmtAcc(a, Number(a.availableMinor))}</Text>
           {Number(a.overdraftMinor ?? 0) > 0 && <Text type="supporting" color="secondary">{t('ui.bank.overdraft', { amount: fmtAcc(a, Number(a.overdraftMinor)) })}</Text>}
         </VStack> },
-        { key: 'x', header: '', width: pixel(210), renderCell: (a: Account) => <Button label={t('ui.bank.sync')} size="sm" variant="secondary" isDisabled={act.busy} onClick={() => void run(a.accountNumber)} /> },
+        ...(canWrite ? [{ key: 'x', header: '', width: pixel(210), renderCell: (a: Account) => <Button label={t('ui.bank.sync')} size="sm" variant="secondary" isDisabled={act.busy} onClick={() => void run(a.accountNumber)} /> }] : []),
       ]} />}
     </Card>
     {items.length > 0 && <VStack gap={1} hAlign="end">
@@ -105,14 +107,14 @@ function Accounts() {
   </VStack>;
 }
 
-function Statements() {
+function Statements({ canWrite }: { canWrite: boolean }) {
   const { t } = useI18n(); const fmtDate = useFmtDate();
   const accounts = useLoad<{ items: Account[] }>('bank/accounts');
   const [account, setAccount] = useState('all');
   const ops = useLoad<{ items: Operation[] }>('bank/operations' + (account !== 'all' ? '?accountNumber=' + account : ''), [account]);
   const accOptions = [{ value: 'all', label: t('ui.common.all') }, ...(accounts.data?.items ?? []).map((a) => ({ value: a.accountNumber, label: a.name + ' · ' + shortAccount(a.accountNumber) }))];
   return <VStack gap={4}>
-    <ImportCard accounts={accounts.data?.items ?? []} onDone={() => ops.reload()} />
+    {canWrite && <ImportCard accounts={accounts.data?.items ?? []} onDone={() => ops.reload()} />}
     <Card padding={5}><VStack gap={3}>
       <HStack hAlign="between" vAlign="center" gap={3}><Heading level={3}>{t('ui.bank.operations')}</Heading>
         <span style={{ minWidth: 280 }}><Selector label={t('ui.bank.account')} isLabelHidden value={account} onChange={(v: string) => setAccount(v)} options={accOptions} /></span></HStack>
@@ -187,7 +189,7 @@ function ImportCard({ accounts, onDone }: { accounts: Account[]; onDone: () => v
 
 const emptyForm = (): PaymentForm => ({ companyId: '', fromAccount: '', amount: '', purpose: '', recipient: { name: '', inn: '', kpp: '', bik: '', account: '', corrAccount: '', bankName: '' } });
 
-function Payments() {
+function Payments({ canWrite }: { canWrite: boolean }) {
   const { t, money } = useI18n(); const { nav, refreshCounts } = useApp(); const fmtDate = useFmtDate();
   const [status, setStatus] = useState('all');
   const payments = useLoad<{ items: any[] }>('bank/payments' + (status !== 'all' ? '?status=' + status : ''), [status]);
@@ -216,7 +218,7 @@ function Payments() {
     {res?.decision === 'existing' && <Banner status="info" title={t('ui.bank.pay.existing')} />}
     {res?.step && <Banner status="info" title={t('ui.bank.pay.step_done', { status: t('ui.bank.pay_status.' + (res.payment?.status ?? res.status ?? 'unknown')) })} />}
     <ErrorBanner error={act.error ?? payments.error} />
-    <Card padding={5}><VStack gap={3}>
+    {canWrite && <Card padding={5}><VStack gap={3}>
       <VStack gap={0}><Heading level={3}>{t('ui.bank.pay.new')}</Heading><Text type="supporting">{t('ui.bank.pay.new_hint')}</Text></VStack>
       <Grid columns={3} gap={3} className="g-3">
         <Selector label={t('ui.common.company')} value={f.companyId} onChange={(v: string) => setF({ ...f, companyId: v })} options={(companies.data?.items ?? []).map((c) => ({ value: c.id, label: c.name }))} status={err('companyId')} />
@@ -237,7 +239,7 @@ function Payments() {
       </Grid>
       <HStack hAlign="between" vAlign="center"><HStack gap={2} vAlign="center"><Text type="supporting">{t('ui.bank.pay.autolimit_hint')}</Text><SettingLink k="bank.payment.autolimit" /></HStack>
         <Button label={t('ui.bank.pay.submit')} variant="primary" isDisabled={act.busy} isLoading={act.busy} onClick={submit} data-testid="bank-pay" /></HStack>
-    </VStack></Card>
+    </VStack></Card>}
     <Card padding={5}><VStack gap={3}>
       <HStack hAlign="between" vAlign="center"><Heading level={3}>{t('ui.bank.pay.list')}</Heading>
         <SegmentedControl value={status} onChange={(v: string) => setStatus(v)} label={t('ui.decisions.filter')} size="sm">
@@ -255,8 +257,8 @@ function Payments() {
           {p.error_code && <Text type="code" color="secondary">{p.error_code}</Text>}</VStack> },
         { key: 'x', header: '', width: pixel(170), renderCell: (p: any) => <VStack gap={1}>
           {p.card_id && <Button label={t('ui.bank.pay.open_card')} size="sm" variant="ghost" onClick={() => nav('decisions', p.card_id)} />}
-          {canSend(p.status) && <Button label={t('ui.bank.pay.send')} size="sm" variant="secondary" isDisabled={act.busy} onClick={() => void step(p.id, 'send')} />}
-          {canRefresh(p.status) && <Button label={t('ui.bank.pay.refresh')} size="sm" variant="ghost" isDisabled={act.busy} onClick={() => void step(p.id, 'refresh')} />}
+          {canWrite && canSend(p.status) && <Button label={t('ui.bank.pay.send')} size="sm" variant="secondary" isDisabled={act.busy} onClick={() => void step(p.id, 'send')} />}
+          {canWrite && canRefresh(p.status) && <Button label={t('ui.bank.pay.refresh')} size="sm" variant="ghost" isDisabled={act.busy} onClick={() => void step(p.id, 'refresh')} />}
         </VStack> },
       ]} />}
     </VStack></Card>

@@ -11,13 +11,26 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { ErrorBanner, PageHead, StatusBadge, useAction, useApp, useLoad , useFmtDate } from '../ui';
+import { ErrorBanner, PageHead, StatusBadge, canBank, isOwnerRole, seesHolding, useAction, useApp, useLoad, useFmtDate } from '../ui';
+
+/** System subaccounts are stored with Russian names; show them in the viewer's language. */
+const SYSTEM_NAMES: Record<string, string> = {
+  'Касса холдинга': 'ui.account_name.holding_cash',
+  'Фонд развития': 'ui.account_name.development_fund',
+  'К выплате владельцу': 'ui.account_name.owner_payable',
+  'Расчёты с Т-Банком': 'ui.account_name.psp_clearing',
+  'Внешние расходы': 'ui.account_name.external_expense',
+};
 
 export function Treasury() {
   const fmtDate = useFmtDate();
-  const { t, money, locale } = useI18n(); const { isOwner } = useApp();
+  const { t, money } = useI18n(); const { me } = useApp();
+  const owner = isOwnerRole(me);
+  const bank = canBank(me);
+  const holding = seesHolding(me);
+  const dev = !!me.devMode;
   const bal = useLoad<{ items: any[]; balanced: boolean }>('treasury/balances');
-  const ledger = useLoad<{ items: any[] }>(isOwner ? 'treasury/ledger' : null);
+  const ledger = useLoad<{ items: any[] }>(holding ? 'treasury/ledger' : null);
   const invoices = useLoad<{ items: any[] }>('treasury/invoices');
   const companies = useLoad<{ items: any[] }>('companies');
   const inis = useLoad<{ items: any[] }>('initiatives');
@@ -25,7 +38,14 @@ export function Treasury() {
   const [hook, setHook] = useState<any>(null);
   const [elig, setElig] = useState<any>(null);
   const [f, setF] = useState({ companyId: '', amount: '', description: '' });
-  const accName = (id: string) => bal.data?.items.find((b) => b.id === id)?.name ?? id.slice(0, 8);
+  const accName = (b: any) => {
+    const key = SYSTEM_NAMES[String(b.name ?? '').trim()];
+    if (key) return t(key);
+    if (b.kind === 'company_subaccount' && String(b.name ?? '').startsWith('Субсчёт '))
+      return t('ui.account_name.company_subaccount', { name: companies.data?.items.find((c) => c.id === b.company_id)?.name ?? String(b.name).slice('Субсчёт '.length) });
+    return b.name ?? String(b.id).slice(0, 8);
+  };
+  const accById = (id: string) => { const b = bal.data?.items.find((x) => x.id === id); return b ? accName(b) : id.slice(0, 8); };
   const reloadAll = () => { bal.reload(); ledger.reload(); invoices.reload(); };
   const simulate = (invoiceId: string, tamper = false) => act.run(async () => { setHook(await api('POST', 'treasury/webhooks/tbank/simulate', { invoiceId, status: 'CONFIRMED', tamper })); reloadAll(); });
   const createInvoice = () => act.run(async () => {
@@ -33,29 +53,30 @@ export function Treasury() {
     await api('POST', 'treasury/invoices', { companyId: f.companyId, initiativeId: ini?.id, amountMinor: Math.round(Number(f.amount.replace(/[\s,]/g, '')) * 100), description: f.description || 'Invoice', idempotencyKey: `web-${Date.now()}` });
     invoices.reload();
   });
+  const checkPayout = (tx: string) => act.run(async () => setElig({ tx, ...(await api('GET', `treasury/payouts/eligibility?transactionId=${encodeURIComponent(tx)}`)) }));
   return <VStack gap={4}>
     <PageHead title={t('ui.treasury.title')} subtitle={t('ui.treasury.subtitle')} actions={bal.data && <Badge label={bal.data.balanced ? t('ui.treasury.balanced') : t('ui.treasury.unbalanced')} variant={bal.data.balanced ? 'success' : 'error'} />} />
     <Card padding={0}><Table idKey="id" data={bal.data?.items ?? []} columns={[
-      { key: 'n', header: t('ui.treasury.account'), width: proportional(1.4), renderCell: (b: any) => <VStack gap={0}><Text type="label">{b.name}</Text><Text type="supporting">{t(`ui.account.${b.kind}`)}</Text></VStack> },
+      { key: 'n', header: t('ui.treasury.account'), width: proportional(1.4), renderCell: (b: any) => <VStack gap={0}><Text type="label">{accName(b)}</Text><Text type="supporting">{t(`ui.account.${b.kind}`)}</Text></VStack> },
       { key: 'b', header: t('ui.treasury.balance'), width: pixel(200), align: 'end', renderCell: (b: any) => <Text type="label">{money(b.balance_minor)}</Text> },
     ]} /></Card>
-    {isOwner && <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.treasury.ledger')}</Heading>
+    {owner && <PayoutCard ledger={ledger.data?.items ?? []} elig={elig} onCheck={checkPayout} busy={act.busy} fmtDate={fmtDate} />}
+    {holding && <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.treasury.ledger')}</Heading>
       <Table idKey="id" data={ledger.data?.items ?? []} columns={[
         { key: 'k', header: t('ui.treasury.tx'), width: proportional(1), renderCell: (x: any) => <VStack gap={0}><Text type="label">{t(`ui.tx_kind.${x.kind}`)}</Text><Text type="supporting">{fmtDate(x.created_at)}</Text></VStack> },
-        { key: 'e', header: t('ui.treasury.entries'), width: proportional(2), renderCell: (x: any) => <VStack gap={0}>{(x.entries ?? []).map((e: any, i: number) => <HStack key={i} hAlign="between" gap={3}><Text type="supporting">{accName(e.account_id)}</Text><Text type="code" color={e.amount_minor < 0 ? 'secondary' : 'primary'}>{e.amount_minor > 0 ? '+' : ''}{money(e.amount_minor)}</Text></HStack>)}</VStack> },
-        { key: 'p', header: '', width: pixel(140), renderCell: (x: any) => <Button label={t('ui.treasury.check_payout')} size="sm" variant="ghost" onClick={() => void act.run(async () => setElig({ tx: x.id, ...(await api('GET', `treasury/payouts/eligibility?transactionId=${x.id}`)) }))} /> },
+        { key: 'e', header: t('ui.treasury.entries'), width: proportional(2), renderCell: (x: any) => <VStack gap={0}>{(x.entries ?? []).map((e: any, i: number) => <HStack key={i} hAlign="between" gap={3}><Text type="supporting">{accById(e.account_id)}</Text><Text type="code" color={e.amount_minor < 0 ? 'secondary' : 'primary'}>{e.amount_minor > 0 ? '+' : ''}{money(e.amount_minor)}</Text></HStack>)}</VStack> },
+        ...(owner ? [{ key: 'p', header: '', width: pixel(140), renderCell: (x: any) => <Button label={t('ui.treasury.check_payout')} size="sm" variant="ghost" onClick={() => void checkPayout(x.id)} /> }] : []),
       ]} />
-      {elig && <Banner status={elig.eligible ? 'success' : 'info'} title={elig.eligible ? t('ui.treasury.payout_ok') : t('ui.treasury.payout_no', { reason: t(`ui.payout_reason.${elig.reason}`) })} />}
     </VStack></Card>}
     <Grid columns={2} gap={4} className="g-2">
-      <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.treasury.invoices')}</Heading>
+      <Card padding={5}><VStack gap={3}><Heading level={3}>{t(dev ? 'ui.treasury.invoices' : 'ui.treasury.invoices_plain')}</Heading>
         {invoices.data?.items.map((i) => <HStack key={i.id} hAlign="between" vAlign="center" gap={2}>
           <VStack gap={0}><Text type="label">{money(i.amount_minor)}</Text><Text type="supporting">{i.order_id} · {companies.data?.items.find((c) => c.id === i.company_id)?.name}</Text></VStack>
-          <HStack gap={2} vAlign="center"><StatusBadge status={i.status} />{isOwner && <><Button label={t('ui.treasury.send_webhook')} size="sm" variant="secondary" onClick={() => void simulate(i.id)} data-testid="webhook" /><Button label={t('ui.treasury.forged')} size="sm" variant="ghost" onClick={() => void simulate(i.id, true)} /></>}</HStack>
+          <HStack gap={2} vAlign="center"><StatusBadge status={i.status} />{dev && bank && <><Button label={t('ui.treasury.send_webhook')} size="sm" variant="secondary" onClick={() => void simulate(i.id)} data-testid="webhook" /><Button label={t('ui.treasury.forged')} size="sm" variant="ghost" onClick={() => void simulate(i.id, true)} /></>}</HStack>
         </HStack>)}
-        {hook && <Banner status={hook.status === 200 ? 'success' : 'error'} title={t('ui.treasury.webhook_result', { status: hook.status, response: hook.response.slice(0, 80) })} description={<Text type="code">{JSON.stringify(hook.notification)}</Text>} />}
+        {dev && hook && <Banner status={hook.status === 200 ? 'success' : 'error'} title={t('ui.treasury.webhook_result', { status: hook.status, response: hook.response.slice(0, 80) })} description={<Text type="code">{JSON.stringify(hook.notification)}</Text>} />}
       </VStack></Card>
-      {isOwner && <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.treasury.new_invoice')}</Heading>
+      {bank && <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.treasury.new_invoice')}</Heading>
         <Selector label={t('ui.common.company')} value={f.companyId} onChange={(v: string) => setF({ ...f, companyId: v })} options={(companies.data?.items ?? []).map((c) => ({ value: c.id, label: c.name }))} />
         <TextInput label={t('ui.treasury.amount_rub')} value={f.amount} onChange={(v) => setF({ ...f, amount: v })} />
         <TextInput label={t('ui.treasury.description')} value={f.description} onChange={(v) => setF({ ...f, description: v })} />
@@ -64,4 +85,31 @@ export function Treasury() {
     </Grid>
     <ErrorBanner error={act.error ?? bal.error} />
   </VStack>;
+}
+
+/** Explicit "Owner payout" card: pick a recent ledger transaction (or paste its ID) and check payout eligibility. */
+function PayoutCard({ ledger, elig, onCheck, busy, fmtDate }: { ledger: any[]; elig: any; onCheck: (tx: string) => Promise<unknown>; busy: boolean; fmtDate: (v: any) => string }) {
+  const { t, money } = useI18n();
+  const [tx, setTx] = useState('');
+  const [manual, setManual] = useState('');
+  const credits = ledger.filter((x) => ['client_payment', 'internal_act'].includes(x.kind));
+  const list = credits.length > 0 ? credits : ledger;
+  const label = (x: any) => `${t(`ui.tx_kind.${x.kind}`)} · ${fmtDate(x.created_at)} · ${money(Math.max(0, ...(x.entries ?? []).map((e: any) => Number(e.amount_minor) || 0)))}`;
+  const target = manual.trim() || tx;
+  const chosen = ledger.find((x) => x.id === elig?.tx);
+  return <Card padding={5}><VStack gap={3}>
+    <Heading level={3}>{t('ui.treasury.payout_title')}</Heading>
+    <Text type="supporting">{t('ui.treasury.payout_hint')}</Text>
+    <Grid columns={2} gap={3} className="g-2">
+      <Selector label={t('ui.treasury.payout_tx')} value={tx} onChange={(v: string) => { setTx(v); setManual(''); }} options={list.slice(0, 50).map((x) => ({ value: x.id, label: label(x) }))} placeholder={t('ui.treasury.payout_pick')} />
+      <TextInput label={t('ui.treasury.payout_tx_id')} value={manual} onChange={setManual} isOptional placeholder="00000000-0000-0000-0000-000000000000" />
+    </Grid>
+    <HStack hAlign="end"><Button label={t('ui.treasury.payout_check')} variant="primary" isDisabled={!target} isLoading={busy} onClick={() => void onCheck(target)} data-testid="payout-check" /></HStack>
+    {elig && <Banner status={elig.eligible ? 'success' : 'warning'}
+      title={elig.eligible ? t('ui.treasury.payout_ok') : t('ui.treasury.payout_no', { reason: t(`ui.payout_reason.${elig.reason}`) })}
+      description={<VStack gap={1}>
+        {elig.eligible && elig.shareMinor != null && <Text type="supporting">{t('ui.treasury.payout_amount', { amount: money(elig.shareMinor) })}</Text>}
+        <Text type="supporting">{chosen ? label(chosen) : String(elig.tx)}</Text>
+      </VStack>} />}
+  </VStack></Card>;
 }

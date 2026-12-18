@@ -38,6 +38,12 @@ export interface Deps {
   version?: string;
   /** Local development only (UPRAVA_DEV_SEED=1): demo accounts, Mini App sign-in without Telegram, TOTP helper. Never set in production. */
   dev?: { accounts: Array<{ personId: string; displayName: string; role: 'owner' | 'observer'; password: string }>; totpRef?: string };
+  /** Outgoing mail (SMTP_URL / SMTP_FROM). */
+  mailer?: import('./mailer').Mailer;
+  /** Public base URL for links in mail (UPRAVA_PUBLIC_URL). */
+  publicUrl?: string;
+  /** Key material for sealing user TOTP secrets at rest. */
+  sealKey?: Buffer;
 }
 
 export interface Actor {
@@ -52,6 +58,12 @@ export interface Actor {
   /** observers: companies they may read; undefined = all */
   readable?: string[];
   token: string;
+  /** RBAC role of a person (owner / director / accountant / auditor). */
+  role?: 'owner' | 'director' | 'accountant' | 'auditor';
+  /** Set by the RBAC middleware when the role may perform this owner-level operation. */
+  delegated?: boolean;
+  /** Pre-roles observer limited by company read grants: keeps the old read-only behaviour without role delegation. */
+  legacyObserver?: boolean;
 }
 
 export type Env = { Variables: { actor: Actor; locale: string } };

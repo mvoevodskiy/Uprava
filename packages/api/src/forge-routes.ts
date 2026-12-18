@@ -38,11 +38,11 @@ export function registerForgeRoutes(app: Hono<Env>, deps: Deps, now: () => Date,
 
   const readRepo = async (a: Actor, id: string, q: Queryable = db) => {
     const r = await D.getRepositoryForge(q, id);
-    if (a.kind === 'observer' && !(a.readable ?? []).includes(r.company_id)) throw new DomainError('repo.not_found', 404, { id });
+    if (a.kind === 'observer' && a.readable && !a.readable.includes(r.company_id)) throw new DomainError('repo.not_found', 404, { id });
     if (a.kind === 'agent' && a.companyId !== r.company_id) throw new DomainError('repo.not_found', 404, { id });
     return r;
   };
-  const writer = (a: Actor) => { if (a.kind === 'observer') throw new DomainError('auth.read_only', 403); };
+  const writer = (a: Actor) => { if (a.kind === 'observer' && !a.delegated) throw new DomainError('auth.read_only', 403); };
   const iidOf = (c: Context<Env>) => { const n = Number(c.req.param('iid')); if (!Number.isSafeInteger(n) || n < 1) throw new DomainError('validation', 422, { field: 'iid' }); return n; };
   const pathOf = (r: D.RepoForgeRow) => { if (!r.forge_project_path) throw new ForgeError('forge.not_configured', 'repository has no forge project path'); return r.forge_project_path; };
 

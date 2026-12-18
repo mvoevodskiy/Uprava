@@ -13,7 +13,7 @@ import { TabList, Tab } from '@astryxdesign/core/TabList';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { api, ApiError } from '../api';
 import { useI18n } from '../i18n';
-import { ErrorBanner, Loading, PageHead, SettingLink, useAction, useApp, useFmtDate, useLoad } from '../ui';
+import { ErrorBanner, Loading, PageHead, SettingLink, canManage, isOwnerRole, useAction, useApp, useFmtDate, useLoad } from '../ui';
 
 export function Companies() {
   const { t } = useI18n();
@@ -22,9 +22,10 @@ export function Companies() {
   return <VStack gap={4}>
     <PageHead title={t('ui.companies.title')} subtitle={t('ui.companies.subtitle')} />
     <TabList value={tab} onChange={(v: string) => setTab(v)}>
-      <Tab value="companies" label={t('ui.companies.tab_companies')} /><Tab value="repos" label={t('ui.companies.tab_repos')} /><Tab value="agents" label={t('ui.companies.tab_agents')} /><Tab value="autonomy" label={t('ui.companies.tab_autonomy')} />
+      <Tab value="companies" label={t('ui.companies.tab_companies')} /><Tab value="initiatives" label={t('ui.initiatives.tab')} /><Tab value="repos" label={t('ui.companies.tab_repos')} /><Tab value="agents" label={t('ui.companies.tab_agents')} /><Tab value="autonomy" label={t('ui.companies.tab_autonomy')} />
     </TabList>
     {tab === 'companies' && <CompanyList companies={companies} />}
+    {tab === 'initiatives' && <Initiatives companies={companies.data?.items ?? []} />}
     {tab === 'repos' && <Repos companies={companies.data?.items ?? []} />}
     {tab === 'agents' && <Agents companies={companies.data?.items ?? []} />}
     {tab === 'autonomy' && <Autonomy companies={companies.data?.items ?? []} />}
@@ -32,19 +33,38 @@ export function Companies() {
 }
 
 function CompanyList({ companies }: { companies: ReturnType<typeof useLoad<{ items: any[] }>> }) {
-  const { t, money } = useI18n(); const { isOwner } = useApp();
+  const { t, money } = useI18n(); const { me } = useApp();
+  const manage = canManage(me);
   const [open, setOpen] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const [f, setF] = useState({ name: '', slug: '', budget: '' });
+  const [edit, setEdit] = useState<{ id: string; name: string } | null>(null);
+  const [archiveAsk, setArchiveAsk] = useState<string | null>(null);
   const act = useAction();
   const bal = useLoad<{ items: any[] }>('treasury/balances');
+  const archivedList = useLoad<{ items: any[] }>(showArchived ? 'companies?includeArchived=true' : null, [showArchived]);
+  const reload = () => { companies.reload(); if (showArchived) archivedList.reload(); };
+  const items: any[] = showArchived ? (archivedList.data?.items ?? []) : (companies.data?.items ?? []);
   const create = () => act.run(async () => {
     const rub = f.budget.trim() === '' ? undefined : Number(f.budget.replace(/[\s,]/g, ''));
     await api('POST', 'companies', { name: f.name, slug: f.slug, role: 'operating', monthlyBudgetMinor: rub === undefined || Number.isNaN(rub) ? undefined : Math.round(rub * 100) });
-    setOpen(false); setF({ name: '', slug: '', budget: '' }); companies.reload();
+    setOpen(false); setF({ name: '', slug: '', budget: '' }); reload();
+  });
+  const saveName = () => act.run(async () => {
+    if (!edit) return;
+    await api('PATCH', `companies/${edit.id}`, { name: edit.name.trim() });
+    setEdit(null); reload();
+  });
+  const setArchived = (id: string, archived: boolean) => act.run(async () => {
+    await api('PATCH', `companies/${id}`, { archived });
+    setArchiveAsk(null); reload();
   });
   return <VStack gap={4}>
-    {isOwner && <HStack hAlign="end"><Button label={t('ui.companies.new')} variant="primary" onClick={() => setOpen(!open)} data-testid="new-company" /></HStack>}
-    {open && <Card padding={5}><VStack gap={3}>
+    <HStack hAlign="between" vAlign="center" gap={3} wrap="wrap">
+      {manage ? <Switch label={t('ui.companies.show_archived')} value={showArchived} onChange={(v: boolean) => { setShowArchived(v); setArchiveAsk(null); }} /> : <span />}
+      {manage && <Button label={t('ui.companies.new')} variant="primary" onClick={() => setOpen(!open)} data-testid="new-company" />}
+    </HStack>
+    {open && manage && <Card padding={5}><VStack gap={3}>
       <Heading level={3}>{t('ui.companies.wizard')}</Heading>
       <Grid columns={3} gap={3} className="g-3">
         <TextInput label={t('ui.companies.name')} value={f.name} onChange={(v) => setF({ ...f, name: v })} />
@@ -54,17 +74,80 @@ function CompanyList({ companies }: { companies: ReturnType<typeof useLoad<{ ite
       <ErrorBanner error={act.error} />
       <HStack gap={2} hAlign="end"><Button label={t('ui.common.cancel')} variant="secondary" onClick={() => setOpen(false)} /><Button label={t('ui.common.create')} variant="primary" onClick={() => void create()} isLoading={act.busy} /></HStack>
     </VStack></Card>}
-    <Grid columns={3} gap={4} className="g-3">{companies.data?.items.map((c) => <Card key={c.id} padding={5}><VStack gap={2}>
-      <HStack hAlign="between" vAlign="center"><Heading level={3}>{c.name}</Heading><Badge label={t(`ui.company_role.${c.role}`)} /></HStack>
+    {!open && <ErrorBanner error={act.error} />}
+    <Grid columns={3} gap={4} className="g-3">{items.map((c) => <Card key={c.id} padding={5}><VStack gap={2}>
+      <HStack hAlign="between" vAlign="center"><Heading level={3}>{c.name}</Heading><HStack gap={1}><Badge label={t(`ui.company_role.${c.role}`)} />{c.archived_at && <Badge label={t('ui.companies.archived')} variant="warning" />}</HStack></HStack>
       <Text type="code" color="secondary">{c.slug}</Text>
       <Text type="supporting">{t('ui.companies.subaccount')}: {money(bal.data?.items.find((b) => b.company_id === c.id)?.balance_minor ?? 0)}</Text>
+      {manage && edit?.id === c.id && <VStack gap={2}>
+        <TextInput label={t('ui.companies.name')} value={edit!.name} onChange={(v) => setEdit({ id: c.id, name: v })} htmlName={`company-name-${c.id}`} onEnter={() => { if (edit!.name.trim()) void saveName(); }} />
+        <HStack gap={2} hAlign="end"><Button label={t('ui.common.cancel')} size="sm" variant="ghost" onClick={() => setEdit(null)} /><Button label={t('ui.common.save')} size="sm" variant="primary" isDisabled={!edit!.name.trim()} isLoading={act.busy} onClick={() => void saveName()} data-testid={`save-company-${c.id}`} /></HStack>
+      </VStack>}
+      {manage && archiveAsk === c.id && <Banner status="warning" title={t('ui.companies.archive_confirm', { name: c.name })} description={t('ui.companies.archive_hint')}
+        endContent={<HStack gap={1}><Button label={t('ui.companies.archive')} size="sm" variant="destructive" isLoading={act.busy} onClick={() => void setArchived(c.id, true)} data-testid={`archive-confirm-${c.id}`} /><Button label={t('ui.common.cancel')} size="sm" variant="ghost" onClick={() => setArchiveAsk(null)} /></HStack>} />}
+      {manage && edit?.id !== c.id && archiveAsk !== c.id && <HStack gap={2} wrap="wrap">
+        <Button label={t('ui.companies.rename')} size="sm" variant="secondary" onClick={() => { setEdit({ id: c.id, name: c.name }); setArchiveAsk(null); }} data-testid={`rename-company-${c.id}`} />
+        {c.archived_at
+          ? <Button label={t('ui.companies.unarchive')} size="sm" variant="ghost" isLoading={act.busy} onClick={() => void setArchived(c.id, false)} />
+          : <Button label={t('ui.companies.archive')} size="sm" variant="ghost" onClick={() => { setArchiveAsk(c.id); setEdit(null); }} data-testid={`archive-company-${c.id}`} />}
+      </HStack>}
     </VStack></Card>)}</Grid>
     {companies.loading && <Loading />}
+    {showArchived && <ErrorBanner error={archivedList.error} />}
+  </VStack>;
+}
+
+const INITIATIVE_TYPES = ['OWNER_DIRECTED', 'OWNER_SPONSORED_COMMERCIAL', 'AUTONOMOUS_COMMERCIAL', 'CLIENT_DELIVERY', 'INTERNAL_CAPABILITY', 'PARTNER_FUNDED'];
+const INITIATIVE_STATUSES = ['planned', 'active', 'paused', 'done', 'cancelled'];
+
+function Initiatives({ companies }: { companies: any[] }) {
+  const { t, money } = useI18n(); const { me } = useApp();
+  const manage = canManage(me);
+  const inis = useLoad<{ items: any[] }>('initiatives');
+  const act = useAction();
+  const [open, setOpen] = useState(false);
+  const [filter, setFilter] = useState('');
+  const [f, setF] = useState({ companyId: '', type: 'CLIENT_DELIVERY', title: '', budget: '' });
+  const coName = (id: string) => companies.find((c) => c.id === id)?.name ?? '—';
+  const rows = (inis.data?.items ?? []).filter((i) => !filter || i.company_id === filter);
+  const create = () => act.run(async () => {
+    const rub = f.budget.trim() === '' ? undefined : Number(f.budget.replace(/[\s,]/g, '').replace(',', '.'));
+    await api('POST', 'initiatives', { companyId: f.companyId, type: f.type, title: f.title.trim(), budgetMinor: rub === undefined || Number.isNaN(rub) ? undefined : Math.round(rub * 100) });
+    setOpen(false); setF({ ...f, title: '', budget: '' }); inis.reload();
+  });
+  const setStatus = (id: string, status: string) => act.run(async () => { await api('PATCH', `initiatives/${id}`, { status }); inis.reload(); });
+  return <VStack gap={4}>
+    <HStack hAlign="between" vAlign="end" gap={3} wrap="wrap">
+      <Selector label={t('ui.common.company')} value={filter} onChange={(v: string) => setFilter(v)} options={[{ value: '', label: t('ui.common.all') }, ...companies.map((c) => ({ value: c.id, label: c.name }))]} />
+      {manage && <Button label={t('ui.initiatives.new')} variant="primary" onClick={() => setOpen(!open)} data-testid="new-initiative" />}
+    </HStack>
+    {open && manage && <Card padding={5}><VStack gap={3}>
+      <Heading level={3}>{t('ui.initiatives.new')}</Heading>
+      <Grid columns={2} gap={3} className="g-2">
+        <Selector label={t('ui.common.company')} value={f.companyId} onChange={(v: string) => setF({ ...f, companyId: v })} options={companies.map((c) => ({ value: c.id, label: c.name }))} />
+        <Selector label={t('ui.initiatives.type')} value={f.type} onChange={(v: string) => setF({ ...f, type: v })} options={INITIATIVE_TYPES.map((x) => ({ value: x, label: t('ui.initiative_type.' + x.toLowerCase()) }))} />
+        <TextInput label={t('ui.initiatives.title')} value={f.title} onChange={(v) => setF({ ...f, title: v })} />
+        <TextInput label={t('ui.initiatives.budget')} value={f.budget} onChange={(v) => setF({ ...f, budget: v })} isOptional />
+      </Grid>
+      <ErrorBanner error={act.error} />
+      <HStack gap={2} hAlign="end"><Button label={t('ui.common.cancel')} variant="secondary" onClick={() => setOpen(false)} /><Button label={t('ui.common.create')} variant="primary" isDisabled={!f.companyId || !f.title.trim()} isLoading={act.busy} onClick={() => void create()} data-testid="create-initiative" /></HStack>
+    </VStack></Card>}
+    {!open && <ErrorBanner error={act.error} />}
+    <ErrorBanner error={inis.error} />
+    {inis.loading ? <Loading /> : rows.length === 0 ? <Text type="supporting">{t('ui.initiatives.empty')}</Text>
+    : <Card padding={0}><Table idKey="id" data={rows} columns={[
+      { key: 't', header: t('ui.initiatives.title'), width: proportional(1.6), renderCell: (i: any) => <VStack gap={0}><Text type="label">{i.title}</Text><Text type="supporting">{t('ui.initiative_type.' + String(i.type).toLowerCase())}</Text></VStack> },
+      { key: 'c', header: t('ui.common.company'), width: proportional(1), renderCell: (i: any) => <Text type="body">{coName(i.company_id)}</Text> },
+      { key: 'b', header: t('ui.initiatives.budget'), width: pixel(160), align: 'end', renderCell: (i: any) => <Text type="supporting">{i.budget_minor != null ? money(Number(i.budget_minor)) : '—'}</Text> },
+      { key: 's', header: t('ui.initiatives.status'), width: pixel(210), renderCell: (i: any) => manage
+        ? <Selector label={t('ui.initiatives.status')} isLabelHidden value={i.status ?? 'active'} isDisabled={act.busy} onChange={(v: string) => { if (v !== i.status) void setStatus(i.id, v); }} options={INITIATIVE_STATUSES.map((x) => ({ value: x, label: t('ui.initiative_status.' + x) }))} data-testid={`initiative-status-${i.id}`} />
+        : <Badge label={t('ui.initiative_status.' + (i.status ?? 'active'))} /> },
+    ]} /></Card>}
   </VStack>;
 }
 
 function Repos({ companies }: { companies: any[] }) {
-  const { t } = useI18n(); const { isOwner } = useApp();
+  const { t } = useI18n(); const { me } = useApp(); const isOwner = canManage(me);
   const repos = useLoad<{ items: any[] }>('repos');
   const [f, setF] = useState({ companyId: '', name: '', hosting: 'gitflic_cloud', sshUrl: '', baseUrl: '', projectPath: '', tokenRef: '' });
   const act = useAction();
@@ -78,7 +161,7 @@ function Repos({ companies }: { companies: any[] }) {
       { key: 'ssh', header: 'SSH', width: proportional(2), renderCell: (r: any) => <Text type="code">{r.ssh_url}</Text> },
       { key: 'forge', header: t('ui.repos.forge'), width: pixel(160), renderCell: (r: any) => r.hosting !== 'github' ? <Button label={r.forge_project_path ?? t('ui.common.open')} size="sm" variant="ghost" onClick={() => setSel(r.id)} /> : <Text type="supporting">—</Text> },
     ]} /></Card>
-    {sel && <ForgePanel repoId={sel} isOwner={isOwner} />}
+    {sel && <ForgePanel repoId={sel} />}
     {isOwner && <Card padding={5}><VStack gap={3}>
       <HStack hAlign="between"><Heading level={3}>{t('ui.repos.add')}</Heading><SettingLink k="repo.hosting.default" /></HStack>
       <Grid columns={4} gap={3} className="g-4">
@@ -97,7 +180,7 @@ function Repos({ companies }: { companies: any[] }) {
 }
 
 function HeartbeatCell({ a, onChanged }: { a: any; onChanged: () => void }) {
-  const { t } = useI18n(); const { isOwner } = useApp(); const fmtDate = useFmtDate();
+  const { t } = useI18n(); const { me } = useApp(); const isOwner = canManage(me); const fmtDate = useFmtDate();
   const act = useAction();
   const [interval, setIntervalS] = useState(String(a.heartbeatIntervalSeconds ?? 3600));
   const enabled = a.heartbeatEnabled === true;
@@ -119,21 +202,80 @@ function HeartbeatCell({ a, onChanged }: { a: any; onChanged: () => void }) {
   </VStack>;
 }
 
+function AgentProviders({ a }: { a: any }) {
+  const { t } = useI18n();
+  const bound = useLoad<{ items: any[] }>(`agents/${a.id}/providers`, [a.id]);
+  const providers = useLoad<{ items: any[] }>('providers');
+  const act = useAction();
+  const [sel, setSel] = useState('');
+  const [prio, setPrio] = useState('100');
+  const items = bound.data?.items ?? [];
+  const boundIds = new Set(items.map((p) => p.id));
+  const options = (providers.data?.items ?? []).filter((p) => !boundIds.has(p.id)).map((p) => ({ value: p.id, label: `${p.name} · ${p.slug}` }));
+  return <VStack gap={2}>
+    {items.length === 0 ? <Text type="supporting">{t('ui.agents.providers_empty')}</Text>
+      : items.map((p) => <HStack key={p.id} gap={2} vAlign="center" wrap="wrap">
+        <Text type="body">{p.name}</Text><Text type="code" color="secondary">{p.slug}</Text>
+        <Badge label={t('ui.agents.provider_priority', { n: p.bindingPriority ?? p.priority })} />
+        {!p.enabled && <Badge label={t('ui.agents.provider_disabled')} variant="warning" />}
+        <Button label={t('ui.agents.unbind')} size="sm" variant="ghost" isDisabled={act.busy} onClick={() => void act.run(async () => { await api('DELETE', `agents/${a.id}/providers/${p.id}`); bound.reload(); })} />
+      </HStack>)}
+    <HStack gap={2} vAlign="end" wrap="wrap">
+      <Selector label={t('ui.agents.provider')} value={sel} onChange={(v: string) => setSel(v)} options={options} placeholder={t('ui.agents.provider_pick')} />
+      <TextInput label={t('ui.providers.priority')} value={prio} onChange={setPrio} width={120} />
+      <Button label={t('ui.agents.bind')} size="sm" variant="primary" isDisabled={!sel || act.busy} isLoading={act.busy} data-testid={`bind-provider-${a.id}`}
+        onClick={() => void act.run(async () => { await api('POST', `agents/${a.id}/providers`, { providerId: sel, priority: Number(prio) || 100 }); setSel(''); bound.reload(); })} />
+    </HStack>
+    <ErrorBanner error={act.error ?? bound.error ?? providers.error} />
+  </VStack>;
+}
+
 function Agents({ companies }: { companies: any[] }) {
-  const { t } = useI18n(); const { isOwner } = useApp();
+  const { t } = useI18n(); const { me } = useApp();
+  const manage = canManage(me);
   const agents = useLoad<{ items: any[] }>('agents');
   const [f, setF] = useState({ companyId: '', roleKey: '', displayName: '' });
+  const [panel, setPanel] = useState<{ id: string; kind: 'providers' | 'kill' } | null>(null);
+  const [killMode, setKillMode] = useState('pause');
+  const [killReason, setKillReason] = useState('');
+  const [killed, setKilled] = useState<any>(null);
   const act = useAction();
   const coName = (id: string) => companies.find((c) => c.id === id)?.name ?? '—';
+  const sel = (agents.data?.items ?? []).find((a) => a.id === panel?.id);
+  const kill = () => act.run(async () => {
+    if (!sel) return;
+    const r = await api('POST', `agents/${sel.id}/kill`, { mode: killMode, ...(killReason.trim() ? { reason: killReason.trim() } : {}) });
+    setKilled({ name: sel.display_name, ...r }); setPanel(null); setKillReason(''); agents.reload();
+  });
   return <VStack gap={4}>
+    {killed && <Banner status="warning" title={t('ui.agents.kill_done', { name: killed.name, status: t('ui.agent_status.' + killed.status), count: killed.revokedTokens })} />}
+    <ErrorBanner error={act.error} />
     <Card padding={0}><Table idKey="id" data={agents.data?.items ?? []} columns={[
       { key: 'n', header: t('ui.agents.name'), width: proportional(1.4), renderCell: (a: any) => <Text type="label">{a.display_name}</Text> },
       { key: 'r', header: t('ui.agents.role'), width: proportional(1), renderCell: (a: any) => <Text type="code">{a.role_key}</Text> },
       { key: 'c', header: t('ui.common.company'), width: proportional(1), renderCell: (a: any) => <Text type="body">{coName(a.company_id)}</Text> },
-      { key: 's', header: t('ui.agents.status'), width: pixel(120), renderCell: (a: any) => <Badge label={a.status ?? 'active'} /> },
+      { key: 's', header: t('ui.agents.status'), width: pixel(130), renderCell: (a: any) => <Badge label={t('ui.agent_status.' + (a.status ?? 'active'))} variant={a.status === 'terminated' ? 'error' : a.status === 'paused' ? 'warning' : 'success'} /> },
       { key: 'hb', header: t('ui.agents.heartbeat'), width: proportional(1.8), renderCell: (a: any) => <HeartbeatCell a={a} onChanged={() => agents.reload()} /> },
+      ...(manage ? [{ key: 'x', header: '', width: pixel(230), renderCell: (a: any) => <HStack gap={1} wrap="wrap">
+        <Button label={t('ui.agents.providers')} size="sm" variant="secondary" onClick={() => setPanel(panel?.id === a.id && panel?.kind === 'providers' ? null : { id: a.id, kind: 'providers' })} data-testid={`providers-${a.id}`} />
+        {a.status !== 'terminated' && <Button label={t('ui.agents.kill')} size="sm" variant="destructive" onClick={() => { setKillMode('pause'); setPanel({ id: a.id, kind: 'kill' }); }} data-testid={`kill-${a.id}`} />}
+      </HStack> }] : []),
     ]} /></Card>
-    {isOwner && <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.agents.add')}</Heading>
+    {manage && sel && panel?.kind === 'providers' && <Card padding={5}><VStack gap={3}>
+      <HStack hAlign="between" vAlign="center"><Heading level={3}>{t('ui.agents.providers_title', { name: sel.display_name })}</Heading><Button label={t('ui.common.close')} size="sm" variant="ghost" onClick={() => setPanel(null)} /></HStack>
+      <Text type="supporting">{t('ui.agents.providers_hint')}</Text>
+      <AgentProviders a={sel} key={sel.id} />
+    </VStack></Card>}
+    {manage && sel && panel?.kind === 'kill' && <Card padding={5}><VStack gap={3}>
+      <Heading level={3}>{t('ui.agents.kill_title', { name: sel.display_name })}</Heading>
+      <Banner status="warning" title={t('ui.agents.kill_confirm', { name: sel.display_name })} description={t('ui.agents.kill_hint')} />
+      <Grid columns={2} gap={3} className="g-2">
+        <Selector label={t('ui.agents.kill_mode')} value={killMode} onChange={(v: string) => setKillMode(v)} options={[{ value: 'pause', label: t('ui.agents.kill_mode_pause') }, { value: 'terminate', label: t('ui.agents.kill_mode_terminate') }]} />
+        <TextInput label={t('ui.agents.kill_reason')} value={killReason} onChange={setKillReason} isOptional />
+      </Grid>
+      <HStack gap={2} hAlign="end"><Button label={t('ui.common.cancel')} variant="secondary" onClick={() => setPanel(null)} /><Button label={t('ui.agents.kill_submit')} variant="destructive" isLoading={act.busy} onClick={() => void kill()} data-testid="kill-confirm" /></HStack>
+    </VStack></Card>}
+    {manage && <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.agents.add')}</Heading>
       <Grid columns={3} gap={3} className="g-3">
         <Selector label={t('ui.common.company')} value={f.companyId} onChange={(v: string) => setF({ ...f, companyId: v })} options={companies.map((c) => ({ value: c.id, label: c.name }))} />
         <TextInput label={t('ui.agents.role')} value={f.roleKey} onChange={(v) => setF({ ...f, roleKey: v })} placeholder="cto" />
@@ -146,7 +288,7 @@ function Agents({ companies }: { companies: any[] }) {
 }
 
 function Autonomy({ companies }: { companies: any[] }) {
-  const { t } = useI18n(); const { isOwner, nav, refreshCounts } = useApp();
+  const { t } = useI18n(); const { me, nav, refreshCounts } = useApp(); const isOwner = isOwnerRole(me);
   const auto = useLoad<{ items: any[]; l3Display: string }>('autonomy');
   const act = useAction();
   const [card, setCard] = useState<any>(null);
@@ -172,8 +314,8 @@ function Autonomy({ companies }: { companies: any[] }) {
 }
 
 /** Forge config + merge requests through Uprava's gate (GitFlic and GitLab alike). */
-function ForgePanel({ repoId, isOwner }: { repoId: string; isOwner: boolean }) {
-  const { t } = useI18n(); const { nav } = useApp();
+function ForgePanel({ repoId }: { repoId: string }) {
+  const { t } = useI18n(); const { nav, me } = useApp(); const isOwner = canManage(me);
   const cfg = useLoad<any>('repos/' + repoId + '/forge', [repoId]);
   const configured = !!cfg.data?.projectPath && (cfg.data?.secretsResolve ? !!cfg.data.secretsResolve.token : true);
   const mrs = useLoad<{ items: any[] }>(configured && !!cfg.data?.supported ? 'repos/' + repoId + '/merge-requests' : null, [repoId, configured, cfg.data?.tokenRef]);

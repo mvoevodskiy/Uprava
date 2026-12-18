@@ -10,10 +10,10 @@ import { useState } from 'react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import { BarsChart } from '../components/Chart';
-import { ErrorBanner, Loading, PageHead, StatusBadge, useAction, useApp, useLoad } from '../ui';
+import { ErrorBanner, Loading, PageHead, StatusBadge, isOwnerRole, useAction, useApp, useLoad } from '../ui';
 
 export function Switches() {
-  const { t } = useI18n(); const { isOwner, nav, refreshCounts } = useApp();
+  const { t } = useI18n(); const { me, nav, refreshCounts } = useApp(); const isOwner = isOwnerRole(me);
   const sw = useLoad<{ items: Array<{ key: string; blocking: boolean }> }>('switches');
   const act = useAction();
   const [card, setCard] = useState<any>(null);
@@ -46,7 +46,7 @@ export function Overview() {
       <Card padding={5}><VStack gap={1}><Text type="supporting">{t('ui.overview.pending')}</Text><Text type="display-3">{cards.data?.items.length ?? '…'}</Text></VStack></Card>
       <Card padding={5}><VStack gap={1}><Text type="supporting">{t('ui.overview.cash')}</Text><Text type="display-3">{money(subs.reduce((s, b) => s + Number(b.balance_minor), 0))}</Text></VStack></Card>
       <Card padding={5}><VStack gap={2}><Text type="supporting">{t('ui.overview.health')}</Text>
-        {ready.data ? <HStack gap={2} wrap="wrap">{Object.entries(ready.data.checks ?? {}).map(([k, v]) => <Badge key={k} label={`${t(`ui.health.${k}`)}: ${v ? 'OK' : '✕'}`} variant={v ? 'success' : 'error'} />)}</HStack> : <Loading />}
+        {ready.data ? <HStack gap={2} wrap="wrap">{Object.entries(ready.data.checks ?? {}).map(([k, v]) => <Badge key={k} label={`${t(`ui.health.${k}`)}: ${v ? t('ui.health.up') : t('ui.health.down')}`} variant={v ? 'success' : 'error'} />)}</HStack> : <Loading />}
         {bal.data && <Badge label={bal.data.balanced ? t('ui.treasury.balanced') : t('ui.treasury.unbalanced')} variant={bal.data.balanced ? 'success' : 'error'} />}
       </VStack></Card>
     </Grid>

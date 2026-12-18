@@ -6,7 +6,7 @@
  * DATABASE_MIGRATE_URL (a login that is a member of uprava_owner) with SET ROLE DATABASE_MIGRATE_ROLE, and
  * UPRAVA_MIGRATE_ONLY=1 applies them and exits (the one-shot «migrate» container).
  */
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { serve } from '@hono/node-server';
 import { I18n, MockTBankAdapter } from '@uprava/core';
 import { bootstrapHolding, createObserver, createPgDb, createPgliteDb, migrate, seedBaseDictionaries, one } from '@uprava/db';
@@ -24,6 +24,7 @@ import { createTelegramService, telegramConfigFromEnv } from './telegram';
 import { HeartbeatScheduler } from './heartbeat';
 import { BankReconciliationScheduler, reconciliationConfigFromEnv } from './reconciliation';
 import { DigestScheduler } from './digest';
+import { SmtpMailer } from './mailer';
 
 const env = process.env;
 const devSeed = env.UPRAVA_DEV_SEED === '1';
@@ -93,9 +94,17 @@ if (devSeed) {
 const heartbeat = new HeartbeatScheduler({ db, exec } as Deps, () => new Date());
 const reconciliation = new BankReconciliationScheduler({ db, bank, holdingId }, () => new Date(), reconciliationConfigFromEnv(env));
 
+// Outgoing mail (invitations, password resets, delivery checks). Credentials stay in env and are never logged.
+const mailer = new SmtpMailer(env.SMTP_URL, env.SMTP_FROM, env.UPRAVA_PUBLIC_URL);
+const publicUrl = env.UPRAVA_PUBLIC_URL || undefined;
+// Key for sealing user TOTP secrets at rest: UPRAVA_SEAL_KEY, otherwise derived from the owner TOTP secret / owner password
+// (stable across restarts of the same deployment). Never logged.
+const sealKey = createHash('sha256').update('uprava-totp-seal:' + (env.UPRAVA_SEAL_KEY || env.UPRAVA_OWNER_TOTP_SECRET || env.UPRAVA_OWNER_PASSWORD || 'uprava-dev-seal')).digest();
+
 function makeDeps(d: Deps['dev']): Deps {
   return {
     db, opa: createOpaEvaluator(env), exec, secrets, holdingId, ownerId, dev: d, heartbeat, reconciliation,
+    mailer, publicUrl, sealKey,
     payments, bank, forge, telegramBotToken: env.TELEGRAM_BOT_TOKEN ?? '', telegram,
     i18n: new I18n({ dictionaries: { ru, en }, enabled: ['ru', 'en'], portalDefault: 'ru', fallback: 'ru', userOverride: true }),
   };

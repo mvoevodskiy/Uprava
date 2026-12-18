@@ -90,7 +90,7 @@ export function registerBankRoutes(app: Hono<Env>, deps: Deps, now: () => Date, 
   // ── outgoing payments: request → (OPA allow | owner card) → re-check → bank ──
   app.post('/api/v1/bank/payments', async (c) => {
     const a = c.get('actor');
-    if (a.kind === 'observer') throw new DomainError('auth.read_only', 403);
+    if (a.kind === 'observer' && !a.delegated) throw new DomainError('auth.read_only', 403);
     const b = await body(c);
     const companyId = a.kind === 'agent' ? a.companyId! : str(b.companyId, 'companyId');
     const amountMinor = optInt(b.amountMinor, 'amountMinor');
