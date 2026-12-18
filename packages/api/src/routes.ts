@@ -12,7 +12,7 @@ import { forgePatchFrom, hasForgePatch, registerForgeRoutes } from './forge-rout
 import { registerTelegramRoutes } from './telegram';
 import { createDigestService, registerDigestRoutes } from './digest';
 import { activeSkillView } from './skill-routes';
-import { metaFromPayload, runMeta, runOutputText, runSkill } from './skill-routes';
+import { metaFromPayload, runMeta, runOutputText, runSkill, runUsage } from './skill-routes';
 import { HeartbeatScheduler, getHeartbeatAgent, hasHeartbeatPatch, heartbeatView, parseHeartbeatPatch, updateHeartbeat, type HeartbeatAgentRow } from './heartbeat';
 
 
@@ -989,7 +989,7 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
       if (!seesAll(a)) requireCompanyScope(a, meta.companyId);
       const h = await deps.exec.run.get(runId);
       const events = await deps.exec.run.events(runId);
-      return c.json({ ...h, events, ...meta, outputText: runOutputText(events) });
+      return c.json({ ...h, events, ...meta, outputText: runOutputText(events), usage: runUsage(events) });
     } catch (e) {
       if ((e as { code?: string }).code === 'not_found') throw new DomainError('run.not_found', 404);
       throw e;
@@ -1076,7 +1076,7 @@ export function registerUiRoutes(app: Hono<Env>, deps: Deps, now: () => Date): v
       const h = await deps.exec.run.get(r.object_id as never).catch(() => undefined);
       const events = h ? await deps.exec.run.events(r.object_id as never).catch(() => []) : [];
       items.push({ runId: r.object_id, status: h?.status ?? 'unknown', companyId: r.company_id, agentId: (r.payload as { agentId?: string }).agentId ?? null, startedAt: r.occurred_at,
-        ...metaFromPayload(r.payload), outputText: runOutputText(events) });
+        ...metaFromPayload(r.payload), outputText: runOutputText(events), events, usage: runUsage(events) });
     }
     return c.json({ items });
   });

@@ -72,7 +72,7 @@ export type RunEvent =
   | (RunEventBase & { type: 'RunQueued' })
   | (RunEventBase & { type: 'RunStarted' })
   | (RunEventBase & { type: 'Transcript'; chunk: string })
-  | (RunEventBase & { type: 'ToolCall'; tool: string; allowed: boolean })
+  | (RunEventBase & { type: 'ToolCall'; tool: string; allowed: boolean; phase?: 'call' | 'result' | 'fallback'; success?: boolean; summary?: string })
   | (RunEventBase & { type: 'CostEvent'; costEventId: string; usdMicros: number; tokensIn: number; tokensOut: number })
   | (RunEventBase & { type: 'BudgetWarn'; percent: number })
   | (RunEventBase & { type: 'BudgetPause' })

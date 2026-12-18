@@ -196,6 +196,26 @@ export async function runMeta(db: Queryable, runId: string) {
   return { ...metaFromPayload(start?.payload), agentId: typeof p.agentId === 'string' ? p.agentId : null, companyId: start?.company_id ?? null };
 }
 
+/** Summed token & cost usage across all CostEvent entries of a run. */
+export function runUsage(events: ReadonlyArray<{ type: string; tokensIn?: number; tokensOut?: number; usdMicros?: number }>) {
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let usdMicros = 0;
+  for (const e of events) {
+    if (e.type !== 'CostEvent') continue;
+    inputTokens += Number(e.tokensIn ?? 0);
+    outputTokens += Number(e.tokensOut ?? 0);
+    usdMicros += Number(e.usdMicros ?? 0);
+  }
+  return {
+    inputTokens,
+    outputTokens,
+    totalTokens: inputTokens + outputTokens,
+    usdMicros,
+    costCents: usdMicros > 0 ? Math.max(1, Math.ceil(usdMicros / 10_000)) : 0,
+  };
+}
+
 /** Full readable agent answer: transcript chunks joined, otherwise the final summary. */
 export function runOutputText(events: ReadonlyArray<{ type: string; chunk?: string; summary?: string }>): string | null {
   const chunks = events.filter((e) => e.type === 'Transcript' && typeof e.chunk === 'string').map((e) => e.chunk!);

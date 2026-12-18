@@ -78,7 +78,15 @@ export function mapRunEvent(runId: ExecRunId, e: Record<string, any>): RunEvent 
   if (t.includes('queued')) return { ...base, type: 'RunQueued' };
   if (t.includes('start')) return { ...base, type: 'RunStarted' };
   if (t.includes('cost')) return { ...base, type: 'CostEvent', costEventId: String(p.costEventId ?? p.id ?? `${runId}:${seq}`), usdMicros: Number(p.usdMicros ?? (p.costCents ?? 0) * 10_000), tokensIn: Number(p.inputTokens ?? p.tokensIn ?? 0), tokensOut: Number(p.outputTokens ?? p.tokensOut ?? 0) };
-  if (t.includes('tool')) return { ...base, type: 'ToolCall', tool: String(p.tool ?? p.name ?? 'unknown'), allowed: p.allowed !== false };
+  if (t.includes('tool')) return {
+    ...base,
+    type: 'ToolCall',
+    tool: String(p.tool ?? p.name ?? (t.includes('fallback') ? 'fallback' : 'unknown')),
+    allowed: p.allowed !== false,
+    ...(t.includes('result') ? { phase: 'result' as const } : t.includes('call') ? { phase: 'call' as const } : t.includes('fallback') ? { phase: 'fallback' as const } : {}),
+    ...(typeof p.success === 'boolean' ? { success: p.success } : {}),
+    ...(e.message ? { summary: String(e.message) } : {}),
+  };
   if (t.includes('budget') && t.includes('pause')) return { ...base, type: 'BudgetPause' };
   if (t.includes('budget')) return { ...base, type: 'BudgetWarn', percent: Number(p.percent ?? 0) };
   if (t.includes('cancel')) return { ...base, type: 'RunCancelled' };

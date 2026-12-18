@@ -429,6 +429,27 @@ export class RunnerStore {
     this.secretStore.clearSecrets(companyId);
   }
 
+  /** Creates the shared per-company workspace directory (<workRoot>/<companyId>/shared) with 0700 mode and company UID/GID. */
+  ensureCompanySharedDir(companyId: string): string {
+    if (!SAFE_ID.test(companyId)) {
+      throw new Error('Invalid companyId for workspace isolation');
+    }
+    const base = resolve(this.workRoot);
+    const companyDir = resolve(join(base, companyId));
+    const sharedDir = resolve(join(companyDir, 'shared'));
+    if (!companyDir.startsWith(`${base}/`) || !sharedDir.startsWith(`${companyDir}/`)) {
+      throw new Error('Workspace path escaped workRoot');
+    }
+    const { uid, gid } = companyUidGid(companyId);
+    mkdirSync(companyDir, { recursive: true, mode: 0o700 });
+    chmodSync(companyDir, 0o700);
+    safeChown(companyDir, uid, gid);
+    mkdirSync(sharedDir, { recursive: true, mode: 0o700 });
+    chmodSync(sharedDir, 0o700);
+    safeChown(sharedDir, uid, gid);
+    return sharedDir;
+  }
+
   /** Creates an isolated per-company/per-run directory under workRoot with 0700 mode and deterministic company UID/GID. */
   ensureRunWorkDir(companyId: string, runId: string): string {
     if (!SAFE_ID.test(companyId) || !SAFE_ID.test(runId)) {
@@ -444,6 +465,7 @@ export class RunnerStore {
     mkdirSync(companyDir, { recursive: true, mode: 0o700 });
     chmodSync(companyDir, 0o700);
     safeChown(companyDir, uid, gid);
+    this.ensureCompanySharedDir(companyId);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     chmodSync(dir, 0o700);
     safeChown(dir, uid, gid);

@@ -67,10 +67,41 @@ export interface StoredCredentials {
   fedramp?: boolean;
 }
 
-export interface ChatMessage { role: 'system' | 'user' | 'assistant'; content: string }
-export interface CompletionInput { messages: ChatMessage[]; model?: string | null; maxTokens?: number | null }
+export interface ChatToolCall {
+  id: string;
+  type: 'function';
+  function: { name: string; arguments: string };
+}
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string | null;
+  tool_calls?: ChatToolCall[];
+  tool_call_id?: string;
+  name?: string;
+}
+export interface ToolDefinition {
+  type: 'function';
+  function: {
+    name: string;
+    description?: string;
+    parameters?: Record<string, unknown>;
+  };
+}
+export type ToolChoice = 'auto' | 'none';
+export interface CompletionInput {
+  messages: ChatMessage[];
+  model?: string | null;
+  maxTokens?: number | null;
+  tools?: ToolDefinition[];
+  toolChoice?: ToolChoice;
+}
 export interface CompletionResult {
-  text: string; model: string; providerId: string; providerType: string;
+  text: string;
+  toolCalls?: ChatToolCall[];
+  finishReason?: string | null;
+  model: string;
+  providerId: string;
+  providerType: string;
   usage: { inputTokens: number | null; outputTokens: number | null; totalTokens: number | null };
 }
 
@@ -464,8 +495,11 @@ export async function freshCredentials(deps: Deps, p: D.SubscriptionProviderRow,
 
 // ── inference ──
 function splitMessages(msgs: ChatMessage[]) {
-  const system = msgs.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
-  const rest = msgs.filter((m) => m.role !== 'system');
+  const system = msgs.filter((m) => m.role === 'system').map((m) => m.content ?? '').filter(Boolean).join('\n\n');
+  const rest = msgs.filter((m) => m.role !== 'system').map((m) => ({
+    role: m.role === 'assistant' ? 'assistant' as const : 'user' as const,
+    content: m.content ?? (m.tool_calls ? JSON.stringify(m.tool_calls) : ''),
+  }));
   return { system, rest };
 }
 
@@ -532,7 +566,7 @@ async function codexResponses(deps: Deps, c: StoredCredentials, model: string, i
   return { status: res.status, text };
 }
 
-const RESERVED_CHAT_BODY_KEYS = new Set(['model', 'messages', 'stream']);
+const RESERVED_CHAT_BODY_KEYS = new Set(['model', 'messages', 'stream', 'tools', 'tool_choice']);
 const SECRET_SCRUB_RE = /(Bearer\s+[A-Za-z0-9._-]+|\bsk-[A-Za-z0-9_-]{8,}|\bxai-[A-Za-z0-9_-]{8,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?)/gi;
 
 function sanitizeUpstreamDetail(raw: unknown): string | undefined {
@@ -548,7 +582,7 @@ function extractUpstreamDetail(json: any, rawText?: string): string | undefined 
   return sanitizeUpstreamDetail(fromJson ?? rawText);
 }
 
-function extractMessageText(message: any): string {
+function extractMessageText(message: any, hasToolCalls = false): string {
   const content = message?.content;
   const primary = typeof content === 'string'
     ? content
@@ -556,8 +590,27 @@ function extractMessageText(message: any): string {
       ? content.map((x: any) => (typeof x === 'string' ? x : typeof x?.text === 'string' ? x.text : typeof x?.content === 'string' ? x.content : '')).join('')
       : '';
   if (primary) return primary;
-  if (typeof message?.reasoning_content === 'string' && message.reasoning_content.trim()) return message.reasoning_content;
+  if (!hasToolCalls && typeof message?.reasoning_content === 'string' && message.reasoning_content.trim()) return message.reasoning_content;
   return '';
+}
+
+function extractToolCalls(message: any): ChatToolCall[] {
+  const raw = message?.tool_calls;
+  if (!Array.isArray(raw)) return [];
+  const out: ChatToolCall[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const tc = raw[i];
+    const name = tc?.function?.name;
+    if (typeof name !== 'string' || !name.trim()) continue;
+    const rawArgs = tc?.function?.arguments;
+    const args = typeof rawArgs === 'string' ? rawArgs : JSON.stringify(rawArgs ?? {});
+    out.push({
+      id: typeof tc?.id === 'string' && tc.id.trim() ? tc.id : 'call_' + i,
+      type: 'function',
+      function: { name: name.trim(), arguments: args },
+    });
+  }
+  return out;
 }
 
 async function chatCompletions(deps: Deps, url: string, headers: Record<string, string>, model: string, input: CompletionInput, extraParams?: Record<string, unknown> | null) {
@@ -570,6 +623,10 @@ async function chatCompletions(deps: Deps, url: string, headers: Record<string, 
   body.model = model;
   body.messages = input.messages;
   body.stream = false;
+  if (input.tools && input.tools.length > 0) {
+    body.tools = input.tools;
+    if (input.toolChoice) body.tool_choice = input.toolChoice;
+  }
   if (input.maxTokens && body.max_completion_tokens === undefined) body.max_tokens = input.maxTokens;
   let res: Response;
   try {
@@ -589,10 +646,29 @@ async function chatCompletions(deps: Deps, url: string, headers: Record<string, 
   return { status: res.status, json, rawText: text };
 }
 
-function chatResult(r: { status: number; json: any; rawText?: string }, model: string) {
+type InferOutcome = {
+  status: number;
+  detail?: string;
+  result?: { text: string; toolCalls?: ChatToolCall[]; finishReason?: string | null; model: string; usage: CompletionResult['usage'] };
+};
+
+function chatResult(r: { status: number; json: any; rawText?: string }, model: string): InferOutcome {
   if (r.status !== 200) return { status: r.status, detail: extractUpstreamDetail(r.json, r.rawText) };
-  const text = extractMessageText(r.json?.choices?.[0]?.message);
-  return { status: 200, result: { text, model: typeof r.json?.model === 'string' ? r.json.model : model, usage: usageOf(r.json?.usage) } };
+  const choice = r.json?.choices?.[0];
+  const msg = choice?.message;
+  const toolCalls = extractToolCalls(msg);
+  const text = extractMessageText(msg, toolCalls.length > 0);
+  const finishReason = typeof choice?.finish_reason === 'string' ? choice.finish_reason : null;
+  return {
+    status: 200,
+    result: {
+      text,
+      ...(toolCalls.length ? { toolCalls } : {}),
+      finishReason,
+      model: typeof r.json?.model === 'string' ? r.json.model : model,
+      usage: usageOf(r.json?.usage),
+    },
+  };
 }
 
 /** Anthropic Messages API (claude providers without an OpenAI-compatible base URL). */
@@ -613,7 +689,7 @@ async function anthropicMessages(deps: Deps, base: string, apiKey: string, model
 }
 
 /** Providers other than Codex / Grok subscriptions: OpenAI-compatible chat completions with the stored API key. */
-async function inferGeneric(deps: Deps, p: D.SubscriptionProviderRow, c: StoredCredentials, input: CompletionInput): Promise<{ status: number; detail?: string; result?: { text: string; model: string; usage: CompletionResult['usage'] } }> {
+async function inferGeneric(deps: Deps, p: D.SubscriptionProviderRow, c: StoredCredentials, input: CompletionInput): Promise<InferOutcome> {
   const key = c.mode === 'api_key' ? c.apiKey : c.accessToken;
   if (!key) throw new DomainError('llm.not_connected', 409, { providerId: p.id });
   const model = (input.model && input.model.trim()) || p.model_name || '';
@@ -765,14 +841,79 @@ export function normalizeMessages(b: Record<string, unknown>): ChatMessage[] {
   if (Array.isArray(b.messages)) {
     for (const m of b.messages) {
       if (!m || typeof m !== 'object') throw new DomainError('validation', 422, { field: 'messages' });
-      const role = (m as any).role;
-      const content = (m as any).content;
-      if (!['system', 'user', 'assistant'].includes(role) || typeof content !== 'string') throw new DomainError('validation', 422, { field: 'messages' });
-      out.push({ role, content });
+      const raw = m as Record<string, unknown>;
+      const role = raw.role;
+      const content = raw.content;
+      if (role === 'system' || role === 'user') {
+        if (typeof content !== 'string') throw new DomainError('validation', 422, { field: 'messages' });
+        out.push({ role, content });
+      } else if (role === 'assistant') {
+        const hasCalls = Array.isArray(raw.tool_calls) && raw.tool_calls.length > 0;
+        if (content !== null && content !== undefined && typeof content !== 'string') {
+          throw new DomainError('validation', 422, { field: 'messages' });
+        }
+        let toolCalls: ChatToolCall[] | undefined;
+        if (hasCalls) {
+          toolCalls = [];
+          for (const tc of raw.tool_calls as unknown[]) {
+            if (!tc || typeof tc !== 'object') throw new DomainError('validation', 422, { field: 'messages' });
+            const tco = tc as Record<string, unknown>;
+            const fn = tco.function as Record<string, unknown> | undefined;
+            if (typeof tco.id !== 'string' || !tco.id.trim() || !fn || typeof fn.name !== 'string' || !fn.name.trim() || typeof fn.arguments !== 'string') {
+              throw new DomainError('validation', 422, { field: 'messages' });
+            }
+            toolCalls.push({ id: tco.id, type: 'function', function: { name: fn.name, arguments: fn.arguments } });
+          }
+        }
+        const msgContent = typeof content === 'string' ? content : (hasCalls ? null : '');
+        out.push({ role: 'assistant', content: msgContent, ...(toolCalls ? { tool_calls: toolCalls } : {}) });
+      } else if (role === 'tool') {
+        const toolCallId = raw.tool_call_id;
+        if (typeof content !== 'string' || typeof toolCallId !== 'string' || !toolCallId.trim()) {
+          throw new DomainError('validation', 422, { field: 'messages' });
+        }
+        const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : undefined;
+        out.push({ role: 'tool', tool_call_id: toolCallId, content, ...(name ? { name } : {}) });
+      } else {
+        throw new DomainError('validation', 422, { field: 'messages' });
+      }
     }
   } else if (typeof b.prompt === 'string' && b.prompt.trim()) out.push({ role: 'user', content: b.prompt });
   if (!out.some((m) => m.role !== 'system')) throw new DomainError('validation', 422, { field: 'messages|prompt' });
-  const total = out.reduce((n, m) => n + m.content.length, 0);
+  const total = out.reduce((n, m) => n + (m.content?.length ?? 0) + (m.tool_calls ? m.tool_calls.reduce((s, tc) => s + tc.function.name.length + tc.function.arguments.length, 0) : 0), 0);
   if (total > 400_000) throw new DomainError('validation', 413, { field: 'messages' });
   return out;
+}
+
+export function normalizeTools(b: Record<string, unknown>): ToolDefinition[] | undefined {
+  if (b.tools === undefined || b.tools === null) return undefined;
+  if (!Array.isArray(b.tools)) throw new DomainError('validation', 422, { field: 'tools' });
+  if (b.tools.length === 0) return undefined;
+  const out: ToolDefinition[] = [];
+  for (const item of b.tools) {
+    if (!item || typeof item !== 'object') throw new DomainError('validation', 422, { field: 'tools' });
+    const t = item as Record<string, unknown>;
+    const fn = t.function as Record<string, unknown> | undefined;
+    if (t.type !== 'function' || !fn || typeof fn !== 'object' || typeof fn.name !== 'string' || !fn.name.trim()) {
+      throw new DomainError('validation', 422, { field: 'tools' });
+    }
+    out.push({
+      type: 'function',
+      function: {
+        name: fn.name.trim(),
+        ...(typeof fn.description === 'string' ? { description: fn.description } : {}),
+        ...(fn.parameters && typeof fn.parameters === 'object' && !Array.isArray(fn.parameters)
+          ? { parameters: fn.parameters as Record<string, unknown> }
+          : {}),
+      },
+    });
+  }
+  return out;
+}
+
+export function normalizeToolChoice(b: Record<string, unknown>): ToolChoice | undefined {
+  const raw = b.toolChoice ?? b.tool_choice;
+  if (raw === undefined || raw === null) return undefined;
+  if (raw === 'auto' || raw === 'none') return raw;
+  throw new DomainError('validation', 422, { field: 'toolChoice' });
 }

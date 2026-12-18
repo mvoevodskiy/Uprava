@@ -159,8 +159,10 @@ export function registerLlmSubscriptionRoutes(app: Hono<Env>, deps: Deps, now: (
   const completionBody = async (c: C) => {
     const b = await body(c);
     const messages = S.normalizeMessages(b);
+    const tools = S.normalizeTools(b);
+    const toolChoice = S.normalizeToolChoice(b);
     const maxTokens = typeof b.maxTokens === 'number' && Number.isSafeInteger(b.maxTokens) && b.maxTokens > 0 ? b.maxTokens : null;
-    return { b, input: { messages, model: optStr(b.model) ?? null, maxTokens } };
+    return { b, input: { messages, model: optStr(b.model) ?? null, maxTokens, ...(tools ? { tools } : {}), ...(toolChoice ? { toolChoice } : {}) } };
   };
 
   app.post('/api/v1/llm/uprava/complete', async (c) => {

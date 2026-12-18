@@ -1,7 +1,14 @@
 import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import type { RunCallbacks, RunExecutor } from './executor';
 import type { RunnerRun } from './store';
+import {
+  AGENT_TOOL_DEFINITIONS,
+  briefToolArgs,
+  ensureSharedWorkspace,
+  executeWorkspaceTool,
+  type ToolCommandRunner,
+} from './tools';
 
 export interface LlmConfig {
   /** OpenAI-compatible base URL, e.g. https://api.openai.com/v1 or local gateway */
@@ -18,6 +25,12 @@ export interface LlmConfig {
   outputUsdPer1M?: number;
   /** Default request timeout in ms (bounded by run wallClockLimitSeconds) */
   timeoutMs?: number;
+  /** Maximum tool-calling loop steps per run (default 12, range 1..50). */
+  maxSteps?: number;
+  /** Docker image for run_command sandbox tool (default node:24-bookworm-slim). */
+  sandboxImage?: string;
+  /** Enable workspace & sandbox tools in the LLM loop (default true). */
+  enableTools?: boolean;
   /** Injectable fetch implementation for tests */
   fetch?: typeof fetch;
   /**
@@ -89,19 +102,43 @@ export function calculateLlmCost(
   return { usdMicros, costCents };
 }
 
+export interface LlmToolCall {
+  id: string;
+  type: 'function';
+  function: { name: string; arguments: string };
+}
+
+export interface LlmChatMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string | null;
+  tool_calls?: LlmToolCall[];
+  tool_call_id?: string;
+  name?: string;
+}
+
 interface ProxyCompletionResponse {
   text?: string | null;
+  toolCalls?: LlmToolCall[];
+  finishReason?: string | null;
   model?: string;
   providerId?: string;
   providerType?: string;
   usage?: { inputTokens?: number | null; outputTokens?: number | null; totalTokens?: number | null };
-  error?: { code?: string; message?: string };
+  error?: { code?: string; message?: string; status?: number; detail?: string };
 }
 
 interface ChatCompletionResponse {
   model?: string;
   choices?: Array<{
-    message?: { role?: string; content?: string | null };
+    message?: {
+      role?: string;
+      content?: string | null;
+      tool_calls?: Array<{
+        id?: string;
+        type?: string;
+        function?: { name?: string; arguments?: string | Record<string, unknown> };
+      }>;
+    };
     finish_reason?: string | null;
   }>;
   usage?: {
@@ -121,12 +158,47 @@ export interface LlmExecutorOptions {
   getAgentSkill?: (agentId: string) => { documentVersionId: string; content?: string; title?: string; version?: number } | undefined;
   /** Optional scoped per-company secrets lookup (supports per-company LLM_API_KEY / OPENAI_API_KEY / LLM_BASE_URL). */
   getCompanySecrets?: (companyId: string) => Record<string, string>;
+  /** Optional resolver for the shared per-company workspace (<workRoot>/<companyId>/shared). */
+  getSharedWorkDir?: (companyId: string) => string;
+  /** Injectable command runner for run_command tool (used by unit tests without a Docker daemon). */
+  runCommand?: ToolCommandRunner;
+}
+
+function normalizeDirectToolCalls(raw: ChatCompletionResponse['choices']): LlmToolCall[] {
+  const list = raw?.[0]?.message?.tool_calls;
+  if (!Array.isArray(list)) return [];
+  const out: LlmToolCall[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const tc = list[i];
+    const name = tc?.function?.name;
+    if (typeof name !== 'string' || !name.trim()) continue;
+    const rawArgs = tc?.function?.arguments;
+    const args = typeof rawArgs === 'string' ? rawArgs : JSON.stringify(rawArgs ?? {});
+    out.push({
+      id: typeof tc?.id === 'string' && tc.id.trim() ? tc.id : `call_${i}`,
+      type: 'function',
+      function: { name: name.trim(), arguments: args },
+    });
+  }
+  return out;
+}
+
+function resolveSharedDir(run: RunnerRun, opts: LlmExecutorOptions): string {
+  if (opts.getSharedWorkDir) {
+    return ensureSharedWorkspace(opts.getSharedWorkDir(run.companyId), run.companyId);
+  }
+  const absWork = resolve(run.workDir);
+  const parent = dirname(absWork);
+  if (basename(parent) === run.companyId) {
+    return ensureSharedWorkspace(join(parent, 'shared'), run.companyId);
+  }
+  return ensureSharedWorkspace(join(absWork, 'shared'), run.companyId);
 }
 
 /**
- * OpenAI-compatible HTTP LLM executor with per-role model routing, real token/cost accounting
- * (emitting 'cost' events consumed by RunnerStore budget enforcement), workspace artifact persistence,
- * wall-clock timeout, and immediate Kill Switch cancellation via AbortController.
+ * OpenAI-compatible HTTP LLM executor with multi-step tool calling (shared company workspace
+ * file tools + isolated Docker sandbox command runner), per-role model routing, real token/cost
+ * accounting, wall-clock timeout, and immediate Kill Switch cancellation via AbortController.
  *
  * When cfg.apiKey is empty/unset and opts.fallback is provided, delegates cleanly to opts.fallback.
  */
@@ -136,6 +208,9 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
   const inputUsdPer1M = cfg.inputUsdPer1M ?? 0.15;
   const outputUsdPer1M = cfg.outputUsdPer1M ?? 0.60;
   const defaultTimeoutMs = cfg.timeoutMs ?? 120_000;
+  const defaultMaxSteps = Math.max(1, Math.min(50, Math.floor(cfg.maxSteps ?? 12)));
+  const sandboxImage = cfg.sandboxImage ?? 'node:24-bookworm-slim';
+  const defaultEnableTools = cfg.enableTools ?? true;
 
   const active = new Map<string, { ac: AbortController; timer: NodeJS.Timeout; cancelled: boolean; timedOut: boolean }>();
 
@@ -166,6 +241,10 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
       const prompt = typeof run.payload.prompt === 'string' && run.payload.prompt.trim()
         ? run.payload.prompt.trim()
         : JSON.stringify(run.payload);
+      const maxSteps = typeof run.payload.maxSteps === 'number' && Number.isFinite(run.payload.maxSteps)
+        ? Math.max(1, Math.min(50, Math.floor(run.payload.maxSteps)))
+        : defaultMaxSteps;
+      const toolsEnabled = defaultEnableTools && run.payload.disableTools !== true;
 
       const taskFile = join(run.workDir, '.uprava-task.json');
       writeFileSync(
@@ -176,6 +255,7 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
 
       const wallSec = Math.max(5, Math.min(3600, Number(run.payload.wallClockLimitSeconds ?? Math.ceil(defaultTimeoutMs / 1000))));
       const timeoutMs = Math.min(defaultTimeoutMs, wallSec * 1000);
+      const startedAt = Date.now();
       const ac = new AbortController();
       const entry = {
         ac,
@@ -202,29 +282,46 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
           `You are ${agentInfo?.name ?? 'an autonomous agent'} (role: ${roleKey}) operating inside Uprava.`,
           `Company workspace: ${run.companyId}, run: ${run.id}.`,
           'Respond concisely and concretely with actionable results.',
+          ...(toolsEnabled
+            ? ['You have workspace tools (list_files, read_file, write_file, run_command) operating on the shared company workspace /workspace. Use them to inspect artifacts from teammates, write deliverables, and run verification commands/tests inside the isolated Node 24 sandbox.']
+            : []),
         ].join(' '),
         ...(skillText ? [`Compiled skill instructions (version ${skillRef}${typeof skillTitle === 'string' && skillTitle ? `, ${skillTitle}` : ''}):\n${skillText}`] : []),
       ].join('\n\n');
 
-      void (async () => {
-        try {
-          const res = useProxy
-            ? await f(`${proxy!.baseUrl.replace(/\/+$/, '')}/api/v1/internal/llm/complete`, {
-              method: 'POST',
-              headers: { 'content-type': 'application/json', authorization: `Bearer ${proxy!.token}` },
-              body: JSON.stringify({
-                agentId: run.agentId,
-                runId: run.id,
-                ...(payloadProviderId ? { providerId: payloadProviderId } : {}),
-                model,
-                messages: [
-                  { role: 'system', content: systemPrompt },
-                  { role: 'user', content: prompt },
-                ],
-              }),
-              signal: ac.signal,
-            })
-            : await f(`${effectiveBaseUrl}/chat/completions`, {
+      const sharedDir = toolsEnabled ? resolveSharedDir(run, opts) : '';
+      const touchedFiles = new Set<string>();
+
+      const callLlm = async (
+        messages: LlmChatMessage[],
+        optsCall: { withTools: boolean; toolChoice?: 'auto' | 'none' },
+      ): Promise<{
+        status: number;
+        rawText: string;
+        text: string;
+        toolCalls: LlmToolCall[];
+        usedModel: string;
+        promptTokens: number;
+        completionTokens: number;
+        totalTokens: number;
+        detail?: string;
+        upstreamStatus?: number;
+      }> => {
+        const res = useProxy
+          ? await f(`${proxy!.baseUrl.replace(/\/+$/, '')}/api/v1/internal/llm/complete`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: `Bearer ${proxy!.token}` },
+            body: JSON.stringify({
+              agentId: run.agentId,
+              runId: run.id,
+              ...(payloadProviderId ? { providerId: payloadProviderId } : {}),
+              model,
+              messages,
+              ...(optsCall.withTools ? { tools: AGENT_TOOL_DEFINITIONS, toolChoice: optsCall.toolChoice ?? 'auto' } : {}),
+            }),
+            signal: ac.signal,
+          })
+          : await f(`${effectiveBaseUrl}/chat/completions`, {
             method: 'POST',
             headers: {
               'content-type': 'application/json',
@@ -232,64 +329,264 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
             },
             body: JSON.stringify({
               model,
-              messages: [
-                { role: 'system', content: systemPrompt },
-                { role: 'user', content: prompt },
-              ],
+              messages,
+              ...(optsCall.withTools ? { tools: AGENT_TOOL_DEFINITIONS, tool_choice: optsCall.toolChoice ?? 'auto' } : {}),
             }),
             signal: ac.signal,
           });
 
-          if (entry.cancelled) {
-            cb.onCancelled();
-            return;
+        const rawText = await res.text();
+        let data: ChatCompletionResponse = {};
+        try { data = JSON.parse(rawText) as ChatCompletionResponse; } catch { /* non-JSON error body */ }
+
+        const proxyData = useProxy ? (data as unknown as ProxyCompletionResponse) : undefined;
+        if (!res.ok) {
+          const errObj = (data as unknown as { error?: { message?: string; detail?: string; status?: number }; detail?: string; status?: number });
+          const detail = errObj.error?.detail || errObj.error?.message || errObj.detail || rawText.slice(0, 240) || `HTTP ${res.status}`;
+          const upstreamStatus = typeof errObj.error?.status === 'number' ? errObj.error.status : typeof errObj.status === 'number' ? errObj.status : undefined;
+          return {
+            status: res.status,
+            rawText,
+            text: '',
+            toolCalls: [],
+            usedModel: model,
+            promptTokens: 0,
+            completionTokens: 0,
+            totalTokens: 0,
+            detail,
+            upstreamStatus,
+          };
+        }
+
+        const text = (useProxy ? proxyData?.text : data.choices?.[0]?.message?.content)?.trim() ?? '';
+        const toolCalls = useProxy
+          ? (Array.isArray(proxyData?.toolCalls) ? proxyData!.toolCalls! : [])
+          : normalizeDirectToolCalls(data.choices);
+        const usedModel = data.model || model;
+        const inTok = useProxy ? proxyData?.usage?.inputTokens : data.usage?.prompt_tokens;
+        const outTok = useProxy ? proxyData?.usage?.outputTokens : data.usage?.completion_tokens;
+        const totTok = useProxy ? proxyData?.usage?.totalTokens : data.usage?.total_tokens;
+        const approxIn = Math.ceil(messages.reduce((n, m) => n + (m.content?.length ?? 0), 0) / 4);
+        const approxOut = Math.ceil((text.length + JSON.stringify(toolCalls).length) / 4);
+        const promptTokens = typeof inTok === 'number' ? inTok : approxIn;
+        const completionTokens = typeof outTok === 'number' ? outTok : approxOut;
+        const totalTokens = typeof totTok === 'number' ? totTok : promptTokens + completionTokens;
+
+        return {
+          status: res.status,
+          rawText,
+          text,
+          toolCalls,
+          usedModel,
+          promptTokens,
+          completionTokens,
+          totalTokens,
+        };
+      };
+
+      void (async () => {
+        try {
+          const messages: LlmChatMessage[] = [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: prompt },
+          ];
+
+          let toolsActive = toolsEnabled;
+          let totalPromptTokens = 0;
+          let totalCompletionTokens = 0;
+          let totalAllTokens = 0;
+          let lastModel = model;
+          let finalText = '';
+          let executedSteps = 0;
+
+          for (let step = 1; step <= maxSteps; step++) {
+            if (entry.cancelled) {
+              cb.onCancelled();
+              return;
+            }
+            if (entry.timedOut) {
+              cb.onFailed(`wall-clock timeout after ${Math.round(timeoutMs / 1000)}s`, true);
+              return;
+            }
+
+            executedSteps = step;
+            let turn = await callLlm(messages, { withTools: toolsActive, toolChoice: 'auto' });
+
+            if (entry.cancelled) {
+              cb.onCancelled();
+              return;
+            }
+
+            // Graceful fallback when provider rejects tool definitions.
+            const rejectedTools = toolsActive && step === 1 && (
+              turn.status === 400
+              || (useProxy && turn.status === 502 && (turn.upstreamStatus === 400 || /tool/i.test(turn.detail ?? '')))
+            );
+            if (rejectedTools) {
+              cb.onEvent('tool_fallback', `Provider rejected tools (HTTP ${turn.upstreamStatus ?? turn.status}); retrying without tools`, {
+                tool: 'fallback',
+                step,
+                status: turn.upstreamStatus ?? turn.status,
+              });
+              toolsActive = false;
+              turn = await callLlm(messages, { withTools: false });
+              if (entry.cancelled) {
+                cb.onCancelled();
+                return;
+              }
+            }
+
+            if (turn.status < 200 || turn.status >= 300) {
+              const retryable = turn.status === 429 || turn.status >= 500;
+              cb.onFailed(`LLM gateway error (${turn.status}): ${turn.detail ?? 'unknown error'}`, retryable);
+              return;
+            }
+
+            lastModel = turn.usedModel;
+            totalPromptTokens += turn.promptTokens;
+            totalCompletionTokens += turn.completionTokens;
+            totalAllTokens += turn.totalTokens;
+
+            if (toolsActive && turn.toolCalls.length > 0) {
+              messages.push({
+                role: 'assistant',
+                content: turn.text || null,
+                tool_calls: turn.toolCalls,
+              });
+
+              for (const tc of turn.toolCalls) {
+                if (entry.cancelled) {
+                  cb.onCancelled();
+                  return;
+                }
+                if (entry.timedOut) {
+                  cb.onFailed(`wall-clock timeout after ${Math.round(timeoutMs / 1000)}s`, true);
+                  return;
+                }
+
+                let parsedArgs: Record<string, unknown> = {};
+                let parseError: string | null = null;
+                try {
+                  const raw = tc.function.arguments ? JSON.parse(tc.function.arguments) : {};
+                  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+                    parsedArgs = raw as Record<string, unknown>;
+                  } else {
+                    parseError = 'Tool arguments must be a JSON object';
+                  }
+                } catch (e) {
+                  parseError = `Invalid JSON arguments: ${e instanceof Error ? e.message : String(e)}`;
+                }
+
+                const brief = briefToolArgs(tc.function.name, parsedArgs);
+                cb.onEvent('tool_call', `${tc.function.name}(${JSON.stringify(brief)})`, {
+                  tool: tc.function.name,
+                  step,
+                  args: brief,
+                  allowed: true,
+                });
+
+                const remainingMs = Math.max(1000, timeoutMs - (Date.now() - startedAt));
+                const toolRes = parseError
+                  ? { success: false, output: `Error: ${parseError}`, summary: 'invalid arguments' }
+                  : await executeWorkspaceTool({
+                    name: tc.function.name,
+                    args: parsedArgs,
+                    sharedDir,
+                    companyId: run.companyId,
+                    runId: run.id,
+                    step,
+                    sandboxImage,
+                    remainingMs,
+                    signal: ac.signal,
+                    touchedFiles,
+                    runCommand: opts.runCommand,
+                  });
+
+                if (entry.cancelled) {
+                  cb.onCancelled();
+                  return;
+                }
+                if (entry.timedOut) {
+                  cb.onFailed(`wall-clock timeout after ${Math.round(timeoutMs / 1000)}s`, true);
+                  return;
+                }
+
+                cb.onEvent('tool_result', `${tc.function.name}: ${toolRes.summary}`, {
+                  tool: tc.function.name,
+                  step,
+                  success: toolRes.success,
+                  summary: toolRes.summary,
+                  allowed: true,
+                });
+
+                messages.push({
+                  role: 'tool',
+                  tool_call_id: tc.id,
+                  name: tc.function.name,
+                  content: toolRes.output,
+                });
+              }
+
+              if (step === maxSteps) {
+                messages.push({
+                  role: 'user',
+                  content: 'Step limit reached. Provide a concise final summary of the completed work, test results, and files created or updated in /workspace.',
+                });
+                const summaryTurn = await callLlm(messages, { withTools: true, toolChoice: 'none' });
+                if (entry.cancelled) {
+                  cb.onCancelled();
+                  return;
+                }
+                if (summaryTurn.status >= 200 && summaryTurn.status < 300) {
+                  lastModel = summaryTurn.usedModel;
+                  totalPromptTokens += summaryTurn.promptTokens;
+                  totalCompletionTokens += summaryTurn.completionTokens;
+                  totalAllTokens += summaryTurn.totalTokens;
+                  finalText = summaryTurn.text;
+                }
+                break;
+              }
+              continue;
+            }
+
+            finalText = turn.text;
+            break;
           }
-
-          const rawText = await res.text();
-          let data: ChatCompletionResponse = {};
-          try { data = JSON.parse(rawText) as ChatCompletionResponse; } catch { /* non-JSON error body */ }
-
-          if (!res.ok) {
-            const detail = data.error?.message || rawText.slice(0, 240) || `HTTP ${res.status}`;
-            const retryable = res.status === 429 || res.status >= 500;
-            cb.onFailed(`LLM gateway error (${res.status}): ${detail}`, retryable);
-            return;
-          }
-
-          // The Uprava proxy answers { text, model, usage: { inputTokens, outputTokens, totalTokens } }.
-          const proxyData = useProxy ? (data as unknown as ProxyCompletionResponse) : undefined;
-          const content = (useProxy ? proxyData?.text : data.choices?.[0]?.message?.content)?.trim() ?? '';
-          const usedModel = data.model || model;
-          const inTok = useProxy ? proxyData?.usage?.inputTokens : data.usage?.prompt_tokens;
-          const outTok = useProxy ? proxyData?.usage?.outputTokens : data.usage?.completion_tokens;
-          const totTok = useProxy ? proxyData?.usage?.totalTokens : data.usage?.total_tokens;
-          const promptTokens = typeof inTok === 'number' ? inTok : Math.ceil((systemPrompt.length + prompt.length) / 4);
-          const completionTokens = typeof outTok === 'number' ? outTok : Math.ceil(content.length / 4);
-          const totalTokens = typeof totTok === 'number' ? totTok : promptTokens + completionTokens;
 
           const { usdMicros, costCents } = calculateLlmCost(
-            { promptTokens, completionTokens, totalTokens },
+            { promptTokens: totalPromptTokens, completionTokens: totalCompletionTokens, totalTokens: totalAllTokens },
             { inputUsdPer1M, outputUsdPer1M },
           );
 
-          const outputFile = join(run.workDir, '.uprava-llm-output.md');
-          writeFileSync(outputFile, content + '\n', { mode: 0o640 });
+          const touchedList = [...touchedFiles].sort();
+          writeFileSync(join(run.workDir, 'output.txt'), finalText + '\n', { mode: 0o640 });
+          writeFileSync(join(run.workDir, '.uprava-llm-output.md'), finalText + '\n', { mode: 0o640 });
+          if (touchedList.length > 0) {
+            writeFileSync(join(run.workDir, '.uprava-touched-files.json'), JSON.stringify(touchedList, null, 2) + '\n', { mode: 0o640 });
+          }
 
-          if (content) cb.onEvent('transcript', content, { model: usedModel });
+          if (finalText) {
+            cb.onEvent('transcript', finalText, {
+              model: lastModel,
+              steps: executedSteps,
+              ...(touchedList.length > 0 ? { touchedFiles: touchedList } : {}),
+            });
+          }
           cb.onEvent(
             'cost',
-            `model=${usedModel} tokens=${promptTokens}+${completionTokens} cost=${costCents}c`,
+            `model=${lastModel} steps=${executedSteps} tokens=${totalPromptTokens}+${totalCompletionTokens} cost=${costCents}c`,
             {
               costEventId: `ce_${run.id}`,
-              model: usedModel,
-              inputTokens: promptTokens,
-              outputTokens: completionTokens,
-              totalTokens,
+              model: lastModel,
+              inputTokens: totalPromptTokens,
+              outputTokens: totalCompletionTokens,
+              totalTokens: totalAllTokens,
               usdMicros,
               costCents,
+              steps: executedSteps,
             },
           );
-          cb.onFinished(content.slice(0, 400) || 'completed');
+          cb.onFinished(finalText.slice(0, 400) || 'completed');
         } catch (err) {
           if (entry.cancelled) {
             cb.onCancelled();
