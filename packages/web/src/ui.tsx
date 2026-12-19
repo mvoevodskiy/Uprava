@@ -10,7 +10,8 @@ import { useI18n } from './i18n';
 export type Role = 'owner' | 'director' | 'accountant' | 'auditor' | 'agent';
 export interface Me { kind: 'owner' | 'observer' | 'agent'; id: string; channel: string; locale: string; personalLocale: string | null; displayName: string | null; timezone: string | null; effectiveTimezone: string;
   role?: Role; email?: string | null; holdingName?: string | null; status?: string | null; totpEnabled?: boolean; devMode?: boolean; readableCompanies?: string[] | null }
-export interface AppCtx { me: Me; setMe: (m: Me) => void; nav: (page: string, arg?: string) => void; page: string; arg: string; mini: boolean; isOwner: boolean; refreshCounts: () => void }
+export interface RouteInfo { page: string; id: string; sub: string; subId: string; segments: string[]; query: Record<string, string> }
+export interface AppCtx { me: Me; setMe: (m: Me) => void; nav: (page: string, arg?: string) => void; navPath: (...segments: string[]) => void; route: RouteInfo; page: string; arg: string; mini: boolean; isOwner: boolean; refreshCounts: () => void }
 export const App = createContext<AppCtx | null>(null);
 export function useApp(): AppCtx { const c = useContext(App); if (!c) throw new Error('App context missing'); return c; }
 
@@ -27,7 +28,7 @@ export const canBank = (me: Me) => ['owner', 'accountant'].includes(roleOf(me));
 /** Pages visible to a role; the team page is owner-only. */
 export function pagesFor(me: Me): string[] {
   const r = roleOf(me);
-  if (r === 'accountant') return ['overview', 'treasury', 'bank', 'decisions', 'audit', 'security'];
+  if (r === 'accountant') return ['overview', 'companies', 'treasury', 'bank', 'decisions', 'audit', 'security'];
   if (r === 'director') return ['overview', 'decisions', 'companies', 'treasury', 'bank', 'constitution', 'providers', 'settings', 'dictionaries', 'audit', 'security'];
   if (r === 'owner') return ['overview', 'decisions', 'companies', 'treasury', 'bank', 'constitution', 'providers', 'subscriptions', 'settings', 'dictionaries', 'audit', 'team', 'security'];
   return ['overview', 'decisions', 'companies', 'treasury', 'bank', 'constitution', 'providers', 'settings', 'dictionaries', 'audit', 'security'];
@@ -89,6 +90,10 @@ export function PageHead({ title, subtitle, actions }: { title: string; subtitle
 const STATUS: Record<string, 'neutral' | 'info' | 'success' | 'warning' | 'error'> = {
   PENDING: 'warning', AWAITING_SECOND_TAP: 'info', APPROVED: 'success', EXECUTED: 'success', REJECTED: 'error', RETURNED: 'neutral', EXPIRED: 'neutral', CANCELLED: 'neutral', FAILED: 'error',
   draft: 'warning', approved: 'success', rejected: 'error', finished: 'success', running: 'info', queued: 'neutral', failed: 'error', NEW: 'neutral', CONFIRMED: 'success',
+  active: 'success', paused: 'warning', archived: 'neutral', terminated: 'error',
+  open: 'neutral', in_progress: 'info', in_review: 'warning', changes_requested: 'warning', blocked: 'error',
+  comment: 'neutral', revision_requested: 'warning',
+  design: 'info', development: 'info', internal_qa: 'warning', director_review: 'warning', ready_for_acceptance: 'success', done: 'success',
 };
 export function StatusBadge({ status }: { status: string }) {
   const { t } = useI18n();

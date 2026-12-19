@@ -9,12 +9,17 @@ import { registerRoutes, registerUiRoutes } from './routes';
 import { registerTeamRoutes } from './team-routes';
 import { registerLlmSubscriptionRoutes } from './llm-subscription-routes';
 import { registerSkillRoutes } from './skill-routes';
+import { registerChatRoutes } from './chat-routes';
+import { registerArtifactRoutes } from './artifact-routes';
+import { registerTaskRoutes } from './task-routes';
 import { instrumentOpa, logEvent, metricsAccessFromEnv, metricsFor, observabilityMiddleware, registerMetricsRoute, type MetricsAccess } from './metrics';
 
 const PUBLIC = [/^\/health$/, /^\/ready$/, /^\/api\/v1\/auth\/(login|telegram|invite\/accept|password-reset\/(request|confirm))$/, /^\/api\/v1\/treasury\/webhooks\/tbank$/, /^\/api\/v1\/forge\/webhooks\/[^/]+$/, /^\/api\/v1\/telegram\/webhook$/];
 /** Public reads: approved UI dictionaries (needed before sign-in) and dev-only helpers (404 unless deps.dev). */
 const PUBLIC_GET = [/^\/api\/v1\/i18n\/dictionaries\/[a-z]{2}(-[A-Z]{2})?$/, /^\/api\/v1\/i18n\/languages$/, /^\/api\/v1\/dev\/accounts$/, /^\/api\/v1\/auth\/config$/, /^\/api\/v1\/auth\/invite\/[^/]+$/];
-const PUBLIC_POST = [/^\/api\/v1\/dev\/miniapp-login$/, /^\/api\/v1\/internal\/llm\/complete$/];
+const PUBLIC_POST = [/^\/api\/v1\/dev\/miniapp-login$/];
+/** Runner-internal endpoints: no user session; each handler verifies the shared runner bearer itself. */
+const INTERNAL = /^\/api\/v1\/internal\//;
 
 function pickLocale(c: Context, deps: Deps): string {
   const h = c.req.header('accept-language')?.split(',')[0]?.split('-')[0]?.trim();
@@ -75,6 +80,7 @@ export function createApp(depsIn: Deps, opts: AppOptions = {}) {
     if (PUBLIC.some((r) => r.test(c.req.path))) return next();
     if (c.req.method === 'GET' && PUBLIC_GET.some((r) => r.test(c.req.path)) && !c.req.header('authorization')) return next();
     if (c.req.method === 'POST' && PUBLIC_POST.some((r) => r.test(c.req.path))) return next();
+    if (INTERNAL.test(c.req.path)) return next();
     const auth = c.req.header('authorization') ?? '';
     const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
     const s = token ? await findSession(deps.db, token, now()) : undefined;
@@ -135,5 +141,8 @@ export function createApp(depsIn: Deps, opts: AppOptions = {}) {
   registerTeamRoutes(app, deps, now);
   registerLlmSubscriptionRoutes(app, deps, now);
   registerSkillRoutes(app, deps);
+  registerChatRoutes(app, deps);
+  registerArtifactRoutes(app, deps);
+  registerTaskRoutes(app, deps);
   return app;
 }

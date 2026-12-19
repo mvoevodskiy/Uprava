@@ -18,3 +18,4 @@ export * from './reconciliation';
 export * from './llm-subscriptions';
 export * from './role-documents';
 export * from './skill-library';
+export * from './company-management';

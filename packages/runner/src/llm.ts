@@ -7,6 +7,10 @@ import {
   briefToolArgs,
   ensureSharedWorkspace,
   executeWorkspaceTool,
+  INTERNAL_COMPANY_TOOL_DEFINITIONS,
+  executeInternalCompanyTool,
+  isInternalCompanyTool,
+  type InternalCompanyApiConfig,
   type ToolCommandRunner,
 } from './tools';
 
@@ -46,6 +50,11 @@ export interface LlmConfig {
    * stay inside the Uprava core; the runner only sends the prompt and receives the text.
    */
   proxy?: LlmProxyConfig;
+  /**
+   * Uprava internal company API (tasks / handoffs / run cost callbacks). When set, agents get the internal
+   * pipeline tools and finished runs report their token usage to POST /api/v1/internal/runs/:runId/cost.
+   */
+  internalApi?: InternalCompanyApiConfig;
 }
 
 export interface LlmProxyConfig {
@@ -201,6 +210,36 @@ export interface LlmExecutorOptions {
   getSharedWorkDir?: (companyId: string) => string;
   /** Injectable command runner for run_command tool (used by unit tests without a Docker daemon). */
   runCommand?: ToolCommandRunner;
+  /** Called once per finished run with its token usage (best-effort cost attribution in Uprava). */
+  onRunCost?: (report: RunCostReport) => Promise<void>;
+}
+
+export interface RunCostReport {
+  runId: string;
+  execCompanyId: string;
+  execAgentId: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  usdMicros: number;
+  costCents: number;
+  status: 'finished' | 'failed' | 'cancelled';
+}
+
+/** Best-effort POST of run usage to Uprava; never throws (cost reporting must not fail a run). */
+export async function reportRunCostToUprava(api: InternalCompanyApiConfig, report: RunCostReport, timeoutMs = 10_000): Promise<boolean> {
+  const f = api.fetch ?? fetch;
+  try {
+    const res = await f(`${api.baseUrl.replace(/\/+$/, '')}/api/v1/internal/runs/${encodeURIComponent(report.runId)}/cost`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${api.token}` },
+      body: JSON.stringify(report),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return res.status >= 200 && res.status < 300;
+  } catch {
+    return false;
+  }
 }
 
 function normalizeDirectToolCalls(raw: ChatCompletionResponse['choices']): LlmToolCall[] {
@@ -255,6 +294,7 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
   const defaultMaxSteps = Math.max(1, Math.min(50, Math.floor(cfg.maxSteps ?? 12)));
   const sandboxImage = cfg.sandboxImage ?? 'node:24-bookworm-slim';
   const defaultEnableTools = cfg.enableTools ?? true;
+  const internalApi = cfg.internalApi && cfg.internalApi.baseUrl && cfg.internalApi.token ? cfg.internalApi : undefined;
 
   const active = new Map<string, { ac: AbortController; timer: NodeJS.Timeout; cancelled: boolean; timedOut: boolean }>();
 
@@ -334,6 +374,9 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
           `You are ${agentInfo?.name ?? 'an autonomous agent'} (role: ${roleKey}) operating inside Uprava.`,
           `Company workspace: ${run.companyId}, run: ${run.id}.`,
           'Respond concisely and concretely with actionable results.',
+          ...(toolsEnabled && internalApi
+            ? ['You also have internal company tools (list_company_team, list_internal_tasks, create_internal_task, update_internal_task, handoff_task, submit_release_candidate) to pass work between employees of your company: designer -> developer -> internal QA -> director. Hand tasks over with handoff_task instead of doing another role\'s job; the director submits the release candidate only after internal QA passed.']
+            : []),
           ...(toolsEnabled
             ? ['You have workspace tools (list_files, read_file, write_file, run_command) operating on the shared company workspace /workspace. Use them to inspect artifacts from teammates, write deliverables, and run verification commands/tests inside the isolated Node 24 sandbox.']
             : []),
@@ -342,6 +385,7 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
       ].join('\n\n');
 
       const sharedDir = toolsEnabled ? resolveSharedDir(run, opts) : '';
+      const toolDefinitions = toolsEnabled && internalApi ? [...AGENT_TOOL_DEFINITIONS, ...INTERNAL_COMPANY_TOOL_DEFINITIONS] : AGENT_TOOL_DEFINITIONS;
       const touchedFiles = new Set<string>();
 
       /** Sleep that resolves early when the run is cancelled or hits its wall-clock limit. */
@@ -444,7 +488,7 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
               ...(payloadProviderId ? { providerId: payloadProviderId } : {}),
               ...(proxyModel ? { model: proxyModel } : {}),
               messages,
-              ...(optsCall.withTools ? { tools: AGENT_TOOL_DEFINITIONS, toolChoice: optsCall.toolChoice ?? 'auto' } : {}),
+              ...(optsCall.withTools ? { tools: toolDefinitions, toolChoice: optsCall.toolChoice ?? 'auto' } : {}),
             }),
             signal: reqAc.signal,
           })
@@ -457,7 +501,7 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
             body: JSON.stringify({
               model,
               messages,
-              ...(optsCall.withTools ? { tools: AGENT_TOOL_DEFINITIONS, tool_choice: optsCall.toolChoice ?? 'auto' } : {}),
+              ...(optsCall.withTools ? { tools: toolDefinitions, tool_choice: optsCall.toolChoice ?? 'auto' } : {}),
             }),
             signal: reqAc.signal,
           });
@@ -534,6 +578,29 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
         };
       };
 
+      let totalPromptTokens = 0;
+      let totalCompletionTokens = 0;
+      let lastModel = model;
+      let endStatus: RunCostReport['status'] = 'failed';
+      const reportCost = async () => {
+        if (!internalApi && !opts.onRunCost) return;
+        if (totalPromptTokens + totalCompletionTokens <= 0) return;
+        const cost = calculateLlmCost(
+          { promptTokens: totalPromptTokens, completionTokens: totalCompletionTokens, totalTokens: totalPromptTokens + totalCompletionTokens },
+          { inputUsdPer1M, outputUsdPer1M },
+        );
+        const report: RunCostReport = {
+          runId: run.id, execCompanyId: run.companyId, execAgentId: run.agentId, model: lastModel,
+          inputTokens: totalPromptTokens, outputTokens: totalCompletionTokens, usdMicros: cost.usdMicros, costCents: cost.costCents, status: endStatus,
+        };
+        try {
+          if (opts.onRunCost) await opts.onRunCost(report);
+          else if (internalApi) await reportRunCostToUprava(internalApi, report);
+        } catch {
+          // best-effort: cost reporting never changes the run outcome
+        }
+      };
+
       void (async () => {
         try {
           const messages: LlmChatMessage[] = [
@@ -542,10 +609,7 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
           ];
 
           let toolsActive = toolsEnabled;
-          let totalPromptTokens = 0;
-          let totalCompletionTokens = 0;
           let totalAllTokens = 0;
-          let lastModel = model;
           let finalText = '';
           let executedSteps = 0;
 
@@ -638,6 +702,10 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
                 const remainingMs = Math.max(1000, timeoutMs - (Date.now() - startedAt));
                 const toolRes = parseError
                   ? { success: false, output: `Error: ${parseError}`, summary: 'invalid arguments' }
+                  : isInternalCompanyTool(tc.function.name)
+                  ? (internalApi
+                    ? await executeInternalCompanyTool({ name: tc.function.name, args: parsedArgs, api: internalApi, execCompanyId: run.companyId, execAgentId: run.agentId, runId: run.id, signal: ac.signal })
+                    : { success: false, output: `Error: internal company tools are not configured`, summary: 'not configured' })
                   : await executeWorkspaceTool({
                     name: tc.function.name,
                     args: parsedArgs,
@@ -736,6 +804,7 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
               steps: executedSteps,
             },
           );
+          endStatus = 'finished';
           cb.onFinished(finalText.slice(0, 400) || 'completed');
         } catch (err) {
           if (entry.cancelled) {
@@ -751,6 +820,8 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
         } finally {
           clearTimeout(entry.timer);
           active.delete(run.id);
+          if (entry.cancelled) endStatus = 'cancelled';
+          await reportCost();
         }
       })();
     },

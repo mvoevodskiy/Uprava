@@ -18,7 +18,7 @@ export const OWNER_TG = 4242;
 export const OBSERVER_TG = 5151;
 export const TOTP_SECRET = Buffer.from('uprava-owner-totp-secret-20bytes');
 
-export async function makeHarness(opts: { bankTransport?: HttpTransport; forgeTransport?: ForgeTransport; forgeEnv?: Record<string, string>; telegram?: TelegramConfig; keepRunsActive?: boolean; mailer?: import('../src/mailer').Mailer; publicUrl?: string; llm?: import('../src/llm-subscriptions').LlmRuntime } = {}) {
+export async function makeHarness(opts: { bankTransport?: HttpTransport; forgeTransport?: ForgeTransport; forgeEnv?: Record<string, string>; telegram?: TelegramConfig; keepRunsActive?: boolean; mailer?: import('../src/mailer').Mailer; publicUrl?: string; llm?: import('../src/llm-subscriptions').LlmRuntime; runner?: import('../src/context').Deps['runner'] } = {}) {
   const db: Db = await createPgliteDb();
   await migrate(db, { withRoles: true });
   // UPRAVA_TEST_DB_ROLE=uprava_app runs the whole API as the least-privilege runtime role, as in production (deploy/).
@@ -37,7 +37,7 @@ export async function makeHarness(opts: { bankTransport?: HttpTransport; forgeTr
   const app = createApp({
     db, opa: new CliOpaEvaluator(), exec, payments: bank, bank: bankProvider, forge: forgeProvider, secrets, telegramBotToken: BOT, telegram: opts.telegram,
     i18n: new I18n({ dictionaries: { ru, en }, enabled: ['ru', 'en'], portalDefault: 'ru', fallback: 'ru', userOverride: true }),
-    holdingId, ownerId, clock, mailer: opts.mailer, publicUrl: opts.publicUrl, llm: opts.llm,
+    holdingId, ownerId, clock, mailer: opts.mailer, publicUrl: opts.publicUrl, llm: opts.llm, runner: opts.runner,
   });
 
   async function call(method: string, path: string, opts: { token?: string; body?: unknown; raw?: string; headers?: Record<string, string> } = {}) {

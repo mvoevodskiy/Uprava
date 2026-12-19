@@ -24,6 +24,8 @@ import { Logo } from './components/Logo';
 import { Overview } from './pages/Overview';
 import { Decisions } from './pages/Decisions';
 import { Companies } from './pages/Companies';
+import { CompanyDetail } from './pages/CompanyDetail';
+import { AgentDetail } from './pages/AgentDetail';
 import { Treasury } from './pages/Treasury';
 import { Bank } from './pages/Bank';
 import { Settings } from './pages/Settings';
@@ -60,7 +62,16 @@ const NAV = [
 ];
 const AUTH_PAGES = ['forgot-password', 'reset-password', 'invite'];
 
-const parse = () => { const [page = 'overview', arg = ''] = (location.hash.replace(/^#\/?/, '').split('?')[0] ?? '').split('/'); return { page: PAGES[page] || page === 'menu' || AUTH_PAGES.includes(page) ? page : 'overview', arg: decodeURIComponent(arg) }; };
+const parse = () => {
+  const raw = location.hash.replace(/^#\/?/, '');
+  const [pathPart = '', queryPart = ''] = raw.split('?');
+  const segs = pathPart.split('/').filter(Boolean).map((s) => decodeURIComponent(s));
+  const [p0 = 'overview', id = '', sub = '', subId = ''] = segs;
+  const page = PAGES[p0] || p0 === 'menu' || AUTH_PAGES.includes(p0) ? p0 : 'overview';
+  const query: Record<string, string> = {};
+  if (queryPart) for (const [k, v] of new URLSearchParams(queryPart)) query[k] = v;
+  return { page, arg: id, id, sub, subId, segments: segs, query };
+};
 
 const OWNER_ONLY_PAGES = new Set(['team', 'subscriptions']);
 
@@ -88,8 +99,9 @@ export function Root() {
   useEffect(() => { refreshCounts(); }, [refreshCounts, route.page]);
 
   const nav = useCallback((page: string, arg = '') => { location.hash = `/${page}${arg ? '/' + encodeURIComponent(arg) : ''}`; scrollTo(0, 0); }, []);
+  const navPath = useCallback((...segments: string[]) => { location.hash = '/' + segments.filter(Boolean).map((s) => encodeURIComponent(s)).join('/'); scrollTo(0, 0); }, []);
   const logout = async () => { await api('POST', 'auth/logout').catch(() => undefined); saveSession(null); setSession(null); setMe(null); };
-  const ctx = useMemo(() => me ? { me, setMe, nav, page: route.page, arg: route.arg, mini: MINI, isOwner: me.kind === 'owner', refreshCounts } : null, [me, nav, route, refreshCounts]);
+  const ctx = useMemo(() => me ? { me, setMe, nav, navPath, route, page: route.page, arg: route.arg, mini: MINI, isOwner: me.kind === 'owner', refreshCounts } : null, [me, nav, navPath, route, refreshCounts]);
 
   const tools = <Tools mode={mode} setMode={setMode} onLogout={session ? logout : undefined} signedIn={!!(session && me)} />;
   const miniTools = <Tools mode={mode} setMode={setMode} onLogout={session ? logout : undefined} tz={false} signedIn={!!(session && me)} />;
@@ -104,14 +116,23 @@ export function Root() {
     const forbidden = route.page !== 'menu' && !allowed.includes(route.page);
     const page = forbidden ? 'overview' : route.page;
     const Page = PAGES[page] ?? (page === 'menu' ? MobileMenu : Overview);
+    const renderPage = () => {
+      if (page === 'companies' && route.id && route.sub === 'agents' && route.subId) {
+        return <AgentDetail key={`agent-${route.id}-${route.subId}`} companyId={route.id} agentId={route.subId} />;
+      }
+      if (page === 'companies' && route.id) {
+        return <CompanyDetail key={`company-${route.id}`} companyId={route.id} initialTab={route.sub || undefined} />;
+      }
+      return <Page key={page} />;
+    };
     const forbiddenBanner = forbidden ? (
       <div style={{ marginBottom: 16 }} data-testid="route-forbidden-banner">
         <Banner status="warning" title={OWNER_ONLY_PAGES.has(route.page) ? t('ui.nav.forbidden_owner_only') : t('ui.nav.forbidden_role')} />
       </div>
     ) : null;
     body = <App.Provider value={ctx}>{MINI
-      ? <MiniShell pending={pending} tools={miniTools}>{forbiddenBanner}<Page /></MiniShell>
-      : <AppShell sideNav={<Nav pending={pending} />} contentPadding={8} variant="wash" height="auto"><VStack gap={0}><TopBar tools={tools} />{forbiddenBanner}{<Page key={page} />}</VStack></AppShell>}</App.Provider>;
+      ? <MiniShell pending={pending} tools={miniTools}>{forbiddenBanner}{renderPage()}</MiniShell>
+      : <AppShell sideNav={<Nav pending={pending} />} contentPadding={8} variant="wash" height="auto"><VStack gap={0}><TopBar tools={tools} />{forbiddenBanner}{renderPage()}</VStack></AppShell>}</App.Provider>;
   }
   return <InternationalizationProvider locale={locale === 'ru' ? 'ru-RU' : 'en-US'} messages={{ 'ru-RU': ruAstryx }}>
     <Theme theme={kabinetTheme} mode={mode}><section className={`app mode-${mode} ${MINI ? 'is-mini' : ''}`} lang={locale}>{body}</section></Theme>

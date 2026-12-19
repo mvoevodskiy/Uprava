@@ -1,3 +1,4 @@
+import { CompanyLink } from '../components/EntityNav';
 import { useEffect, useState } from 'react';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { Card } from '@astryxdesign/core/Card';
@@ -85,6 +86,7 @@ function CardDetail({ id }: { id: string }) {
       {c.amount_minor != null && <Text type="display-3">{money(c.amount_minor)}</Text>}
       {c.params?.target?.key && <Text type="large">{c.params.target.key}: {fmtSetting(c.params.from, settingType, i18n)} → {fmtSetting(c.params.to, settingType, i18n)}</Text>}
       <MetadataList columns={2}>
+        {c.company_id && <MetadataListItem label={t('ui.common.company')}><CompanyLink id={c.company_id} name={c.company_name ?? c.company_id.slice(0, 8)} /></MetadataListItem>}
         <MetadataListItem label={t('ui.decisions.created')}>{fmtDate(c.created_at)}</MetadataListItem>
         <MetadataListItem label={t('ui.decisions.expires')}>{fmtDate(c.expires_at)}</MetadataListItem>
         <MetadataListItem label={t('ui.decisions.decided')}>{c.decided_at ? `${fmtDate(c.decided_at)} · ${c.decided_via ?? ''}` : '—'}</MetadataListItem>

@@ -112,6 +112,7 @@ function makeDeps(d: Deps['dev']): Deps {
       codexClientVersion: env.UPRAVA_CODEX_CLIENT_VERSION || undefined,
       grokClientVersion: env.UPRAVA_GROK_CLIENT_VERSION || undefined,
     },
+    runner: { baseUrl: env.PAPERCLIP_URL ?? env.RUNNER_URL ?? 'http://127.0.0.1:3100', token: env.RUNNER_API_TOKEN || env.PAPERCLIP_API_TOKEN || undefined },
     payments, bank, forge, telegramBotToken: env.TELEGRAM_BOT_TOKEN ?? '', telegram,
     i18n: new I18n({ dictionaries: { ru, en }, enabled: ['ru', 'en'], portalDefault: 'ru', fallback: 'ru', userOverride: true }),
   };

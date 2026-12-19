@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import {
+  readFileSync,
   chmodSync,
   closeSync,
   existsSync,
@@ -506,5 +507,266 @@ export async function executeWorkspaceTool(params: {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return { success: false, output: `Error: ${msg}`, summary: msg.slice(0, 100) };
+  }
+}
+
+// ── Read-only workspace access for the Uprava UI (artifacts) ──
+
+export const WORKSPACE_TREE_MAX_FILES = 500;
+export const WORKSPACE_FILE_MAX_BYTES = 256 * 1024;
+
+export interface WorkspaceTreeEntry { path: string; size: number; mtime: string }
+
+/** Recursive list of regular files under the shared company workspace (skips .git / node_modules and symlinks), max 500 files. */
+export function listWorkspaceTree(sharedDir: string, maxFiles = WORKSPACE_TREE_MAX_FILES): { items: WorkspaceTreeEntry[]; truncated: boolean } {
+  const rootReal = realpathSync(resolve(sharedDir));
+  const items: WorkspaceTreeEntry[] = [];
+  let truncated = false;
+  const stack = [rootReal];
+  while (stack.length > 0) {
+    const dir = stack.pop()!;
+    let children: string[];
+    try { children = readdirSync(dir).sort(); } catch { continue; }
+    for (const name of children) {
+      if (name === '.git' || name === 'node_modules') continue;
+      const full = join(dir, name);
+      let st;
+      try { st = lstatSync(full); } catch { continue; }
+      if (st.isSymbolicLink()) continue;
+      if (st.isDirectory()) { stack.push(full); continue; }
+      if (!st.isFile()) continue;
+      if (items.length >= maxFiles) { truncated = true; break; }
+      items.push({ path: relative(rootReal, full).replace(/\\/g, '/'), size: st.size, mtime: st.mtime.toISOString() });
+    }
+    if (truncated) break;
+  }
+  return { items: items.sort((a, b) => a.path.localeCompare(b.path)), truncated };
+}
+
+export class WorkspaceReadError extends Error {
+  constructor(readonly status: 400 | 404 | 413 | 415, message: string) { super(message); }
+}
+
+/** Reads a UTF-8 text file from the shared workspace through resolveSafeWorkspacePath; files above 256 KB are rejected. */
+export function readWorkspaceTextFile(sharedDir: string, rawPath: string | undefined, maxBytes = WORKSPACE_FILE_MAX_BYTES): { path: string; content: string; size: number; mtime: string } {
+  let target: { absPath: string; relPath: string };
+  try {
+    target = resolveSafeWorkspacePath(sharedDir, rawPath);
+  } catch (e) {
+    throw new WorkspaceReadError(400, e instanceof Error ? e.message : String(e));
+  }
+  if (!existsSync(target.absPath)) throw new WorkspaceReadError(404, 'file not found');
+  const st = statSync(target.absPath);
+  if (!st.isFile()) throw new WorkspaceReadError(400, 'not a file');
+  if (st.size > maxBytes) throw new WorkspaceReadError(413, `file is larger than ${maxBytes} bytes`);
+  const buf = readFileSync(target.absPath);
+  if (buf.includes(0)) throw new WorkspaceReadError(415, 'binary file');
+  let content: string;
+  try { content = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { throw new WorkspaceReadError(415, 'file is not valid UTF-8'); }
+  return { path: target.relPath, content, size: st.size, mtime: st.mtime.toISOString() };
+}
+
+// ── Internal company pipeline tools (design -> development -> internal QA -> director review) ──
+
+export interface InternalCompanyApiConfig {
+  /** Uprava core base URL, e.g. http://uprava-api:3000 */
+  baseUrl: string;
+  /** Shared runner bearer (RUNNER_API_TOKEN). */
+  token: string;
+  fetch?: typeof fetch;
+}
+
+export const INTERNAL_COMPANY_TOOL_NAMES = [
+  'list_company_team', 'list_internal_tasks', 'create_internal_task', 'update_internal_task', 'handoff_task', 'submit_release_candidate',
+] as const;
+
+const TASK_STAGE_ENUM = ['design', 'development', 'internal_qa', 'director_review', 'ready_for_acceptance', 'done'];
+const TASK_STATUS_ENUM = ['open', 'in_progress', 'in_review', 'changes_requested', 'approved', 'blocked'];
+
+export const INTERNAL_COMPANY_TOOL_DEFINITIONS: AgentToolDefinition[] = [
+  {
+    type: 'function',
+    function: {
+      name: 'list_company_team',
+      description: 'List the employees of your company (id, name, role, status, description) to find colleagues for handing over work.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_internal_tasks',
+      description: 'List internal company tasks (design, development, internal QA, director review) with stage, status, assignee and artifacts.',
+      parameters: {
+        type: 'object',
+        properties: {
+          stage: { type: 'string', enum: TASK_STAGE_ENUM },
+          status: { type: 'string', enum: TASK_STATUS_ENUM },
+          assignedToMe: { type: 'boolean', description: 'Only tasks assigned to you.' },
+          includeDone: { type: 'boolean', description: 'Include finished tasks (default false).' },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'create_internal_task',
+      description: 'Create an internal company task (e.g. designer creates an implementation task for developers) and optionally assign it to a colleague.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          description: { type: 'string' },
+          stage: { type: 'string', enum: TASK_STAGE_ENUM },
+          assignedAgentId: { type: 'string', description: 'Employee id from list_company_team.' },
+          artifactPaths: { type: 'array', items: { type: 'string' }, description: 'Workspace paths of related artifacts (designs, specs).' },
+          acceptanceCriteria: { type: 'string' },
+        },
+        required: ['title'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'update_internal_task',
+      description: 'Update an internal task: status, stage, description, artifacts, review notes.',
+      parameters: {
+        type: 'object',
+        properties: {
+          taskId: { type: 'string' },
+          title: { type: 'string' },
+          description: { type: 'string' },
+          stage: { type: 'string', enum: TASK_STAGE_ENUM },
+          status: { type: 'string', enum: TASK_STATUS_ENUM },
+          artifactPaths: { type: 'array', items: { type: 'string' } },
+          acceptanceCriteria: { type: 'string' },
+          reviewNotes: { type: 'string' },
+          note: { type: 'string', description: 'Short note for the task history.' },
+        },
+        required: ['taskId'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'handoff_task',
+      description: 'Hand a task over to a colleague: changes assignee and stage, records the handoff and wakes the colleague up to continue the work. Limited to 8 handoffs per task.',
+      parameters: {
+        type: 'object',
+        properties: {
+          taskId: { type: 'string' },
+          toAgentId: { type: 'string', description: 'Employee id from list_company_team.' },
+          stage: { type: 'string', enum: TASK_STAGE_ENUM },
+          status: { type: 'string', enum: TASK_STATUS_ENUM },
+          note: { type: 'string', description: 'What was done and what the colleague must do next.' },
+          artifactPaths: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['taskId', 'toAgentId'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'submit_release_candidate',
+      description: 'Director (ceo) only: accept the internally tested result and mark the task as ready for external acceptance.',
+      parameters: {
+        type: 'object',
+        properties: {
+          taskId: { type: 'string' },
+          note: { type: 'string', description: 'Director summary of the release candidate.' },
+        },
+        required: ['taskId'],
+        additionalProperties: false,
+      },
+    },
+  },
+];
+
+export const isInternalCompanyTool = (name: string): boolean => (INTERNAL_COMPANY_TOOL_NAMES as readonly string[]).includes(name);
+
+/** Calls the Uprava internal company API on behalf of the running agent. */
+export async function executeInternalCompanyTool(params: {
+  name: string;
+  args: Record<string, unknown>;
+  api: InternalCompanyApiConfig;
+  execCompanyId: string;
+  execAgentId: string;
+  runId: string;
+  signal?: AbortSignal;
+}): Promise<ToolExecutionResult> {
+  const { name, args, api } = params;
+  const base = `${api.baseUrl.replace(/\/+$/, '')}/api/v1/internal/companies/${encodeURIComponent(params.execCompanyId)}`;
+  const ctx = { actorExecAgentId: params.execAgentId, runId: params.runId };
+  const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
+  let method = 'GET';
+  let url = '';
+  let body: Record<string, unknown> | undefined;
+  const pick = (keys: string[]) => Object.fromEntries(keys.filter((k) => args[k] !== undefined).map((k) => [k, args[k]]));
+  switch (name) {
+    case 'list_company_team':
+      url = `${base}/team`;
+      break;
+    case 'list_internal_tasks': {
+      const qs = new URLSearchParams();
+      if (typeof args.stage === 'string') qs.set('stage', args.stage);
+      if (typeof args.status === 'string') qs.set('status', args.status);
+      if (args.assignedToMe === true) qs.set('assignedExecAgentId', params.execAgentId);
+      if (args.includeDone !== true) qs.set('openOnly', 'true');
+      url = `${base}/tasks${qs.toString() ? `?${qs}` : ''}`;
+      break;
+    }
+    case 'create_internal_task':
+      method = 'POST';
+      url = `${base}/tasks`;
+      body = { ...pick(['title', 'description', 'stage', 'assignedAgentId', 'artifactPaths', 'acceptanceCriteria']), ...ctx };
+      break;
+    case 'update_internal_task':
+      if (!taskId) return { success: false, output: 'Error: "taskId" is required', summary: 'missing taskId' };
+      method = 'PATCH';
+      url = `${base}/tasks/${encodeURIComponent(taskId)}`;
+      body = { ...pick(['title', 'description', 'stage', 'status', 'artifactPaths', 'acceptanceCriteria', 'reviewNotes', 'note']), ...ctx };
+      break;
+    case 'handoff_task':
+      if (!taskId) return { success: false, output: 'Error: "taskId" is required', summary: 'missing taskId' };
+      method = 'POST';
+      url = `${base}/tasks/${encodeURIComponent(taskId)}/handoff`;
+      body = { ...pick(['toAgentId', 'stage', 'status', 'note', 'artifactPaths']), ...ctx };
+      break;
+    case 'submit_release_candidate':
+      if (!taskId) return { success: false, output: 'Error: "taskId" is required', summary: 'missing taskId' };
+      method = 'POST';
+      url = `${base}/tasks/${encodeURIComponent(taskId)}/submit-release`;
+      body = { ...pick(['note']), ...ctx };
+      break;
+    default:
+      return { success: false, output: `Error: unknown tool "${name}"`, summary: 'unknown tool' };
+  }
+  const f = api.fetch ?? fetch;
+  try {
+    const res = await f(url, {
+      method,
+      headers: { authorization: `Bearer ${api.token}`, accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: params.signal,
+    });
+    const text = await res.text();
+    let data: unknown = text;
+    try { data = JSON.parse(text); } catch { /* keep text */ }
+    const out = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+    const clipped = out.length > 16_000 ? out.slice(0, 16_000) + '\n… [truncated]' : out;
+    if (res.status >= 200 && res.status < 300) return { success: true, output: clipped, summary: `${name} succeeded` };
+    const code = (data as { error?: { code?: string } })?.error?.code ?? `HTTP ${res.status}`;
+    return { success: false, output: `Error (${code}): ${clipped}`, summary: `${name} failed: ${code}` };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return { success: false, output: `Error: Uprava API unavailable: ${msg}`, summary: 'uprava api unavailable' };
   }
 }

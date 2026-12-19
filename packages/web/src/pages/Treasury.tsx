@@ -11,6 +11,7 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { api } from '../api';
 import { fmtRub, llmRubEstimate } from './Companies';
+import { CompanyLink } from '../components/EntityNav';
 import { useI18n } from '../i18n';
 import { ErrorBanner, PageHead, StatusBadge, canBank, isOwnerRole, roleOf, seesHolding, useAction, useApp, useLoad, useFmtDate } from '../ui';
 
@@ -34,7 +35,7 @@ export function Treasury() {
   const ledger = useLoad<{ items: any[] }>(holding ? 'treasury/ledger' : null);
   const invoices = useLoad<{ items: any[] }>('treasury/invoices');
   const companies = useLoad<{ items: any[] }>('companies');
-  const seesLlmCosts = ['owner', 'accountant', 'director'].includes(roleOf(me));
+  const seesLlmCosts = ['owner', 'accountant', 'director', 'auditor'].includes(roleOf(me));
   const llm = useLoad<{ items: any[]; total: any }>(seesLlmCosts ? 'treasury/llm-costs' : null);
   const inis = useLoad<{ items: any[] }>('initiatives');
   const act = useAction();
@@ -133,7 +134,7 @@ function LlmCostsCard({ data, error }: { data?: { items: any[]; total: any }; er
     <Text type="supporting">{t('ui.treasury.llm_rub_hint')}</Text>
     <ErrorBanner error={error} />
     {data && items.length === 0 ? <Text type="supporting">{t('ui.treasury.llm_empty')}</Text> : <Table idKey="companyId" data={rows} columns={[
-      { key: 'c', header: t('ui.treasury.llm_company'), width: proportional(1.6), renderCell: (x: any) => x.isTotal ? <Text type="label">{x.companyName}</Text> : <Text type="body">{x.companyName || '—'}</Text> },
+      { key: 'c', header: t('ui.treasury.llm_company'), width: proportional(1.6), renderCell: (x: any) => x.isTotal ? <Text type="label">{x.companyName}</Text> : (x.companyId ? <CompanyLink id={x.companyId} name={x.companyName || x.companyId} tab="finance" /> : <Text type="body">{x.companyName || '—'}</Text>) },
       { key: 'r', header: t('ui.treasury.llm_runs'), width: pixel(110), align: 'end', renderCell: (x: any) => <Text type={x.isTotal ? 'label' : 'body'}>{num(x.runs)}</Text> },
       { key: 'i', header: t('ui.treasury.llm_in'), width: pixel(160), align: 'end', renderCell: (x: any) => <Text type={x.isTotal ? 'label' : 'body'}>{num(x.inputTokens)}</Text> },
       { key: 'o', header: t('ui.treasury.llm_out'), width: pixel(160), align: 'end', renderCell: (x: any) => <Text type={x.isTotal ? 'label' : 'body'}>{num(x.outputTokens)}</Text> },

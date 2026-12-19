@@ -1,3 +1,4 @@
+import { AgentLink, CompanyLink } from '../components/EntityNav';
 import { useEffect, useMemo, useState } from 'react';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { Grid } from '@astryxdesign/core/Grid';
@@ -105,7 +106,7 @@ export function AuditRuns() {
     <Card padding={0}><Table idKey="id" data={pageRows} columns={[
       { key: 'id', header: '#', width: pixel(60), renderCell: (r: any) => <Text type="code">{r.id}</Text> },
       { key: 'a', header: t('ui.audit.action'), width: proportional(1.4), renderCell: (r: any) => { const obj = objectLabel(r); return <VStack gap={0}><Text type="label">{r.action}</Text><Text type="supporting" data-testid={`audit-object-${r.id}`}>{r.object_type}{obj ? ` · ${obj}` : ''}</Text></VStack>; } },
-      { key: 'w', header: t('ui.audit.actor'), width: proportional(1.2), renderCell: (r: any) => { const co = companyName(r.company_id); return <VStack gap={0}><Text type="supporting" data-testid={`audit-actor-${r.id}`}>{actorLabel(r)}{r.channel ? ` · ${r.channel}` : ''}</Text>{co && <Text type="supporting" data-testid={`audit-company-${r.id}`}>{co}</Text>}</VStack>; } },
+      { key: 'w', header: t('ui.audit.actor'), width: proportional(1.2), renderCell: (r: any) => { const co = companyName(r.company_id); return <VStack gap={0}><Text type="supporting" data-testid={`audit-actor-${r.id}`}>{actorLabel(r)}{r.channel ? ` · ${r.channel}` : ''}</Text>{co && (r.company_id ? <CompanyLink id={r.company_id} name={co} /> : <Text type="supporting" data-testid={`audit-company-${r.id}`}>{co}</Text>)}</VStack>; } },
       { key: 'res', header: t('ui.audit.result'), width: pixel(140), renderCell: (r: any) => { const res = resultOf(r); return res ? <Badge label={res.label} variant={res.variant} data-testid={`audit-result-${r.id}`} /> : <Text type="supporting" color="secondary">—</Text>; } },
       { key: 't', header: t('ui.audit.time'), width: pixel(190), renderCell: (r: any) => <Text type="supporting">{fmtDate(r.occurred_at)}</Text> },
       { key: 'h', header: 'SHA-256', width: pixel(150), renderCell: (r: any) => <Text type="code" color="secondary">{String(r.hash).slice(0, 12)}…</Text> },
@@ -124,7 +125,7 @@ export function AuditRuns() {
         </HStack>
         <ErrorBanner error={runs.error} />
         {runs.data && visibleRuns.length === 0 && <Text type="supporting">{t('ui.runs.empty')}</Text>}
-        {visibleRuns.map((r) => <HStack key={r.runId} hAlign="between" vAlign="center"><VStack gap={0}><Text type="code">{r.runId}</Text><Text type="supporting">{agents.data?.items.find((a) => a.id === r.agentId)?.display_name ?? ''} · {fmtDate(r.startedAt)}</Text>
+        {visibleRuns.map((r) => <HStack key={r.runId} hAlign="between" vAlign="center"><VStack gap={0}><Text type="code">{r.runId}</Text><Text type="supporting">{(() => { const ag = agents.data?.items.find((a) => a.id === r.agentId); return ag ? <AgentLink companyId={ag.company_id} agentId={ag.id} name={ag.display_name} /> : ''; })()} · {fmtDate(r.startedAt)}</Text>
             <Text type="supporting">{skillLabel(r, t)}</Text>
             <RunWorkSummary run={r} t={t} />
             {r.prompt && <Text type="supporting">{t('ui.runs.prompt_label')}: {r.prompt}</Text>}

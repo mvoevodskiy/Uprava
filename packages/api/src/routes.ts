@@ -180,11 +180,28 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     return c.json(co, 201);
   });
   app.get('/api/v1/companies/:id', async (c) => { canRead(c.get('actor'), c.req.param('id')); return c.json(await D.getCompany(db, c.req.param('id'))); });
+  /** Company card edit: name, goal, strategy, productUrl, monthlyBudgetMinor, status (active|paused|archived), archived. Owner or director in scope. */
   app.patch('/api/v1/companies/:id', async (c) => {
     const a = c.get('actor'); requireOwner(a);
     requireCompanyScope(a, c.req.param('id'));
     const b = await body(c);
-    const r = await db.tx(async (q) => { const x = await D.updateCompany(q, c.req.param('id'), { name: optStr(b.name), archived: typeof b.archived === 'boolean' ? b.archived : undefined }); await audit(q, a, 'company.update', 'company', x.id, { companyId: x.id, payload: b }); return x; });
+    const nullableText = (v: unknown, f: string): string | null | undefined => {
+      if (v === undefined) return undefined;
+      if (v === null) return null;
+      if (typeof v !== 'string') throw new DomainError('validation', 422, { field: f });
+      return v.trim() ? v.trim() : null;
+    };
+    const status = optStr(b.status) as D.CompanyStatus | undefined;
+    if (status && !D.COMPANY_STATUSES.includes(status)) throw new DomainError('validation', 422, { field: 'status', allowed: D.COMPANY_STATUSES });
+    const r = await db.tx(async (q) => {
+      const x = await D.updateCompany(q, c.req.param('id'), {
+        name: optStr(b.name), archived: typeof b.archived === 'boolean' ? b.archived : undefined, status,
+        goal: nullableText(b.goal, 'goal'), strategy: nullableText(b.strategy, 'strategy'), productUrl: nullableText(b.productUrl, 'productUrl'),
+        monthlyBudgetMinor: optInt(b.monthlyBudgetMinor, 'monthlyBudgetMinor'),
+      });
+      await audit(q, a, 'company.update', 'company', x.id, { companyId: x.id, payload: b });
+      return x;
+    });
     return c.json(r);
   });
 
@@ -416,18 +433,85 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     }
     return c.json({ items: withSkill });
   });
+  /**
+   * Hire an agent employee. Optional: description, monthlyLimitMinor, initialSkillMarkdown (compiled skill created,
+   * accepted and deployed to the new employee), providerId (default model provider binding).
+   * When the company is already linked to the runner (exec_company_id), the employee is hired in the runner too.
+   */
   app.post('/api/v1/agents', async (c) => {
     const a = c.get('actor'); requireOwner(a);
     const b = await body(c);
     const companyId = str(b.companyId, 'companyId');
     requireCompanyScope(a, companyId);
-    const r = await db.tx(async (q) => {
-      const x = await D.createAgent(q, { companyId, roleKey: str(b.roleKey, 'roleKey'), displayName: str(b.displayName, 'displayName'), isTemporary: b.isTemporary === true });
-      await audit(q, a, 'agent.create', 'agent', x.id, { companyId: x.company_id, payload: { roleKey: x.role_key } });
+    const description = typeof b.description === 'string' && b.description.trim() ? b.description.trim() : null;
+    const monthlyLimitMinor = b.monthlyLimitMinor === null ? null : optInt(b.monthlyLimitMinor, 'monthlyLimitMinor') ?? null;
+    const initialSkill = typeof b.initialSkillMarkdown === 'string' && b.initialSkillMarkdown.trim() ? b.initialSkillMarkdown.trim() : null;
+    const providerId = optStr(b.providerId);
+    if (providerId) await D.getProvider(db, providerId);
+    let r = await db.tx(async (q) => {
+      const x = await D.createAgent(q, { companyId, roleKey: str(b.roleKey, 'roleKey'), displayName: str(b.displayName, 'displayName'), isTemporary: b.isTemporary === true, description, monthlyLimitMinor });
+      await audit(q, a, 'agent.create', 'agent', x.id, { companyId: x.company_id, payload: { roleKey: x.role_key, description, monthlyLimitMinor, providerId: providerId ?? null, hasInitialSkill: !!initialSkill } });
+      if (providerId) {
+        await D.bindAgentProvider(q, x.id, providerId, 100);
+        await audit(q, a, 'agent.provider_bind', 'agent', x.id, { companyId: x.company_id, payload: { providerId } });
+      }
       return x;
     });
-    return c.json(r, 201);
+    const company = await D.getCompany(db, companyId);
+    let runnerSync: { synced: boolean; execAgentId: string | null; error: string | null } = { synced: false, execAgentId: null, error: null };
+    if (company.exec_company_id) {
+      try {
+        let execAgentId: string;
+        const hireWith = (ref: string, key: string) => deps.exec.agent.hire({
+          idempotencyKey: key,
+          spec: {
+            companyRef: ref as never, roleKey: r.role_key, displayName: r.display_name, documentVersionId: 'unassigned', documentContentHash: '0'.repeat(64),
+            binding: { level: 'holding' as const, provider: 'claude_code' as const, login: { kind: 'cli_subscription' as const } }, isTemporary: r.is_temporary,
+          },
+        });
+        try {
+          execAgentId = await hireWith(company.exec_company_id, `hire:${r.id}`);
+        } catch (e) {
+          // Stored link points to a company unknown to the execution runtime: re-link by slug and retry once.
+          if ((e as { code?: string }).code !== 'not_found') throw e;
+          const fresh = await deps.exec.company.ensure({ idempotencyKey: `company:${company.id}`, slug: company.slug, name: company.name });
+          if (fresh === company.exec_company_id) throw e;
+          await D.updateCompany(db, company.id, { execCompanyId: fresh });
+          execAgentId = await hireWith(fresh, `hire:${r.id}:relink`);
+        }
+        r = await D.updateAgent(db, r.id, { execAgentId });
+        runnerSync = { synced: true, execAgentId, error: null };
+      } catch (e) {
+        runnerSync = { synced: false, execAgentId: null, error: e instanceof Error ? e.message.slice(0, 300) : String(e) };
+      }
+    }
+    let skill: Record<string, unknown> | null = null;
+    let skillError: string | null = null;
+    if (initialSkill) {
+      try {
+        const title = (typeof b.initialSkillTitle === 'string' && b.initialSkillTitle.trim()) ? b.initialSkillTitle.trim() : `${r.display_name} — навык`;
+        const authorKind = a.kind === 'owner' ? 'owner' : 'observer';
+        const existing = await D.one<{ id: string }>(db, 'SELECT id FROM role_documents WHERE role_key = $1 AND company_id = $2', [r.role_key, companyId]);
+        const version = existing
+          ? await D.createRoleDocumentVersion(db, existing.id, { content: initialSkill, changelog: 'Начальный навык при найме', authorKind, authorId: a.id })
+          : (await D.createRoleDocument(db, { companyId, role: r.role_key, title, content: initialSkill, authorKind, authorId: a.id })).version;
+        const accepted = await D.approveRoleDocumentVersion(db, version.id, { id: a.id });
+        let deployed = false;
+        if (r.exec_agent_id) {
+          await deps.exec.skill.deploy({ idempotencyKey: `skill:${r.id}:${accepted.id}:${Date.now()}`, agentId: r.exec_agent_id as never, documentVersionId: accepted.id, contentHash: accepted.content_hash, content: accepted.content, title, version: Number(accepted.version) });
+          deployed = true;
+        }
+        const active = await D.setAgentSkillVersion(db, r.id, accepted.id);
+        await audit(db, a, 'skill.deploy', 'agent', r.id, { companyId, payload: { versionId: accepted.id, version: accepted.version, initial: true, runnerDeployed: deployed } });
+        skill = { versionId: active.versionId, documentId: active.documentId, version: active.version, title: active.title, runnerDeployed: deployed };
+      } catch (e) {
+        skillError = e instanceof DomainError ? e.code : e instanceof Error ? e.message.slice(0, 300) : String(e);
+      }
+    }
+    const fresh = await D.getAgent(db, r.id);
+    return c.json({ ...fresh, runnerSync, skill, skillError, providerId: providerId ?? null }, 201);
   });
+
   app.get('/api/v1/agents/:id', async (c) => {
     const x = await getHeartbeatAgent(db, c.req.param('id')); canRead(c.get('actor'), x.company_id);
     return c.json({ ...x, ...heartbeatView(x) });
@@ -468,13 +552,17 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const b = await body(c);
     const status = optStr(b.status) as 'active' | 'paused' | 'terminated' | undefined;
     if (status && !['active', 'paused', 'terminated'].includes(status)) throw new DomainError('validation', 422, { field: 'status' });
+    const description = b.description === undefined ? undefined : b.description === null ? null : typeof b.description === 'string' ? (b.description.trim() || null) : (() => { throw new DomainError('validation', 422, { field: 'description' }); })();
+    const monthlyLimitMinor = b.monthlyLimitMinor === undefined ? undefined : b.monthlyLimitMinor === null ? null : optInt(b.monthlyLimitMinor, 'monthlyLimitMinor');
+    const displayName = optStr(b.displayName)?.trim();
+    const roleKey = optStr(b.roleKey);
     const hbPatch = parseHeartbeatPatch(b);
     const r = await db.tx(async (q) => {
       const cur = await D.getAgent(q, c.req.param('id'));
       requireCompanyScope(a, cur.company_id);
-      let x = await D.updateAgent(q, cur.id, { status });
+      let x = await D.updateAgent(q, cur.id, { status, displayName, roleKey, description, monthlyLimitMinor });
       const revokedTokens = (status === 'paused' || status === 'terminated') ? await D.revokeAgentSessions(q, x.id) : 0;
-      await audit(q, a, 'agent.update', 'agent', x.id, { companyId: x.company_id, payload: { status, revokedTokens } });
+      await audit(q, a, 'agent.update', 'agent', x.id, { companyId: x.company_id, payload: { status, revokedTokens, displayName, roleKey, description, monthlyLimitMinor } });
       if (hasHeartbeatPatch(hbPatch)) {
         x = await updateHeartbeat(q, x.id, hbPatch, now());
         await audit(q, a, 'agent.heartbeat.configure', 'agent', x.id, { companyId: x.company_id, payload: { ...hbPatch } });
@@ -828,38 +916,72 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
    * LLM spend of AI agents, aggregated from run usage (CostEvent: input/output tokens, usd micros, cents),
    * grouped by company with a grand total. Owner, accountant and director; scoped roles see only their companies.
    */
+  /**
+   * LLM spend of AI agents from uprava.cost_attributions (RUB kopecks + USD estimate), grouped by company, agent and initiative.
+   * `items` / `total` keep the previous per-company shape for the current UI. Owner, accountant, director and auditor; scoped roles see only their companies.
+   */
   app.get('/api/v1/treasury/llm-costs', async (c) => {
     const a = c.get('actor');
-    if (a.kind === 'agent' || !['owner', 'accountant', 'director'].includes(roleOf(a))) throw new DomainError('auth.role_forbidden', 403);
-    const scope = seesAll(a) ? null : (a.readable ?? []);
-    const companies = await D.listCompaniesAll(db);
-    const names = new Map(companies.map((x) => [x.id, x.name]));
-    const rows = await D.listAudit(db, { objectType: 'run', limit: 5000 });
-    const seen = new Set<string>();
-    type Agg = { companyId: string | null; companyName: string; runs: number; inputTokens: number; outputTokens: number; usdMicros: number; costCents: number };
-    const byCompany = new Map<string, Agg>();
-    const total: Agg = { companyId: null, companyName: '', runs: 0, inputTokens: 0, outputTokens: 0, usdMicros: 0, costCents: 0 };
-    for (const r of rows) {
-      if (r.action !== 'run.start' || !r.object_id || seen.has(r.object_id)) continue;
-      seen.add(r.object_id);
-      const companyId = r.company_id ?? null;
-      if (scope && (!companyId || !scope.includes(companyId))) continue;
-      const events = await deps.exec.run.events(r.object_id as never).catch(() => []);
-      const u = runUsage(events);
-      const key = companyId ?? '';
-      const agg = byCompany.get(key) ?? { companyId, companyName: companyId ? (names.get(companyId) ?? companyId) : '', runs: 0, inputTokens: 0, outputTokens: 0, usdMicros: 0, costCents: 0 };
-      for (const t of [agg, total]) {
-        t.runs += 1;
-        t.inputTokens += u.inputTokens;
-        t.outputTokens += u.outputTokens;
-        t.usdMicros += u.usdMicros;
-        t.costCents += u.costCents;
-      }
-      byCompany.set(key, agg);
+    if (a.kind === 'agent' || !['owner', 'accountant', 'director', 'auditor'].includes(roleOf(a))) throw new DomainError('auth.role_forbidden', 403);
+    let scope = seesAll(a) ? null : (a.readable ?? null);
+    const companyId = c.req.query('companyId');
+    if (companyId) {
+      if (!D.isUuid(companyId)) throw new DomainError('validation', 422, { field: 'companyId' });
+      if (scope && !scope.includes(companyId)) throw new DomainError('auth.company_scope_forbidden', 403, { companyId });
+      scope = [companyId];
     }
-    const items = [...byCompany.values()].sort((x, y) => y.usdMicros - x.usdMicros || x.companyName.localeCompare(y.companyName, 'ru'));
-    return c.json({ items, total: { runs: total.runs, inputTokens: total.inputTokens, outputTokens: total.outputTokens, usdMicros: total.usdMicros, costCents: total.costCents } });
+    const parseDate = (v: string | undefined, f: string) => { if (!v) return null; const d = new Date(v); if (Number.isNaN(d.getTime())) throw new DomainError('validation', 422, { field: f }); return d; };
+    const sum = await D.getLlmCostsSummary(db, { companyIds: scope, from: parseDate(c.req.query('from'), 'from'), to: parseDate(c.req.query('to'), 'to') });
+    const names = new Map((await D.listCompaniesAll(db)).map((x) => [x.id, x.name]));
+    const items = sum.byCompany.map((x) => ({
+      companyId: x.companyId, companyName: x.companyName || names.get(x.companyId) || x.companyId, runs: x.runs,
+      inputTokens: x.inputTokens, outputTokens: x.outputTokens, usdMicros: x.usdMicrosEstimate, costCents: Math.ceil(x.usdMicrosEstimate / 10_000),
+      rubMinor: x.rubMinor,
+    }));
+    const attributed = new Set((await db.query<{ run_id: string }>(`SELECT run_id FROM cost_attributions WHERE run_id IS NOT NULL`)).map((x) => x.run_id));
+    const starts = await db.query<{ object_id: string }>(`SELECT DISTINCT object_id FROM audit_log WHERE action = 'run.start' AND object_type = 'run' AND object_id IS NOT NULL`);
+    const unattributedRuns = starts.filter((x) => !attributed.has(x.object_id)).length;
+    return c.json({
+      currency: 'RUB',
+      items,
+      total: { runs: sum.total.runs, inputTokens: sum.total.inputTokens, outputTokens: sum.total.outputTokens, usdMicros: sum.total.usdMicrosEstimate, costCents: Math.ceil(sum.total.usdMicrosEstimate / 10_000), rubMinor: sum.total.rubMinor },
+      byCompany: sum.byCompany,
+      byAgent: sum.byAgent,
+      byInitiative: sum.byInitiative,
+      tariff: sum.tariff,
+      unattributedRuns,
+    });
   });
+
+  /** Owner-only idempotent backfill: attributes runner CostEvents of past runs (run.start audit records) into cost_attributions in RUB. */
+  app.post('/api/v1/treasury/llm-costs/backfill', async (c) => {
+    const a = c.get('actor');
+    if (a.kind !== 'owner') throw new DomainError('auth.owner_only', 403);
+    const rows = await db.query<{ object_id: string; company_id: string | null; payload: Record<string, unknown> }>(
+      `SELECT DISTINCT ON (object_id) object_id, company_id, payload FROM audit_log WHERE action = 'run.start' AND object_type = 'run' AND object_id IS NOT NULL ORDER BY object_id, id`);
+    const out = { scanned: rows.length, inserted: 0, alreadyRecorded: 0, noUsage: 0, noCompany: 0, runnerErrors: 0 };
+    for (const r of rows) {
+      const exists = await D.one(db, 'SELECT 1 FROM cost_attributions WHERE run_id = $1 OR exec_cost_event_id = $2 LIMIT 1', [r.object_id, 'run:' + r.object_id]);
+      if (exists) { out.alreadyRecorded++; continue; }
+      const p = r.payload ?? {};
+      let agentId = typeof p.agentId === 'string' && D.isUuid(p.agentId) ? p.agentId : null;
+      let companyId = r.company_id;
+      if (!companyId && agentId) companyId = (await D.one<{ company_id: string }>(db, 'SELECT company_id FROM agents WHERE id = $1', [agentId]))?.company_id ?? null;
+      if (!companyId) { out.noCompany++; continue; }
+      if (agentId && !(await D.one(db, 'SELECT 1 FROM agents WHERE id = $1', [agentId]))) agentId = null;
+      let events;
+      try { events = await deps.exec.run.events(r.object_id as never); } catch { out.runnerErrors++; continue; }
+      const u = runUsage(events);
+      if (u.inputTokens + u.outputTokens <= 0) { out.noUsage++; continue; }
+      const model = ([...events].reverse().find((e) => typeof (e as { model?: unknown }).model === 'string') as { model?: string } | undefined)?.model ?? null;
+      const initiativeId = typeof p.initiativeId === 'string' && D.isUuid(p.initiativeId) ? p.initiativeId : null;
+      const res = await D.insertCostAttribution(db, { companyId, agentId, initiativeId, runId: r.object_id, model, inputTokens: u.inputTokens, outputTokens: u.outputTokens });
+      if (res.inserted) out.inserted++; else out.alreadyRecorded++;
+    }
+    await audit(db, a, 'treasury.llm_costs.backfill', 'cost_attribution', null, { payload: out });
+    return c.json(out);
+  });
+
   app.get('/api/v1/treasury/ledger', async (c) => {
     const a = c.get('actor'); const companyId = c.req.query('companyId');
     if (!seesAll(a) && !companyId) throw new DomainError('validation', 422, { field: 'companyId' });

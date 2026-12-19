@@ -6,6 +6,7 @@ import { getSetting } from './settings';
 export interface CompanyRow {
   id: string; holding_id: string; slug: string; name: string; role: CompanyRole; exec_company_id: string | null;
   autonomy_level: 'L1' | 'L2' | 'L3'; monthly_budget_minor: number; created_at: Date; updated_at: Date; archived_at?: Date | null;
+  goal?: string | null; strategy?: string | null; product_url?: string | null; status?: 'active' | 'paused' | 'archived';
 }
 export interface RepoRow { id: string; company_id: string; name: string; hosting: RepoHosting; ssh_url: string; forge_base_url: string | null; default_branch: string; protected_paths: string[]; created_at: Date }
 
@@ -36,11 +37,45 @@ export async function getCompany(q: Queryable, id: string): Promise<CompanyRow> 
   return r;
 }
 
-export async function updateCompany(q: Queryable, id: string, p: { name?: string; execCompanyId?: string; archived?: boolean }): Promise<CompanyRow> {
+export type CompanyStatus = 'active' | 'paused' | 'archived';
+export const COMPANY_STATUSES: CompanyStatus[] = ['active', 'paused', 'archived'];
+
+/**
+ * Updates company fields. `status` and `archived` are kept consistent by the DB trigger (migration 015):
+ * archived_at IS NOT NULL iff status = 'archived'. Text fields accept null to clear them.
+ */
+export async function updateCompany(q: Queryable, id: string, p: {
+  name?: string; execCompanyId?: string; archived?: boolean; status?: CompanyStatus;
+  goal?: string | null; strategy?: string | null; productUrl?: string | null; monthlyBudgetMinor?: number;
+}): Promise<CompanyRow> {
   await getCompany(q, id);
-  return (await one<CompanyRow>(q, `UPDATE companies SET name = coalesce($2, name), exec_company_id = coalesce($3, exec_company_id),
-      archived_at = CASE WHEN $4::boolean IS NULL THEN archived_at WHEN $4 THEN coalesce(archived_at, now()) ELSE NULL END WHERE id = $1 RETURNING *`,
-    [id, p.name ?? null, p.execCompanyId ?? null, p.archived ?? null]))!;
+  if (p.status !== undefined && !COMPANY_STATUSES.includes(p.status)) throw new DomainError('validation', 422, { field: 'status', allowed: COMPANY_STATUSES });
+  if (p.monthlyBudgetMinor !== undefined && (!Number.isSafeInteger(p.monthlyBudgetMinor) || p.monthlyBudgetMinor <= 0)) throw new DomainError('validation', 422, { field: 'monthlyBudgetMinor' });
+  if (p.productUrl) {
+    try { const u = new URL(p.productUrl); if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('proto'); }
+    catch { throw new DomainError('validation', 422, { field: 'productUrl', message: 'http(s) URL expected' }); }
+  }
+  // archived flag wins over status when both are given.
+  let status = p.status ?? null;
+  let archived: boolean | null = p.archived ?? null;
+  if (archived === null && status !== null) archived = status === 'archived';
+  if (archived !== null && status === null && archived) status = 'archived';
+  const row = (await guarded(one<CompanyRow>(q, `UPDATE companies SET name = coalesce($2, name), exec_company_id = coalesce($3, exec_company_id),
+      archived_at = CASE WHEN $4::boolean IS NULL THEN archived_at WHEN $4 THEN coalesce(archived_at, now()) ELSE NULL END,
+      status = CASE WHEN $5::text IS NOT NULL THEN $5 WHEN $4::boolean = false AND status = 'archived' THEN 'active' ELSE status END,
+      goal = CASE WHEN $6::boolean THEN $7 ELSE goal END,
+      strategy = CASE WHEN $8::boolean THEN $9 ELSE strategy END,
+      product_url = CASE WHEN $10::boolean THEN $11 ELSE product_url END,
+      monthly_budget_minor = coalesce($12, monthly_budget_minor)
+      WHERE id = $1 RETURNING *`,
+    [id, p.name ?? null, p.execCompanyId ?? null, archived, status,
+      p.goal !== undefined, p.goal ?? null, p.strategy !== undefined, p.strategy ?? null, p.productUrl !== undefined, p.productUrl ?? null,
+      p.monthlyBudgetMinor ?? null])))!;
+  if (p.monthlyBudgetMinor !== undefined) {
+    await q.query(`INSERT INTO company_setting_overrides(company_id, key, value) VALUES ($1, 'budget.month', $2::jsonb)
+      ON CONFLICT (company_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [row.id, json(p.monthlyBudgetMinor)]);
+  }
+  return row;
 }
 
 const SSH = /^(ssh:\/\/[^\s@]+@[^\s/]+(:\d+)?\/\S+|git@[^\s:]+:\S+)$/;

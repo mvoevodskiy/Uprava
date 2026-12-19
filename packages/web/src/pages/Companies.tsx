@@ -16,6 +16,7 @@ import { api, ApiError } from '../api';
 import { useI18n } from '../i18n';
 import { ErrorBanner, Loading, PageHead, SettingLink, StatusBadge, canManage, roleOf, isOwnerRole, useAction, useApp, useFmtDate, useLoad } from '../ui';
 import { runTools } from './AuditRuns';
+import { AgentLink, CompanyLink } from '../components/EntityNav';
 
 export function Companies() {
   const { t } = useI18n();
@@ -47,7 +48,7 @@ function CompanyList({ companies }: { companies: ReturnType<typeof useLoad<{ ite
   // Card metrics: agents, initiative progress and AI spend per company (AI spend only for roles that may read it).
   const agentsAll = useLoad<{ items: any[] }>('agents');
   const inisAll = useLoad<{ items: any[] }>('initiatives');
-  const seesLlmCosts = ['owner', 'accountant', 'director'].includes(roleOf(me));
+  const seesLlmCosts = ['owner', 'accountant', 'director', 'auditor'].includes(roleOf(me));
   const llmCosts = useLoad<{ items: any[] }>(seesLlmCosts ? 'treasury/llm-costs' : null);
   const archivedList = useLoad<{ items: any[] }>(showArchived ? 'companies?includeArchived=true' : null, [showArchived]);
   const reload = () => { companies.reload(); if (showArchived) archivedList.reload(); };
@@ -83,7 +84,7 @@ function CompanyList({ companies }: { companies: ReturnType<typeof useLoad<{ ite
     </VStack></Card>}
     {!open && <ErrorBanner error={act.error} />}
     <Grid columns={3} gap={4} className="g-3">{items.map((c) => <Card key={c.id} padding={5}><VStack gap={2}>
-      <HStack hAlign="between" vAlign="center"><Heading level={3}>{c.name}</Heading><HStack gap={1}><Badge label={t(`ui.company_role.${c.role}`)} />{c.archived_at && <Badge label={t('ui.companies.archived')} variant="warning" />}</HStack></HStack>
+      <HStack hAlign="between" vAlign="center"><Heading level={3}><CompanyLink id={c.id} name={c.name} /></Heading><HStack gap={1}><Badge label={t(`ui.company_role.${c.role}`)} />{c.status && c.status !== 'active' ? <StatusBadge status={c.status} /> : (c.archived_at && <Badge label={t('ui.companies.archived')} variant="warning" />)}</HStack></HStack>
       <Text type="code" color="secondary">{c.slug}</Text>
       <Text type="supporting">{t('ui.companies.subaccount')}: {money(bal.data?.items.find((b) => b.company_id === c.id)?.balance_minor ?? 0)}</Text>
       <CompanyMetrics c={c} agents={agentsAll.data?.items} initiatives={inisAll.data?.items} llm={seesLlmCosts ? llmCosts.data?.items : undefined} showLlm={seesLlmCosts} />
@@ -326,7 +327,7 @@ function Agents({ companies }: { companies: any[] }) {
       {agents.data && <Text type="supporting" data-testid="agents-filter-count">{t('ui.agents.filter_count', { count: agentRows.length })}</Text>}
     </HStack>
     {agents.loading ? <Loading /> : agentRows.length === 0 ? <Text type="supporting">{t('ui.agents.filter_empty')}</Text> : <Card padding={0}><Table idKey="id" data={agentRows} columns={[
-      { key: 'n', header: t('ui.agents.name'), width: proportional(1.4), renderCell: (a: any) => <Text type="label">{a.display_name}</Text> },
+      { key: 'n', header: t('ui.agents.name'), width: proportional(1.4), renderCell: (a: any) => <AgentLink companyId={a.company_id} agentId={a.id} name={a.display_name} /> },
       { key: 'r', header: t('ui.agents.role'), width: proportional(1), renderCell: (a: any) => <Text type="code">{a.role_key}</Text> },
       { key: 'c', header: t('ui.common.company'), width: proportional(1), renderCell: (a: any) => <Text type="body">{coName(a.company_id)}</Text> },
       { key: 'sk', header: t('ui.skills.column'), width: proportional(1.2), renderCell: (a: any) => a.activeSkill

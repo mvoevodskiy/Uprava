@@ -4,14 +4,21 @@ import { DomainError, guarded } from './errors';
 import { getCompany } from './companies';
 import { getSetting } from './settings';
 
-export interface AgentRow { id: string; company_id: string; exec_agent_id: string | null; role_key: string; display_name: string; is_temporary: boolean; status: 'active' | 'paused' | 'terminated'; created_at: Date }
+export interface AgentRow { id: string; company_id: string; exec_agent_id: string | null; role_key: string; display_name: string; is_temporary: boolean; status: 'active' | 'paused' | 'terminated'; created_at: Date; description?: string | null; monthly_limit_minor?: number | string | null }
 export interface AssignmentRow { id: string; company_id: string; action_class: string; level: AutonomyLevel; consecutive_approvals: number; consecutive_rejections: number; promoted_by_card_id: string | null; updated_at: Date }
 
-export async function createAgent(q: Queryable, a: { companyId: string; roleKey: string; displayName: string; isTemporary?: boolean }): Promise<AgentRow> {
+export const AGENT_ROLE_RE = /^[a-z][a-z0-9_]{1,40}$/;
+
+function checkLimit(v: number | null | undefined) {
+  if (v !== undefined && v !== null && (!Number.isSafeInteger(v) || v < 0)) throw new DomainError('validation', 422, { field: 'monthlyLimitMinor' });
+}
+
+export async function createAgent(q: Queryable, a: { companyId: string; roleKey: string; displayName: string; isTemporary?: boolean; description?: string | null; monthlyLimitMinor?: number | null }): Promise<AgentRow> {
   await getCompany(q, a.companyId);
-  if (!/^[a-z][a-z0-9_]{1,40}$/.test(a.roleKey ?? '')) throw new DomainError('agent.invalid_role', 422, { roleKey: a.roleKey });
-  return (await guarded(one<AgentRow>(q, `INSERT INTO agents(company_id, role_key, display_name, is_temporary) VALUES ($1,$2,$3,$4) RETURNING *`,
-    [a.companyId, a.roleKey, a.displayName, a.isTemporary ?? false])))!;
+  if (!AGENT_ROLE_RE.test(a.roleKey ?? '')) throw new DomainError('agent.invalid_role', 422, { roleKey: a.roleKey });
+  checkLimit(a.monthlyLimitMinor);
+  return (await guarded(one<AgentRow>(q, `INSERT INTO agents(company_id, role_key, display_name, is_temporary, description, monthly_limit_minor) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+    [a.companyId, a.roleKey, a.displayName, a.isTemporary ?? false, a.description ?? null, a.monthlyLimitMinor ?? null])))!;
 }
 
 export const listAgents = (q: Queryable, companyId?: string) =>
@@ -23,11 +30,21 @@ export async function getAgent(q: Queryable, id: string): Promise<AgentRow> {
   return r;
 }
 
-export async function updateAgent(q: Queryable, id: string, p: { status?: AgentRow['status']; execAgentId?: string }): Promise<AgentRow> {
+export async function updateAgent(q: Queryable, id: string, p: {
+  status?: AgentRow['status']; execAgentId?: string; displayName?: string; roleKey?: string; description?: string | null; monthlyLimitMinor?: number | null;
+}): Promise<AgentRow> {
   const cur = await getAgent(q, id);
   if (cur.status === 'terminated' && p.status && p.status !== 'terminated') throw new DomainError('agent.terminated', 409, { id });
-  return (await guarded(one<AgentRow>(q, 'UPDATE agents SET status = coalesce($2, status), exec_agent_id = coalesce($3, exec_agent_id) WHERE id = $1 RETURNING *',
-    [id, p.status ?? null, p.execAgentId ?? null])))!;
+  if (p.roleKey !== undefined && !AGENT_ROLE_RE.test(p.roleKey)) throw new DomainError('agent.invalid_role', 422, { roleKey: p.roleKey });
+  if (p.displayName !== undefined && !p.displayName.trim()) throw new DomainError('validation', 422, { field: 'displayName' });
+  checkLimit(p.monthlyLimitMinor);
+  return (await guarded(one<AgentRow>(q, `UPDATE agents SET status = coalesce($2, status), exec_agent_id = coalesce($3, exec_agent_id),
+      display_name = coalesce($4, display_name), role_key = coalesce($5, role_key),
+      description = CASE WHEN $6::boolean THEN $7 ELSE description END,
+      monthly_limit_minor = CASE WHEN $8::boolean THEN $9 ELSE monthly_limit_minor END
+      WHERE id = $1 RETURNING *`,
+    [id, p.status ?? null, p.execAgentId ?? null, p.displayName ?? null, p.roleKey ?? null,
+      p.description !== undefined, p.description ?? null, p.monthlyLimitMinor !== undefined, p.monthlyLimitMinor ?? null])))!;
 }
 
 /** Assignment per company × action class; created on first use at L1. */

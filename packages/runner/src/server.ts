@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
 import type { RunExecutor } from './executor';
 import type { RunnerStore } from './store';
+import { WorkspaceReadError, listWorkspaceTree, readWorkspaceTextFile } from './tools';
 
 export interface RunnerServerDeps {
   store: RunnerStore;
@@ -306,6 +307,28 @@ export function createRunnerApp(deps: RunnerServerDeps): Hono {
 
     return c.json(resBody, 202);
   };
+
+  // ── Read-only company workspace (artifacts) for the Uprava UI ──
+  app.get('/api/companies/:cid/workspace/tree', (c) => {
+    const cid = c.req.param('cid');
+    if (!store.getCompany(cid)) return c.json({ error: 'company not found' }, 404);
+    const shared = store.ensureCompanySharedDir(cid);
+    const { items, truncated } = listWorkspaceTree(shared);
+    return c.json({ companyId: cid, items, truncated });
+  });
+
+  app.get('/api/companies/:cid/workspace/file', (c) => {
+    const cid = c.req.param('cid');
+    if (!store.getCompany(cid)) return c.json({ error: 'company not found' }, 404);
+    const shared = store.ensureCompanySharedDir(cid);
+    try {
+      const f = readWorkspaceTextFile(shared, c.req.query('path'));
+      return c.json({ companyId: cid, ...f });
+    } catch (e) {
+      if (e instanceof WorkspaceReadError) return c.json({ error: e.message }, e.status);
+      throw e;
+    }
+  });
 
   app.post('/api/agents/:id/wakeup', (c) => startRunForAgent(c, c.req.param('id')));
 

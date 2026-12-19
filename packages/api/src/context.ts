@@ -46,6 +46,8 @@ export interface Deps {
   sealKey?: Buffer;
   /** LLM subscription runtime: injectable fetch (tests), runner bearer for the internal proxy, client versions. */
   llm?: import('./llm-subscriptions').LlmRuntime;
+  /** Runner HTTP endpoint for read-only workspace (artifact) access: PAPERCLIP_URL / RUNNER_URL + runner bearer. */
+  runner?: { baseUrl?: string; token?: string; fetch?: typeof fetch; timeoutMs?: number };
 }
 
 export interface Actor {

@@ -31,6 +31,8 @@ const llmEnabled = Boolean(env.RUNNER_LLM_API_KEY?.trim());
 // Uprava internal LLM proxy: subscription providers (Codex / Grok) are called through the core, secrets never reach the runner.
 const upravaApiUrl = env.RUNNER_UPRAVA_API_URL?.trim() || env.UPRAVA_API_URL?.trim();
 const llmProxy = upravaApiUrl && apiToken ? { baseUrl: upravaApiUrl, token: apiToken, always: env.RUNNER_LLM_VIA_UPRAVA === '1' } : undefined;
+// Internal company API (team / tasks / handoffs) and run cost callbacks use the same Uprava URL and runner bearer.
+const internalApi = upravaApiUrl && apiToken ? { baseUrl: upravaApiUrl, token: apiToken } : undefined;
 const executor = createLlmExecutor(
   {
     baseUrl: env.RUNNER_LLM_BASE_URL ?? 'https://api.openai.com/v1',
@@ -41,6 +43,7 @@ const executor = createLlmExecutor(
     proxy: llmProxy,
     outputUsdPer1M: env.RUNNER_LLM_OUTPUT_USD_PER_1M ? Number(env.RUNNER_LLM_OUTPUT_USD_PER_1M) : undefined,
     maxSteps: env.RUNNER_LLM_MAX_STEPS ? Number(env.RUNNER_LLM_MAX_STEPS) : 12,
+    internalApi,
     sandboxImage: env.RUNNER_SANDBOX_IMAGE ?? 'node:24-bookworm-slim',
   },
   {
@@ -68,6 +71,7 @@ serve({ fetch: app.fetch, hostname: host, port }, () => {
     defaultDailyBudgetCents,
     llmEnabled,
     llmProxyEnabled: Boolean(llmProxy),
+    internalApiEnabled: Boolean(internalApi),
     llmModel: llmEnabled ? (env.RUNNER_LLM_MODEL ?? 'gpt-4o-mini') : null,
   }));
 });

@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import { BarsChart } from '../components/Chart';
+import { CompanyLink } from '../components/EntityNav';
 import { ErrorBanner, Loading, PageHead, StatusBadge, isOwnerRole, useAction, useApp, useLoad } from '../ui';
 
 export function Switches() {
@@ -70,7 +71,7 @@ export function Overview() {
       </VStack></Card>
       <Card padding={5}><VStack gap={3}><HStack hAlign="between" vAlign="center"><Heading level={3}>{t('ui.overview.companies')}</Heading><Button label={t('ui.common.open')} size="sm" variant="ghost" onClick={() => nav('companies')} /></HStack>
         {companies.data?.items.map((c) => <HStack key={c.id} hAlign="between" vAlign="center">
-          <VStack gap={0}><Text type="label">{c.name}</Text><Text type="supporting">{c.slug} · {t(`ui.company_role.${c.role}`)}</Text></VStack>
+          <VStack gap={0}><CompanyLink id={c.id} name={c.name} /><Text type="supporting">{c.slug} · {t(`ui.company_role.${c.role}`)}</Text></VStack>
           <Text type="label">{money(subs.find((s) => s.company_id === c.id)?.balance_minor ?? 0)}</Text>
         </HStack>)}
       </VStack></Card>

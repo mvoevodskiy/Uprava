@@ -73,7 +73,10 @@ describe('soft pause / resume of an agent', () => {
 });
 
 describe('treasury LLM costs', () => {
-  it('owner, accountant and director see per-company breakdown and totals; auditor is refused', async () => {
+  it('owner, accountant, director and auditor see per-company breakdown and totals (from cost_attributions after backfill)', async () => {
+    const bf = await h.call('POST', '/api/v1/treasury/llm-costs/backfill', { token: owner, body: {} });
+    expect(bf.status).toBe(200);
+    expect(bf.json.inserted).toBeGreaterThan(0);
     for (const tok of [owner, tokens.accountant]) {
       const r = await h.call('GET', '/api/v1/treasury/llm-costs', { token: tok });
       expect(r.status).toBe(200);
@@ -88,6 +91,8 @@ describe('treasury LLM costs', () => {
     const d = await h.call('GET', '/api/v1/treasury/llm-costs', { token: tokens.directorA });
     expect(d.status).toBe(200);
     expect(d.json.items.every((x: any) => x.companyId === companyA)).toBe(true);
-    expect((await h.call('GET', '/api/v1/treasury/llm-costs', { token: tokens.auditorA })).status).toBe(403);
+    const au = await h.call('GET', '/api/v1/treasury/llm-costs', { token: tokens.auditorA });
+    expect(au.status).toBe(200);
+    expect(au.json.items.every((x: any) => x.companyId === companyA)).toBe(true);
   });
 });
