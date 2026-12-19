@@ -78,5 +78,11 @@
 		respond 404
 	}
 
+	# procedure-kit (Procedures Online) dev publication under /procedures/ — strips the prefix.
+	redir /procedures /procedures/ 308
+	handle_path /procedures/* {
+		reverse_proxy procedure-kit:3000
+	}
+
 	import uprava_app
 }

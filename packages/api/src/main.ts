@@ -9,7 +9,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { serve } from '@hono/node-server';
 import { I18n, MockTBankAdapter } from '@uprava/core';
-import { bootstrapHolding, createObserver, createPgDb, createPgliteDb, migrate, seedBaseDictionaries, one } from '@uprava/db';
+import { bootstrapHolding, createObserver, createPgDb, createPgliteDb, migrate, seedBaseDictionaries, ensureSkillLibrary, one } from '@uprava/db';
 import { MockExecutionAdapter, PaperclipExecutionAdapter, type ExecutionPort } from '@uprava/execution-port';
 import { createOpaEvaluator } from '@uprava/opa';
 import ru from '../../core/locales/ru.json' with { type: 'json' };
@@ -54,6 +54,8 @@ const { holdingId, ownerId } = await bootstrapHolding(db, {
   ownerTelegramId: env.UPRAVA_OWNER_TG_ID ? Number(env.UPRAVA_OWNER_TG_ID) : undefined, ownerPassword, ownerTotpSecretRef: 'totp:owner',
 });
 await db.tx((q) => seedBaseDictionaries(q, { ru, en }, ownerId));
+// Built-in reusable audit skills (QA, business analysis, technical audit, information security) as holding-wide skills.
+await ensureSkillLibrary(db).then((keys) => { if (keys.length) logEvent('info', 'skill_library', { installed: keys }); }).catch((e) => logEvent('warn', 'skill_library', { error: e instanceof Error ? e.message : String(e) }));
 // one instance each: the mock execution store and mock T-Bank must survive between the seed app and the server app
 // UPRAVA_EXEC_ADAPTER=paperclip → real Paperclip (decision 2026-12-12). The board key comes from the secret store by
 // reference (PAPERCLIP_API_TOKEN_REF); the env var PAPERCLIP_API_TOKEN only seeds that store and is never logged.

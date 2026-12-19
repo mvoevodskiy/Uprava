@@ -41,7 +41,8 @@ const authorKind = (a: Actor) => (a.kind === 'owner' ? 'owner' : a.kind === 'age
 function visibleToActor(a: Actor, companyId: string | null, targets: string[]): boolean {
   if (a.kind === 'owner' || !a.readable) return true;
   if (companyId) return a.readable.includes(companyId);
-  return targets.some((c) => a.readable!.includes(c)) || targets.length === 0;
+  // Holding-wide skills apply to every company of the holding.
+  return true;
 }
 
 export function registerSkillRoutes(app: Hono<Env>, deps: Deps): void {
@@ -53,6 +54,7 @@ export function registerSkillRoutes(app: Hono<Env>, deps: Deps): void {
     const role = c.req.query('role') || undefined;
     if (companyId && !/^[0-9a-f-]{36}$/i.test(companyId)) throw new DomainError('validation', 422, { field: 'companyId' });
     if (companyId) canRead(a, companyId);
+    await D.ensureSkillLibrary(db).catch(() => []);
     const docs = await D.listRoleDocuments(db, { companyId, role });
     const items = [];
     for (const d of docs) {

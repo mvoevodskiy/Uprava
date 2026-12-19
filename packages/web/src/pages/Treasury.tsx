@@ -10,6 +10,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { api } from '../api';
+import { fmtRub, llmRubEstimate } from './Companies';
 import { useI18n } from '../i18n';
 import { ErrorBanner, PageHead, StatusBadge, canBank, isOwnerRole, roleOf, seesHolding, useAction, useApp, useLoad, useFmtDate } from '../ui';
 
@@ -121,19 +122,22 @@ function PayoutCard({ ledger, elig, onCheck, busy, fmtDate }: { ledger: any[]; e
 function LlmCostsCard({ data, error }: { data?: { items: any[]; total: any }; error: any }) {
   const { t } = useI18n();
   const num = (v: unknown) => Number(v ?? 0).toLocaleString('ru-RU');
+  // Ruble estimate by the grok-4.7 tariff (8,34 ₽ / 1M input and 25,01 ₽ / 1M output tokens), shown next to USD.
+  const rub = (x: any) => t('ui.treasury.llm_rub', { rub: fmtRub(llmRubEstimate(x)) });
   const usd = (micros: unknown) => t('ui.treasury.llm_usd', { usd: (Number(micros ?? 0) / 1_000_000).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) });
   const items = data?.items ?? [];
   const rows = data && items.length > 0 ? [...items, { ...(data.total ?? {}), companyId: '__total__', companyName: t('ui.treasury.llm_total'), isTotal: true }] : items;
   return <Card padding={5} data-testid="treasury-llm-costs"><VStack gap={3}>
     <Heading level={3}>{t('ui.treasury.llm_title')}</Heading>
     <Text type="supporting">{t('ui.treasury.llm_hint')}</Text>
+    <Text type="supporting">{t('ui.treasury.llm_rub_hint')}</Text>
     <ErrorBanner error={error} />
     {data && items.length === 0 ? <Text type="supporting">{t('ui.treasury.llm_empty')}</Text> : <Table idKey="companyId" data={rows} columns={[
       { key: 'c', header: t('ui.treasury.llm_company'), width: proportional(1.6), renderCell: (x: any) => x.isTotal ? <Text type="label">{x.companyName}</Text> : <Text type="body">{x.companyName || '—'}</Text> },
       { key: 'r', header: t('ui.treasury.llm_runs'), width: pixel(110), align: 'end', renderCell: (x: any) => <Text type={x.isTotal ? 'label' : 'body'}>{num(x.runs)}</Text> },
       { key: 'i', header: t('ui.treasury.llm_in'), width: pixel(160), align: 'end', renderCell: (x: any) => <Text type={x.isTotal ? 'label' : 'body'}>{num(x.inputTokens)}</Text> },
       { key: 'o', header: t('ui.treasury.llm_out'), width: pixel(160), align: 'end', renderCell: (x: any) => <Text type={x.isTotal ? 'label' : 'body'}>{num(x.outputTokens)}</Text> },
-      { key: 'u', header: t('ui.treasury.llm_cost'), width: pixel(180), align: 'end', renderCell: (x: any) => <Text type={x.isTotal ? 'label' : 'body'}>{usd(x.usdMicros)}</Text> },
+      { key: 'u', header: t('ui.treasury.llm_cost'), width: pixel(180), align: 'end', renderCell: (x: any) => <VStack gap={0} hAlign="end"><Text type={x.isTotal ? 'label' : 'body'}>{usd(x.usdMicros)}</Text><Text type="supporting" data-testid={`llm-rub-${x.companyId}`}>≈ {rub(x)}</Text></VStack> },
     ]} />}
   </VStack></Card>;
 }

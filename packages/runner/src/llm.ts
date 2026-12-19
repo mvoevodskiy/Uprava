@@ -27,10 +27,12 @@ export interface LlmConfig {
   timeoutMs?: number;
   /** Timeout of one HTTP request to the LLM gateway in ms (default 180_000), always capped by the remaining run wall-clock. */
   perRequestTimeoutMs?: number;
-  /** Pause between retries of transient gateway failures (502/503/504, network errors) in ms (default 2_500). */
+  /** Base pause before the first retry of transient gateway failures (500/502/503/504, network errors) in ms (default 2_500); grows exponentially. */
   retryDelayMs?: number;
   /** Retries per LLM call on transient gateway failures (default 2, range 0..2). */
   transientRetries?: number;
+  /** Old tool results (read_file / run_command / ...) from previous steps longer than this are compacted in the multi-turn context (default 4_000 chars). */
+  toolResultCompactChars?: number;
   /** Maximum tool-calling loop steps per run (default 12, range 1..50). */
   maxSteps?: number;
   /** Docker image for run_command sandbox tool (default node:24-bookworm-slim). */
@@ -114,7 +116,38 @@ export interface LlmToolCall {
   function: { name: string; arguments: string };
 }
 
-export interface LlmChatMessage {
+export const DEFAULT_TOOL_RESULT_COMPACT_CHARS = 4_000;
+const COMPACT_MARK = '\n… [результат инструмента сокращён: ';
+
+/**
+ * Context compaction for the multi-turn tool loop: tool results from previous steps (all tool messages except
+ * those of the latest assistant turn with tool calls) that exceed `maxChars` are shortened to their beginning
+ * and end, so the context sent to the LLM gateway does not keep growing with large read_file / run_command outputs.
+ * The latest tool results stay intact. Returns the number of compacted messages.
+ */
+export function compactOldToolResults(messages: LlmChatMessage[], maxChars = DEFAULT_TOOL_RESULT_COMPACT_CHARS): number {
+  let lastAssistantTools = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role === 'assistant' && m.tool_calls && m.tool_calls.length > 0) { lastAssistantTools = i; break; }
+  }
+  if (lastAssistantTools < 0) return 0;
+  let compacted = 0;
+  const limit = Math.max(500, Math.floor(maxChars));
+  for (let i = 0; i < lastAssistantTools; i++) {
+    const m = messages[i]!;
+    if (m.role !== 'tool' || typeof m.content !== 'string') continue;
+    if (m.content.length <= limit || m.content.includes(COMPACT_MARK)) continue;
+    const head = Math.floor(limit * 0.75);
+    const tail = Math.max(0, limit - head - 200);
+    const removed = m.content.length - head - tail;
+    m.content = m.content.slice(0, head) + COMPACT_MARK + `${removed} символов пропущено]` + (tail > 0 ? '\n' + m.content.slice(-tail) : '');
+    compacted++;
+  }
+  return compacted;
+}
+
+interface LlmChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string | null;
   tool_calls?: LlmToolCall[];
@@ -320,12 +353,17 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
       });
 
       type LlmTurn = Awaited<ReturnType<typeof callLlmOnce>>;
-      /** One LLM call with retries on transient gateway failures (502/503/504, network drops, single-request timeout). */
+      const compactChars = Math.max(500, Math.floor(cfg.toolResultCompactChars ?? DEFAULT_TOOL_RESULT_COMPACT_CHARS));
+      /** One LLM call with retries on transient gateway failures (500/502/503/504, network drops, single-request timeout). */
       const callLlm = async (
         messages: LlmChatMessage[],
         optsCall: { withTools: boolean; toolChoice?: 'auto' | 'none' },
       ): Promise<LlmTurn> => {
         let retries = 0;
+        const compacted = compactOldToolResults(messages, compactChars);
+        if (compacted > 0) {
+          cb.onEvent('context_compacted', `Compacted ${compacted} old tool result(s) longer than ${compactChars} chars`, { compacted, limitChars: compactChars });
+        }
         for (;;) {
           let turn: LlmTurn | undefined;
           let failure: unknown;
@@ -334,7 +372,8 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
           try {
             turn = await callLlmOnce(messages, optsCall);
             const toolRejection = useProxy && turn.status === 502 && (turn.upstreamStatus === 400 || /tool/i.test(turn.detail ?? ''));
-            if ((turn.status === 502 || turn.status === 503 || turn.status === 504) && !toolRejection) {
+            // HTTP 500 from the gateway (e.g. lowrouter.ru «Внутренняя ошибка») is treated as transient as well.
+            if ((turn.status === 500 || turn.status === 502 || turn.status === 503 || turn.status === 504) && !toolRejection) {
               transient = true;
               reason = `HTTP ${turn.status}`;
             }
@@ -349,17 +388,19 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
             throw failure;
           }
           // Retry only while enough wall-clock time remains for the pause and another attempt.
+          // Exponential backoff: base, 2×base, 4×base, ... capped at 8×base.
+          const delayMs = retryDelayMs * Math.min(8, 2 ** retries);
           const remaining = timeoutMs - (Date.now() - startedAt);
-          if (remaining <= retryDelayMs + 1_000) {
+          if (remaining <= delayMs + 1_000) {
             if (turn) return turn;
             throw failure;
           }
           retries++;
-          cb.onEvent('llm_retry', `Transient LLM gateway failure (${reason}); retry ${retries}/${maxTransientRetries} in ${Math.round(retryDelayMs / 100) / 10}s`, {
+          cb.onEvent('llm_retry', `Transient LLM gateway failure (${reason}); retry ${retries}/${maxTransientRetries} in ${Math.round(delayMs / 100) / 10}s`, {
             step: retries,
             reason,
           });
-          await sleepUnlessStopped(retryDelayMs);
+          await sleepUnlessStopped(delayMs);
           if (entry.cancelled || entry.timedOut) {
             if (turn && !entry.cancelled && !entry.timedOut) return turn;
             throw failure ?? new Error(entry.cancelled ? 'cancelled by kill switch' : 'wall-clock timeout');

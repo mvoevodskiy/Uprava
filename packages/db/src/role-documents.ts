@@ -165,7 +165,9 @@ export async function setAgentSkillVersion(q: Queryable, agentId: string, versio
   if (agent.status === 'terminated') throw new DomainError('agent.terminated', 409, { id: agentId });
   const v = await getRoleDocumentVersion(q, versionId);
   if (v.status !== 'accepted') throw new DomainError('skill.version_not_accepted', 409, { status: v.status });
-  if (!v.target_companies.includes(agent.company_id)) throw new DomainError('skill.company_mismatch', 422, { agentCompanyId: agent.company_id });
+  // Holding-wide skills (document company_id IS NULL, e.g. the built-in audit library) are available to every company,
+  // including companies created after the version was compiled.
+  if (v.doc_company_id !== null && !v.target_companies.includes(agent.company_id)) throw new DomainError('skill.company_mismatch', 422, { agentCompanyId: agent.company_id });
   await q.query('UPDATE agents SET active_skill_version_id = $2, active_skill_deployed_at = now() WHERE id = $1', [agentId, versionId]);
   return (await getAgentActiveSkill(q, agentId))!;
 }

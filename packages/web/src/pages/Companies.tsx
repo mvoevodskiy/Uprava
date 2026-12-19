@@ -44,6 +44,11 @@ function CompanyList({ companies }: { companies: ReturnType<typeof useLoad<{ ite
   const [archiveAsk, setArchiveAsk] = useState<string | null>(null);
   const act = useAction();
   const bal = useLoad<{ items: any[] }>('treasury/balances');
+  // Card metrics: agents, initiative progress and AI spend per company (AI spend only for roles that may read it).
+  const agentsAll = useLoad<{ items: any[] }>('agents');
+  const inisAll = useLoad<{ items: any[] }>('initiatives');
+  const seesLlmCosts = ['owner', 'accountant', 'director'].includes(roleOf(me));
+  const llmCosts = useLoad<{ items: any[] }>(seesLlmCosts ? 'treasury/llm-costs' : null);
   const archivedList = useLoad<{ items: any[] }>(showArchived ? 'companies?includeArchived=true' : null, [showArchived]);
   const reload = () => { companies.reload(); if (showArchived) archivedList.reload(); };
   const items: any[] = showArchived ? (archivedList.data?.items ?? []) : (companies.data?.items ?? []);
@@ -81,6 +86,7 @@ function CompanyList({ companies }: { companies: ReturnType<typeof useLoad<{ ite
       <HStack hAlign="between" vAlign="center"><Heading level={3}>{c.name}</Heading><HStack gap={1}><Badge label={t(`ui.company_role.${c.role}`)} />{c.archived_at && <Badge label={t('ui.companies.archived')} variant="warning" />}</HStack></HStack>
       <Text type="code" color="secondary">{c.slug}</Text>
       <Text type="supporting">{t('ui.companies.subaccount')}: {money(bal.data?.items.find((b) => b.company_id === c.id)?.balance_minor ?? 0)}</Text>
+      <CompanyMetrics c={c} agents={agentsAll.data?.items} initiatives={inisAll.data?.items} llm={seesLlmCosts ? llmCosts.data?.items : undefined} showLlm={seesLlmCosts} />
       {manage && edit?.id === c.id && <VStack gap={2}>
         <TextInput label={t('ui.companies.name')} value={edit!.name} onChange={(v) => setEdit({ id: c.id, name: v })} htmlName={`company-name-${c.id}`} onEnter={() => { if (edit!.name.trim()) void saveName(); }} />
         <HStack gap={2} hAlign="end"><Button label={t('ui.common.cancel')} size="sm" variant="ghost" onClick={() => setEdit(null)} /><Button label={t('ui.common.save')} size="sm" variant="primary" isDisabled={!edit!.name.trim()} isLoading={act.busy} onClick={() => void saveName()} data-testid={`save-company-${c.id}`} /></HStack>
@@ -96,6 +102,34 @@ function CompanyList({ companies }: { companies: ReturnType<typeof useLoad<{ ite
     </VStack></Card>)}</Grid>
     {companies.loading && <Loading />}
     {showArchived && <ErrorBanner error={archivedList.error} />}
+  </VStack>;
+}
+
+/** Ruble tariff of grok-4.7 used for the AI spend estimate: ₽ per 1M input / output tokens. */
+export const GROK47_RUB_PER_1M = { input: 8.34, output: 25.01 };
+export function llmRubEstimate(x: { inputTokens?: unknown; outputTokens?: unknown } | undefined): number {
+  return (Number(x?.inputTokens ?? 0) * GROK47_RUB_PER_1M.input + Number(x?.outputTokens ?? 0) * GROK47_RUB_PER_1M.output) / 1_000_000;
+}
+export function fmtRub(v: number): string {
+  return v.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: v > 0 && v < 0.01 ? 4 : 2 });
+}
+
+/** Agents count, initiative progress and budget / AI spend on a company card. */
+function CompanyMetrics({ c, agents, initiatives, llm, showLlm }: { c: any; agents?: any[]; initiatives?: any[]; llm?: any[]; showLlm: boolean }) {
+  const { t, money } = useI18n();
+  const mine = (agents ?? []).filter((a) => a.company_id === c.id);
+  const active = mine.filter((a) => (a.status ?? 'active') === 'active').length;
+  const inis = (initiatives ?? []).filter((i) => i.company_id === c.id && i.status !== 'cancelled');
+  const done = inis.filter((i) => i.status === 'done').length;
+  const pct = inis.length ? Math.round((done / inis.length) * 100) : 0;
+  const spend = (llm ?? []).find((x) => x.companyId === c.id);
+  const budget = Number(c.monthly_budget_minor ?? 0);
+  return <VStack gap={1} data-testid={`company-metrics-${c.id}`} className="company-metrics">
+    <Text type="supporting" data-testid={`company-agents-${c.id}`}>{t('ui.companies.card_agents', { count: mine.length, active })}</Text>
+    <Text type="supporting" data-testid={`company-progress-${c.id}`}>{inis.length ? t('ui.companies.card_progress', { done, total: inis.length, pct }) : t('ui.companies.card_progress_none')}</Text>
+    {inis.length > 0 && <div className="company-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><div style={{ width: `${pct}%` }} /></div>}
+    <Text type="supporting">{t('ui.companies.card_budget', { budget: money(budget) })}</Text>
+    {showLlm && <Text type="supporting" data-testid={`company-llm-${c.id}`}>{t('ui.companies.card_llm_spend', { rub: fmtRub(llmRubEstimate(spend)), runs: Number(spend?.runs ?? 0) })}</Text>}
   </VStack>;
 }
 
@@ -267,6 +301,7 @@ function Agents({ companies }: { companies: any[] }) {
   const manage = canManage(me);
   const agents = useLoad<{ items: any[] }>('agents');
   const [f, setF] = useState({ companyId: '', roleKey: '', displayName: '' });
+  const [companyFilter, setCompanyFilter] = useState('');
   const [panel, setPanel] = useState<{ id: string; kind: 'providers' | 'kill' } | null>(null);
   const [runsFor, setRunsFor] = useState<string | null>(null);
   const runs = useLoad<{ items: any[] }>(runsFor ? 'runs' : null, [runsFor]);
@@ -277,6 +312,7 @@ function Agents({ companies }: { companies: any[] }) {
   const act = useAction();
   const coName = (id: string) => companies.find((c) => c.id === id)?.name ?? '—';
   const sel = (agents.data?.items ?? []).find((a) => a.id === panel?.id);
+  const agentRows: any[] = (agents.data?.items ?? []).filter((a) => !companyFilter || a.company_id === companyFilter);
   const kill = () => act.run(async () => {
     if (!sel) return;
     const r = await api('POST', `agents/${sel.id}/kill`, { mode: killMode, ...(killReason.trim() ? { reason: killReason.trim() } : {}) });
@@ -285,7 +321,11 @@ function Agents({ companies }: { companies: any[] }) {
   return <VStack gap={4}>
     {killed && <Banner status="warning" title={t('ui.agents.kill_done', { name: killed.name, status: t('ui.agent_status.' + killed.status), count: killed.revokedTokens })} />}
     <ErrorBanner error={act.error} />
-    {agents.loading ? <Loading /> : <Card padding={0}><Table idKey="id" data={agents.data?.items ?? []} columns={[
+    <HStack gap={3} vAlign="end" wrap="wrap">
+      <Selector label={t('ui.common.company')} value={companyFilter} onChange={(v: string) => setCompanyFilter(v)} options={[{ value: '', label: t('ui.agents.all_companies') }, ...companies.map((c) => ({ value: c.id, label: c.name }))]} data-testid="agents-company-filter" />
+      {agents.data && <Text type="supporting" data-testid="agents-filter-count">{t('ui.agents.filter_count', { count: agentRows.length })}</Text>}
+    </HStack>
+    {agents.loading ? <Loading /> : agentRows.length === 0 ? <Text type="supporting">{t('ui.agents.filter_empty')}</Text> : <Card padding={0}><Table idKey="id" data={agentRows} columns={[
       { key: 'n', header: t('ui.agents.name'), width: proportional(1.4), renderCell: (a: any) => <Text type="label">{a.display_name}</Text> },
       { key: 'r', header: t('ui.agents.role'), width: proportional(1), renderCell: (a: any) => <Text type="code">{a.role_key}</Text> },
       { key: 'c', header: t('ui.common.company'), width: proportional(1), renderCell: (a: any) => <Text type="body">{coName(a.company_id)}</Text> },
