@@ -1,6 +1,7 @@
 /** Treasury: double-entry ledger, invoices, idempotent T-Bank webhooks, owner payout eligibility (Δ9). */
 import { ownerShareMinor, type PaymentProvider } from '@uprava/core';
 import { json, one, type Queryable } from './client';
+import { computeLlmCostWithSnapshot, getEffectiveFxRate, resolveModelTariff, type LlmCallStatus } from './kassa';
 import { DomainError, guarded, mapPgError } from './errors';
 import { getSetting } from './settings';
 
@@ -180,11 +181,20 @@ export interface NewCostAttribution {
   companyId: string;
   initiativeId?: string | null;
   agentId?: string | null;
+  taskId?: string | null;
+  providerId?: string | null;
   runId: string;
   model?: string | null;
   inputTokens: number;
+  cachedTokens?: number;
   outputTokens: number;
-  /** Explicit RUB amount in kopecks; otherwise computed from tokens with the default tariff. */
+  reasoningTokens?: number;
+  providerCostMinor?: number | null;
+  status?: LlmCallStatus;
+  httpStatus?: number | null;
+  durationMs?: number | null;
+  errorDetail?: string | null;
+  /** Explicit RUB amount in kopecks; otherwise computed from tokens with the resolved model tariff & FX rate. */
   rubMinor?: number;
   category?: 'model' | 'runner' | 'preview' | 'tool' | 'psp_fee' | 'subscription_estimate';
   isEstimate?: boolean;
@@ -196,16 +206,25 @@ export interface NewCostAttribution {
  */
 export async function insertCostAttribution(q: Queryable, c: NewCostAttribution): Promise<{ row: CostAttributionRow; inserted: boolean }> {
   const input = Math.max(0, Math.floor(Number(c.inputTokens) || 0));
+  const cached = Math.min(input, Math.max(0, Math.floor(Number(c.cachedTokens) || 0)));
   const output = Math.max(0, Math.floor(Number(c.outputTokens) || 0));
-  const rub = c.rubMinor !== undefined ? Math.max(0, Math.round(c.rubMinor)) : llmCostRubMinor(input, output);
+  const reasoning = Math.max(0, Math.floor(Number(c.reasoningTokens) || 0));
+  const [tariff, fx] = await Promise.all([resolveModelTariff(q, c.model), getEffectiveFxRate(q)]);
+  const calc = computeLlmCostWithSnapshot(
+    { inputTokens: input, cachedTokens: cached, outputTokens: output, reasoningTokens: reasoning, providerCostMinor: c.providerCostMinor ?? null },
+    tariff,
+    fx,
+  );
+  const rub = c.rubMinor !== undefined ? Math.max(0, Math.round(c.rubMinor)) : calc.rubMinor;
   const initiativeId = c.initiativeId ?? await primaryInitiativeId(q, c.companyId);
   const existing = await one<CostAttributionRow>(q, 'SELECT * FROM cost_attributions WHERE run_id = $1 OR exec_cost_event_id = $2 LIMIT 1', [c.runId, 'run:' + c.runId]);
   if (existing) return { row: existing, inserted: false };
   const row = await guarded(one<CostAttributionRow>(q, `INSERT INTO cost_attributions(initiative_id, company_id, category, exec_cost_event_id, source_amount_minor, source_currency,
-      rub_minor, is_estimate, agent_id, run_id, model, input_tokens, output_tokens)
-     VALUES ($1,$2,$3,$4,$5,'RUB',$5,$6,$7,$8,$9,$10,$11)
+      rub_minor, is_estimate, agent_id, run_id, model, input_tokens, output_tokens, cached_tokens, reasoning_tokens, status, task_id, provider_id, provider_cost_minor, pricing_snapshot, duration_ms, http_status, error_detail)
+     VALUES ($1,$2,$3,$4,$5,'RUB',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19,$20,$21)
      ON CONFLICT DO NOTHING RETURNING *`,
-  [initiativeId, c.companyId, c.category ?? 'model', 'run:' + c.runId, rub, c.isEstimate ?? true, c.agentId ?? null, c.runId, c.model ?? null, input, output]));
+  [initiativeId, c.companyId, c.category ?? 'model', 'run:' + c.runId, rub, c.isEstimate ?? calc.isEstimate, c.agentId ?? null, c.runId, c.model ?? null, input, output,
+    cached, reasoning, c.status ?? 'success', c.taskId ?? null, c.providerId ?? null, c.providerCostMinor ?? null, json(calc.pricingSnapshot), c.durationMs ?? null, c.httpStatus ?? null, c.errorDetail ?? null]));
   if (row) return { row, inserted: true };
   const again = (await one<CostAttributionRow>(q, 'SELECT * FROM cost_attributions WHERE run_id = $1 OR exec_cost_event_id = $2 LIMIT 1', [c.runId, 'run:' + c.runId]))!;
   return { row: again, inserted: false };

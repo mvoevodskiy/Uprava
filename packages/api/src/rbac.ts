@@ -46,6 +46,7 @@ const DIRECTOR: Rule[] = [
 const ACCOUNTANT: Rule[] = [
   m(['POST'], /^\/api\/v1\/bank\/(statement\/sync|imports|payments|payments\/[^/]+\/(send|refresh)|invoices|invoices\/[^/]+\/refresh|reconciliation\/run)$/),
   m(['POST'], /^\/api\/v1\/treasury\/(invoices|webhooks\/tbank\/simulate)$/),
+  m(['POST', 'PUT', 'DELETE'], /^\/api\/v1\/kassa\/(ledger|limits)(\/.*)?$/),
   m(['GET'], /^\/api\/v1\/bank\/(config|accounts|operations|payments(\/[^/]+)?|invoices|reconciliation\/status)$/),
   m(['GET'], /^\/api\/v1\/treasury\/payouts\/eligibility$/),
   m(['GET'], /^\/api\/v1\/(audit(\/verify)?|runs(\/[^/]+)?|settings\/history)$/),

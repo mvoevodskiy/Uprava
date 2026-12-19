@@ -276,7 +276,11 @@ export function registerTaskRoutes(app: Hono<Env>, deps: Deps): void {
     const runId = c.req.param('runId');
     const b = await body(c);
     const inputTokens = Math.max(0, Math.floor(num(b.inputTokens)));
+    const cachedTokens = Math.max(0, Math.floor(num(b.cachedTokens)));
     const outputTokens = Math.max(0, Math.floor(num(b.outputTokens)));
+    const reasoningTokens = Math.max(0, Math.floor(num(b.reasoningTokens)));
+    const runStatusRaw = optStr(b.status);
+    const callStatus: D.LlmCallStatus = runStatusRaw === 'failed' || runStatusRaw === 'cancelled' ? 'failed' : runStatusRaw === 'retry' ? 'retry' : 'success';
     const starts = await D.listAudit(db, { objectType: 'run', objectId: runId, limit: 20 });
     const start = starts.find((r) => r.action === 'run.start');
     let companyId = start?.company_id ?? null;
@@ -290,7 +294,9 @@ export function registerTaskRoutes(app: Hono<Env>, deps: Deps): void {
     if (!companyId) throw new DomainError('run.not_found', 404, { runId });
     if (agentId && !D.isUuid(agentId)) agentId = null;
     if (inputTokens + outputTokens <= 0) return c.json({ runId, recorded: false, reason: 'no_usage' });
-    const r = await D.insertCostAttribution(db, { companyId, agentId, initiativeId, runId, model: optStr(b.model) ?? null, inputTokens, outputTokens });
+    const taskIdRaw = typeof (start?.payload as { taskId?: unknown })?.taskId === 'string' ? (start!.payload as { taskId: string }).taskId : null;
+    const taskId = taskIdRaw && D.isUuid(taskIdRaw) ? taskIdRaw : null;
+    const r = await D.insertCostAttribution(db, { companyId, agentId, initiativeId, taskId, runId, model: optStr(b.model) ?? null, inputTokens, cachedTokens, outputTokens, reasoningTokens, status: callStatus });
     return c.json({
       runId, recorded: true, inserted: r.inserted, attributionId: r.row.id, companyId, agentId: r.row.agent_id, initiativeId: r.row.initiative_id,
       rubMinor: num(r.row.rub_minor), currency: 'RUB', inputTokens: num(r.row.input_tokens), outputTokens: num(r.row.output_tokens),

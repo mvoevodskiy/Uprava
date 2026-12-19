@@ -165,16 +165,72 @@ export function registerLlmSubscriptionRoutes(app: Hono<Env>, deps: Deps, now: (
     return { b, input: { messages, model: optStr(b.model) ?? null, maxTokens, ...(tools ? { tools } : {}), ...(toolChoice ? { toolChoice } : {}) } };
   };
 
+  const approxPromptTokens = (msgs: S.ChatMessage[]): number => {
+    const chars = msgs.reduce((sum, m) => sum + (typeof m.content === 'string' ? m.content.length : 0) + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0), 0);
+    return Math.max(1, Math.ceil(chars / 4));
+  };
+
+  const resolveCallContext = async (runId: string | null, execOrUuidAgentId: string | null) => {
+    let companyId: string | null = null;
+    let agentId: string | null = null;
+    let initiativeId: string | null = null;
+    let taskId: string | null = null;
+    if (runId) {
+      const starts = await D.listAudit(db, { objectType: 'run', objectId: runId, limit: 10 }).catch(() => []);
+      const start = starts.find((x) => x.action === 'run.start');
+      if (start) {
+        companyId = start.company_id ?? null;
+        const pl = start.payload as { agentId?: unknown; initiativeId?: unknown; taskId?: unknown } | null;
+        if (typeof pl?.agentId === 'string' && D.isUuid(pl.agentId)) agentId = pl.agentId;
+        if (typeof pl?.initiativeId === 'string' && D.isUuid(pl.initiativeId)) initiativeId = pl.initiativeId;
+        if (typeof pl?.taskId === 'string' && D.isUuid(pl.taskId)) taskId = pl.taskId;
+      }
+    }
+    if ((!agentId || !companyId) && execOrUuidAgentId) {
+      const ag = D.isUuid(execOrUuidAgentId)
+        ? await D.one<{ id: string; company_id: string }>(db, 'SELECT id, company_id FROM agents WHERE id = $1 LIMIT 1', [execOrUuidAgentId]).catch(() => undefined)
+        : await D.one<{ id: string; company_id: string }>(db, 'SELECT id, company_id FROM agents WHERE exec_agent_id = $1 LIMIT 1', [execOrUuidAgentId]).catch(() => undefined);
+      if (ag) {
+        agentId ??= ag.id;
+        companyId ??= ag.company_id;
+      }
+    }
+    return { companyId, agentId, initiativeId, taskId };
+  };
+
   app.post('/api/v1/llm/uprava/complete', async (c) => {
     const a = c.get('actor'); requireOwner(a);
     const { b, input } = await completionBody(c);
     const providerId = optStr(b.providerId);
     const p = providerId ? await D.getSubscriptionProvider(db, providerId) : await D.getUpravaDefaultProvider(db);
     if (!p) throw new DomainError('llm.no_uprava_default', 409, {});
-    const r = await S.completeWithProvider(deps, p.id, input, now());
-    await D.appendAudit(db, { actorKind: 'owner', actorId: a.id, action: 'llm_subscription.uprava_complete', objectType: 'model_provider', objectId: p.id, channel: a.channel,
-      payload: { providerType: r.providerType, model: r.model, inputTokens: r.usage.inputTokens, outputTokens: r.usage.outputTokens } });
-    return c.json(r);
+    const t0 = Date.now();
+    try {
+      const r = await S.completeWithProvider(deps, p.id, input, now());
+      const durationMs = Date.now() - t0;
+      await D.recordLlmCallEvent(db, {
+        providerId: p.id, model: r.model,
+        inputTokens: r.usage.inputTokens ?? approxPromptTokens(input.messages),
+        cachedTokens: r.usage.cachedTokens ?? 0,
+        outputTokens: r.usage.outputTokens ?? 0,
+        reasoningTokens: r.usage.reasoningTokens ?? 0,
+        providerCostMinor: r.usage.providerCostMinor ?? null,
+        status: 'success', httpStatus: 200, durationMs,
+      }).catch(() => undefined);
+      await D.appendAudit(db, { actorKind: 'owner', actorId: a.id, action: 'llm_subscription.uprava_complete', objectType: 'model_provider', objectId: p.id, channel: a.channel,
+        payload: { providerType: r.providerType, model: r.model, inputTokens: r.usage.inputTokens, cachedTokens: r.usage.cachedTokens ?? 0, outputTokens: r.usage.outputTokens, reasoningTokens: r.usage.reasoningTokens ?? 0 } });
+      return c.json(r);
+    } catch (err) {
+      const durationMs = Date.now() - t0;
+      const httpStatus = err instanceof DomainError ? err.status : 502;
+      const detail = err instanceof Error ? err.message : String(err);
+      await D.recordLlmCallEvent(db, {
+        providerId: p.id, model: input.model || p.model_name || '',
+        inputTokens: approxPromptTokens(input.messages), outputTokens: 0,
+        status: 'failed', httpStatus, durationMs, errorDetail: detail, estimatedFromTimeout: durationMs >= 30_000,
+      }).catch(() => undefined);
+      throw err;
+    }
   });
 
   // Internal proxy for @uprava/runner: authenticated by the shared runner bearer, not by a user session.
@@ -185,10 +241,42 @@ export function registerLlmSubscriptionRoutes(app: Hono<Env>, deps: Deps, now: (
     const ea = Buffer.from(expected); const ga = Buffer.from(got);
     if (!expected || !got || ea.length !== ga.length || !timingSafeEqual(ea, ga)) throw new DomainError('auth.unauthenticated', 401);
     const { b, input } = await completionBody(c);
-    const p = await S.resolveProviderForRunner(deps, { providerId: optStr(b.providerId), agentId: optStr(b.agentId) });
-    const r = await S.completeWithProvider(deps, p.id, input, now());
-    await D.appendAudit(db, { actorKind: 'system', actorId: 'runner', action: 'llm_subscription.runner_complete', objectType: 'model_provider', objectId: p.id,
-      payload: { providerType: r.providerType, model: r.model, agentId: optStr(b.agentId) ?? null, runId: optStr(b.runId) ?? null, inputTokens: r.usage.inputTokens, outputTokens: r.usage.outputTokens } });
-    return c.json(r);
+    const runId = optStr(b.runId) ?? null;
+    const rawAgentId = optStr(b.agentId) ?? null;
+    const p = await S.resolveProviderForRunner(deps, { providerId: optStr(b.providerId), agentId: rawAgentId ?? undefined });
+    const ctx = await resolveCallContext(runId, rawAgentId);
+    const t0 = Date.now();
+    try {
+      const r = await S.completeWithProvider(deps, p.id, input, now());
+      const durationMs = Date.now() - t0;
+      await D.recordLlmCallEvent(db, {
+        companyId: ctx.companyId, agentId: ctx.agentId, initiativeId: ctx.initiativeId, taskId: ctx.taskId,
+        runId, providerId: p.id, model: r.model,
+        inputTokens: r.usage.inputTokens ?? approxPromptTokens(input.messages),
+        cachedTokens: r.usage.cachedTokens ?? 0,
+        outputTokens: r.usage.outputTokens ?? 0,
+        reasoningTokens: r.usage.reasoningTokens ?? 0,
+        providerCostMinor: r.usage.providerCostMinor ?? null,
+        status: 'success', httpStatus: 200, durationMs,
+      }).catch(() => undefined);
+      await D.appendAudit(db, { actorKind: 'system', actorId: 'runner', action: 'llm_subscription.runner_complete', objectType: 'model_provider', objectId: p.id, companyId: ctx.companyId,
+        payload: { providerType: r.providerType, model: r.model, agentId: rawAgentId, runId, inputTokens: r.usage.inputTokens, cachedTokens: r.usage.cachedTokens ?? 0, outputTokens: r.usage.outputTokens, reasoningTokens: r.usage.reasoningTokens ?? 0 } });
+      return c.json(r);
+    } catch (err) {
+      const durationMs = Date.now() - t0;
+      const httpStatus = err instanceof DomainError ? err.status : 502;
+      const errDetail = err instanceof DomainError
+        ? String((err.details as { detail?: unknown; status?: unknown })?.detail ?? err.code)
+        : (err instanceof Error ? err.message : String(err));
+      // Record failed/timed-out attempt immediately so 502 disconnects & gateway timeouts are visible in Kassa.
+      const estIn = approxPromptTokens(input.messages);
+      await D.recordLlmCallEvent(db, {
+        companyId: ctx.companyId, agentId: ctx.agentId, initiativeId: ctx.initiativeId, taskId: ctx.taskId,
+        runId, providerId: p.id, model: input.model || p.model_name || '',
+        inputTokens: estIn, outputTokens: 0,
+        status: 'failed', httpStatus, durationMs, errorDetail: errDetail, estimatedFromTimeout: durationMs >= 30_000,
+      }).catch(() => undefined);
+      throw err;
+    }
   });
 }
