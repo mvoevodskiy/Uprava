@@ -1,12 +1,14 @@
 import { timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
 import type { RunExecutor } from './executor';
+import { RunnerLifecycle } from './lifecycle';
 import type { RunnerStore } from './store';
 import { WorkspaceReadError, listWorkspaceTree, readWorkspaceTextFile } from './tools';
 
 export interface RunnerServerDeps {
   store: RunnerStore;
   executor: RunExecutor;
+  lifecycle?: RunnerLifecycle;
   apiToken?: string;
 }
 
@@ -19,6 +21,7 @@ function tokenMatches(expected: string, actual: string): boolean {
 
 export function createRunnerApp(deps: RunnerServerDeps): Hono {
   const { store, executor, apiToken } = deps;
+  const lifecycle = deps.lifecycle ?? new RunnerLifecycle(store, executor);
   const app = new Hono();
 
   app.get('/api/health', (c) => c.json({ ok: true, status: 'ok', service: 'uprava-runner' }));
@@ -253,6 +256,7 @@ export function createRunnerApp(deps: RunnerServerDeps): Hono {
    * Hard budget gate: daily or monthly limit of the company or the agent -> 402 budget_exceeded, nothing starts.
    */
   const startRunForAgent = async (c: any, agentId: string, expectedCompanyId?: string) => {
+    if (lifecycle.isShuttingDown()) return c.json({ error: 'runner_shutting_down' }, 503);
     const agent = store.getAgent(agentId);
     if (!agent || (expectedCompanyId !== undefined && agent.companyId !== expectedCompanyId)) {
       return c.json({ error: 'agent not found' }, 404);
@@ -283,27 +287,7 @@ export function createRunnerApp(deps: RunnerServerDeps): Hono {
     const resBody = { run: { id: run.id, companyId: run.companyId, status: run.status }, deduplicated: false };
     if (key) store.setIdempotent(`wakeup:${key}`, 202, resBody);
 
-    executor.start(run, {
-      onStarted: () => {
-        store.setRunStatus(run.id, 'running');
-        store.appendEvent(run.id, 'started');
-      },
-      onEvent: (eventType, message, payload) => {
-        store.appendEvent(run.id, eventType, message, payload);
-      },
-      onFinished: (summary) => {
-        store.setRunStatus(run.id, 'succeeded');
-        store.appendEvent(run.id, 'succeeded', summary, { summary });
-      },
-      onFailed: (reason, retryable = false) => {
-        store.setRunStatus(run.id, 'failed');
-        store.appendEvent(run.id, 'failed', reason, { reason, retryable });
-      },
-      onCancelled: () => {
-        store.setRunStatus(run.id, 'cancelled');
-        store.appendEvent(run.id, 'cancelled', 'cancelled by controller');
-      },
-    });
+    lifecycle.dispatchRun(run);
 
     return c.json(resBody, 202);
   };

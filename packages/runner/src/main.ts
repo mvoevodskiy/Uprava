@@ -1,6 +1,7 @@
 import { serve } from '@hono/node-server';
 import { createDockerSandboxExecutor } from './executor';
 import { createLlmExecutor, parseRoleModels } from './llm';
+import { RunnerLifecycle } from './lifecycle';
 import { createRunnerApp } from './server';
 import { RunnerStore } from './store';
 
@@ -59,9 +60,12 @@ const executor = createLlmExecutor(
   },
 );
 
-const app = createRunnerApp({ store, executor, apiToken });
+const maxRecoveryAttempts = env.RUNNER_MAX_RECOVERY_ATTEMPTS ? Number(env.RUNNER_MAX_RECOVERY_ATTEMPTS) : 3;
+const drainTimeoutMs = env.RUNNER_SHUTDOWN_DRAIN_MS ? Number(env.RUNNER_SHUTDOWN_DRAIN_MS) : 15_000;
+const lifecycle = new RunnerLifecycle(store, executor, { maxRecoveryAttempts });
+const app = createRunnerApp({ store, executor, lifecycle, apiToken });
 
-serve({ fetch: app.fetch, hostname: host, port }, () => {
+const server = serve({ fetch: app.fetch, hostname: host, port }, () => {
   console.log(JSON.stringify({
     level: 'info',
     event: 'uprava_runner_started',
@@ -75,4 +79,26 @@ serve({ fetch: app.fetch, hostname: host, port }, () => {
     internalApiEnabled: Boolean(internalApi),
     llmModel: llmEnabled ? (env.RUNNER_LLM_MODEL ?? 'gpt-4o-mini') : null,
   }));
+  const recovery = lifecycle.recoverInterruptedRuns();
+  if (recovery.recovered.length > 0 || recovery.abandoned.length > 0) {
+    console.log(JSON.stringify({ level: 'info', event: 'uprava_runner_recovery', ...recovery }));
+  }
 });
+
+let stopping = false;
+for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(sig, () => {
+    if (stopping) return;
+    stopping = true;
+    console.log(JSON.stringify({ level: 'info', event: 'uprava_runner_shutdown_start', signal: sig, activeRuns: lifecycle.activeRunIds().length }));
+    const hardKill = setTimeout(() => process.exit(1), drainTimeoutMs + 5_000);
+    hardKill.unref();
+    void lifecycle.shutdown({
+      drainTimeoutMs,
+      onStopAccepting: () => new Promise<void>((resolve) => { server.close(() => resolve()); }),
+    }).then((report) => {
+      console.log(JSON.stringify({ level: 'info', event: 'uprava_runner_shutdown_complete', signal: sig, ...report }));
+      process.exit(0);
+    });
+  });
+}

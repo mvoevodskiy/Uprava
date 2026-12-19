@@ -70,6 +70,7 @@ export interface RunnerRun {
   createdAt: string;
   updatedAt: string;
   events: RunnerEvent[];
+  recoveryAttempts?: number;
 }
 
 interface PersistedState {
@@ -494,6 +495,30 @@ export class RunnerStore {
 
   getRun(runId: string): RunnerRun | undefined {
     return this.state.runs[runId];
+  }
+
+  listInterruptedRuns(): RunnerRun[] {
+    return Object.values(this.state.runs).filter(
+      (r) => r.status === 'queued' || r.status === 'running',
+    );
+  }
+
+  incrementRecoveryAttempts(runId: string): number {
+    const r = this.state.runs[runId];
+    if (!r) return 0;
+    r.recoveryAttempts = (r.recoveryAttempts ?? 0) + 1;
+    r.updatedAt = this.now().toISOString();
+    this.flush();
+    return r.recoveryAttempts;
+  }
+
+  updateRunPayload(runId: string, patch: Record<string, unknown>): RunnerRun | undefined {
+    const r = this.state.runs[runId];
+    if (!r) return undefined;
+    r.payload = { ...r.payload, ...patch };
+    r.updatedAt = this.now().toISOString();
+    this.flush();
+    return r;
   }
 
   listActiveRunsForAgent(agentId: string): RunnerRun[] {

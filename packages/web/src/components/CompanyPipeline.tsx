@@ -12,7 +12,7 @@ import { Switch } from '@astryxdesign/core/Switch';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import { ErrorBanner, Loading, StatusBadge, canManage, useAction, useApp, useFmtDate, useLoad } from '../ui';
-import { AgentLink, ArtifactLink } from './EntityNav';
+import { AgentLink, ArtifactLink, TaskLink } from './EntityNav';
 
 const STAGES = ['design', 'development', 'internal_qa', 'director_review', 'ready_for_acceptance', 'done'] as const;
 const STATUSES = ['open', 'in_progress', 'in_review', 'changes_requested', 'approved', 'blocked'] as const;
@@ -148,7 +148,8 @@ export function CompanyPipeline({ companyId, agents }: { companyId: string; agen
                     <button className="row-btn" onClick={() => setSelectedId(task.id)} style={{ flex: 1, textAlign: 'left' }}>
                       <Text type="label">{task.title}</Text>
                     </button>
-                    <HStack gap={1}>
+                    <HStack gap={1} vAlign="center">
+                      <TaskLink companyId={companyId} taskId={task.id}>{t('ui.task_detail.open_card')}</TaskLink>
                       <StatusBadge status={task.stage} />
                       <StatusBadge status={task.status} />
                       <Badge label={`${task.handoffCount}/${task.maxHandoffs}`} />
@@ -180,7 +181,10 @@ export function CompanyPipeline({ companyId, agents }: { companyId: string; agen
               <VStack gap={3}>
                 <HStack hAlign="between" vAlign="center">
                   <Heading level={3}>{detail.data.task.title}</Heading>
+                  <HStack gap={2} vAlign="center">
+                    <TaskLink companyId={companyId} taskId={detail.data.task.id}>{t('ui.task_detail.open_card')}</TaskLink>
                   <Button label={t('ui.common.close')} size="sm" variant="ghost" onClick={() => setSelectedId(null)} />
+                  </HStack>
                 </HStack>
                 <HStack gap={2} wrap="wrap">
                   <StatusBadge status={detail.data.task.stage} />

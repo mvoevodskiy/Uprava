@@ -25,6 +25,7 @@ export interface HeartbeatAgentRow extends D.AgentRow {
   heartbeat_enabled: boolean;
   heartbeat_interval_seconds: number;
   heartbeat_prompt: string | null;
+  heartbeat_timezone?: string | null;
   last_heartbeat_at: Date | null;
   next_heartbeat_at: Date | null;
   heartbeat_last_run_id: string | null;
@@ -40,6 +41,7 @@ export interface HeartbeatPatch {
   heartbeatEnabled?: boolean;
   heartbeatIntervalSeconds?: number;
   heartbeatPrompt?: string | null;
+  heartbeatTimezone?: string | null;
 }
 
 export interface HeartbeatActor { kind: 'owner' | 'system'; id: string }
@@ -52,6 +54,7 @@ export function heartbeatView(a: HeartbeatAgentRow) {
     heartbeatEnabled: a.heartbeat_enabled === true,
     heartbeatIntervalSeconds: Number(a.heartbeat_interval_seconds ?? 3600),
     heartbeatPrompt: a.heartbeat_prompt ?? null,
+    heartbeatTimezone: a.heartbeat_timezone ?? null,
     lastHeartbeatAt: iso(a.last_heartbeat_at),
     nextHeartbeatAt: iso(a.next_heartbeat_at),
     heartbeatLastRunId: a.heartbeat_last_run_id ?? null,
@@ -78,6 +81,12 @@ export function parseHeartbeatPatch(b: Record<string, unknown>): HeartbeatPatch 
     }
     p.heartbeatPrompt = typeof b.heartbeatPrompt === 'string' && b.heartbeatPrompt.trim() ? b.heartbeatPrompt.trim() : null;
   }
+  if (b.heartbeatTimezone !== undefined) {
+    if (b.heartbeatTimezone !== null && (typeof b.heartbeatTimezone !== 'string' || b.heartbeatTimezone.length > 64)) {
+      throw new DomainError('validation', 422, { field: 'heartbeatTimezone' });
+    }
+    p.heartbeatTimezone = typeof b.heartbeatTimezone === 'string' && b.heartbeatTimezone.trim() ? b.heartbeatTimezone.trim() : null;
+  }
   return p;
 }
 
@@ -98,10 +107,11 @@ export async function updateHeartbeat(q: D.Queryable, id: string, p: HeartbeatPa
   const enabled = p.heartbeatEnabled ?? cur.heartbeat_enabled;
   const interval = p.heartbeatIntervalSeconds ?? cur.heartbeat_interval_seconds;
   const prompt = p.heartbeatPrompt === undefined ? cur.heartbeat_prompt : p.heartbeatPrompt;
+  const tz = p.heartbeatTimezone === undefined ? (cur.heartbeat_timezone ?? null) : p.heartbeatTimezone;
   const reschedule = enabled && (!cur.heartbeat_enabled || interval !== cur.heartbeat_interval_seconds || !cur.next_heartbeat_at);
   const next = !enabled ? null : reschedule ? new Date(now.getTime() + interval * 1000) : cur.next_heartbeat_at;
   return (await D.one<HeartbeatAgentRow>(q, `UPDATE agents SET heartbeat_enabled = $2, heartbeat_interval_seconds = $3, heartbeat_prompt = $4,
-      next_heartbeat_at = $5 WHERE id = $1 RETURNING *`, [id, enabled, interval, prompt, next]))!;
+      next_heartbeat_at = $5, heartbeat_timezone = $6 WHERE id = $1 RETURNING *`, [id, enabled, interval, prompt, next, tz]))!;
 }
 
 export class HeartbeatScheduler {

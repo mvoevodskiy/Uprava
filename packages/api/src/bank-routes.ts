@@ -186,8 +186,14 @@ export function registerBankRoutes(app: Hono<Env>, deps: Deps, now: () => Date, 
     return c.json({ items: seesAll(a) ? items : items.filter((inv) => (a.readable ?? [a.companyId]).includes(inv.company_id)) });
   });
   app.post('/api/v1/bank/invoices/:id/refresh', async (c) => {
-    requireOwner(c.get('actor'));
-    return c.json(await D.refreshBankInvoice(db, { bank: await deps.bank.get(), holdingId: deps.holdingId }, c.req.param('id')));
+    const a = c.get('actor'); requireOwner(a);
+    const invId = c.req.param('id');
+    if (!seesAll(a)) {
+      const cur = await D.one<{ company_id: string }>(db, 'SELECT company_id FROM bank_invoices WHERE id::text = $1', [invId]);
+      if (!cur) throw new DomainError('not_found', 404);
+      requireCompanyScope(a, cur.company_id);
+    }
+    return c.json(await D.refreshBankInvoice(db, { bank: await deps.bank.get(), holdingId: deps.holdingId }, invId));
   });
 
   // ── automatic reconciliation & budget control (ROADMAP 4.4) ──

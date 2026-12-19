@@ -96,6 +96,25 @@ export function registerTeamRoutes(app: Hono<Env>, deps: Deps, now: () => Date):
       companyScope: r.company_scope, createdAt: r.created_at, hasPassword: r.has_password, totpEnabled: r.totp_enabled, lastSessionAt: r.last_session_at })) });
   });
 
+  app.get('/api/v1/team/members/:id', async (c) => {
+    requireOwnerStrict(c.get('actor'));
+    const id = c.req.param('id');
+    if (!D.isUuid(id)) throw new DomainError('person.not_found', 404);
+    const r = await D.one<any>(db, `SELECT id, display_name, email, role, is_owner, status, company_scope, created_at, password_changed_at,
+      (password_hash IS NOT NULL) AS has_password, (totp_secret_ref IS NOT NULL OR totp_secret_sealed IS NOT NULL) AS totp_enabled,
+      (SELECT max(created_at) FROM sessions s WHERE s.person_id = people.id) AS last_session_at,
+      (SELECT count(*)::int FROM sessions s WHERE s.person_id = people.id AND s.revoked_at IS NULL AND s.expires_at > now()) AS active_sessions
+      FROM people WHERE id = $1 AND holding_id = $2`, [id, deps.holdingId]);
+    if (!r) throw new DomainError('person.not_found', 404);
+    const recentAudit = await db.query<any>('SELECT id, occurred_at, action, object_type, object_id, company_id, decision FROM audit_log WHERE actor_id = $1 ORDER BY id DESC LIMIT 20', [id]);
+    return c.json({
+      id: r.id, displayName: r.display_name, email: r.email, role: r.is_owner ? 'owner' : r.role, status: r.status,
+      companyScope: r.company_scope, createdAt: r.created_at, passwordChangedAt: r.password_changed_at,
+      hasPassword: r.has_password, totpEnabled: r.totp_enabled, lastSessionAt: r.last_session_at,
+      activeSessions: Number(r.active_sessions ?? 0), recentAudit,
+    });
+  });
+
   app.patch('/api/v1/team/members/:id', async (c) => {
     const a = c.get('actor'); requireOwnerStrict(a);
     const b = await body(c);
@@ -107,7 +126,12 @@ export function registerTeamRoutes(app: Hono<Env>, deps: Deps, now: () => Date):
       const newRole = b.role === undefined ? curRole : role(b.role);
       const newStatus = b.status === undefined ? (p.status ?? 'active') : String(b.status);
       if (!['active', 'suspended'].includes(newStatus)) throw new DomainError('validation', 422, { field: 'status' });
-      const scope = b.companyScope === undefined ? undefined : companyIds(b.companyScope);
+      const rawScope = b.companyScope === undefined ? undefined : companyIds(b.companyScope);
+      const scope = newRole === 'owner' && rawScope !== undefined ? null : rawScope;
+      if (scope && scope.length > 0) {
+        const existingCos = await q.query<{ id: string }>('SELECT id FROM companies WHERE holding_id = $1 AND id = ANY($2::uuid[])', [deps.holdingId, scope]);
+        if (existingCos.length !== scope.length) throw new DomainError('validation', 422, { field: 'companyScope' });
+      }
       const losesOwner = curRole === 'owner' && (p.status ?? 'active') === 'active' && (newRole !== 'owner' || newStatus !== 'active');
       if (losesOwner) {
         const n = (await D.one<{ n: number }>(q, "SELECT count(*)::int AS n FROM people WHERE holding_id = $1 AND (is_owner OR role = 'owner') AND status = 'active'", [deps.holdingId]))!.n;

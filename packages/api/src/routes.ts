@@ -12,7 +12,7 @@ import { forgePatchFrom, hasForgePatch, registerForgeRoutes } from './forge-rout
 import { registerTelegramRoutes } from './telegram';
 import { createDigestService, registerDigestRoutes } from './digest';
 import { activeSkillView } from './skill-routes';
-import { metaFromPayload, runMeta, runOutputText, runSkill, runUsage } from './skill-routes';
+import { metaFromPayload, runMeta, runOutputText, runSkill, runTrace, runUsage } from './skill-routes';
 import { HeartbeatScheduler, getHeartbeatAgent, hasHeartbeatPatch, heartbeatView, parseHeartbeatPatch, updateHeartbeat, type HeartbeatAgentRow } from './heartbeat';
 
 
@@ -991,10 +991,12 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
   app.post('/api/v1/treasury/invoices', async (c) => {
     const a = c.get('actor'); requireOwner(a);
     const b = await body(c);
+    const companyId = str(b.companyId, 'companyId');
+    requireCompanyScope(a, companyId);
     const amount = optInt(b.amountMinor, 'amountMinor');
     if (!amount || amount <= 0) throw new DomainError('validation', 422, { field: 'amountMinor' });
     const r = await db.tx(async (q) => {
-      const x = await D.createInvoice(q, deps.payments, { companyId: str(b.companyId, 'companyId'), initiativeId: str(b.initiativeId, 'initiativeId'), amountMinor: amount, description: str(b.description, 'description'), idempotencyKey: str(b.idempotencyKey, 'idempotencyKey') });
+      const x = await D.createInvoice(q, deps.payments, { companyId, initiativeId: str(b.initiativeId, 'initiativeId'), amountMinor: amount, description: str(b.description, 'description'), idempotencyKey: str(b.idempotencyKey, 'idempotencyKey') });
       if (!x.duplicate) await audit(q, a, 'payment.create_invoice', 'payment_invoice', x.invoice.id, { companyId: x.invoice.company_id, payload: { amountMinor: amount, orderId: x.invoice.order_id } });
       return x;
     });
@@ -1034,7 +1036,13 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
     const items = await D.listOverrides(db, companyId);
     return c.json({ items: seesAll(a) ? items : items.filter((x) => (a.readable ?? []).includes(x.company_id)) });
   });
-  app.get('/api/v1/settings/history', async (c) => { requireOwner(c.get('actor')); return c.json({ items: await D.settingHistory(db, { key: c.req.query('key'), companyId: c.req.query('companyId') }) }); });
+  app.get('/api/v1/settings/history', async (c) => {
+    const a = c.get('actor'); requireOwner(a);
+    const companyId = c.req.query('companyId');
+    if (companyId) canRead(a, companyId);
+    const items = await D.settingHistory(db, { key: c.req.query('key'), companyId });
+    return c.json({ items: seesAll(a) ? items : items.filter((r: any) => !r.company_id || (a.readable ?? []).includes(r.company_id)) });
+  });
 
   async function changeSetting(c: C, plan: D.ChangePlan) {
     const a = c.get('actor');
@@ -1187,7 +1195,33 @@ export function registerRoutes(app: Hono<Env>, deps: Deps, now: () => Date): voi
       if (!seesAll(a)) requireCompanyScope(a, meta.companyId);
       const h = await deps.exec.run.get(runId);
       const events = await deps.exec.run.events(runId);
-      return c.json({ ...h, events, ...meta, outputText: runOutputText(events), usage: runUsage(events) });
+      const trace = runTrace(events as unknown as Array<Record<string, unknown>>, meta.startedAt);
+      const [agentRow, companyRow, taskRow, costRow] = await Promise.all([
+        meta.agentId ? D.one<{ display_name: string; role_key: string }>(db, 'SELECT display_name, role_key FROM agents WHERE id = $1', [meta.agentId]).catch(() => undefined) : Promise.resolve(undefined),
+        meta.companyId ? D.one<{ name: string }>(db, 'SELECT name FROM companies WHERE id = $1', [meta.companyId]).catch(() => undefined) : Promise.resolve(undefined),
+        meta.taskId && meta.companyId ? D.one<{ title: string; stage: string; status: string }>(db, 'SELECT title, stage, status FROM company_tasks WHERE id = $1 AND company_id = $2', [meta.taskId, meta.companyId]).catch(() => undefined) : Promise.resolve(undefined),
+        D.one<{ rub_minor: number; usd_micros: number; model: string | null }>(db, 'SELECT coalesce(sum(rub_minor),0)::bigint AS rub_minor, coalesce(sum(usd_micros),0)::bigint AS usd_micros, max(model) AS model FROM cost_attributions WHERE run_id = $1', [String(runId)]).catch(() => undefined),
+      ]);
+      const usage = runUsage(events);
+      return c.json({
+        ...h, events, ...meta,
+        agentName: agentRow?.display_name ?? null,
+        agentRole: agentRow?.role_key ?? null,
+        companyName: companyRow?.name ?? null,
+        taskTitle: taskRow?.title ?? null,
+        taskStage: taskRow?.stage ?? null,
+        taskStatus: taskRow?.status ?? null,
+        outputText: runOutputText(events),
+        usage,
+        costMinor: costRow ? Number(costRow.rub_minor) : null,
+        costUsdMicros: costRow && Number(costRow.usd_micros) > 0 ? Number(costRow.usd_micros) : usage.usdMicros,
+        model: costRow?.model ?? trace.model,
+        startedAt: trace.startedAt ?? meta.startedAt,
+        finishedAt: trace.finishedAt,
+        durationMs: trace.durationMs,
+        steps: trace.steps,
+        logs: trace.logs,
+      });
     } catch (e) {
       if ((e as { code?: string }).code === 'not_found') throw new DomainError('run.not_found', 404);
       throw e;
@@ -1264,17 +1298,58 @@ export function registerUiRoutes(app: Hono<Env>, deps: Deps, now: () => Date): v
 
   app.get('/api/v1/runs', async (c) => {
     const a = c.get('actor'); requireOwner(a);
-    const rows = await D.listAudit(db, { objectType: 'run', limit: 100 });
+    const qAgent = c.req.query('agentId')?.trim() || undefined;
+    const qCompany = c.req.query('companyId')?.trim() || undefined;
+    const qStatus = c.req.query('status')?.trim() || undefined;
+    const qTask = c.req.query('taskId')?.trim() || undefined;
+    const qFrom = c.req.query('from')?.trim() ? new Date(c.req.query('from')!) : undefined;
+    const qTo = c.req.query('to')?.trim() ? new Date(c.req.query('to')!) : undefined;
+    const qNeedle = c.req.query('q')?.trim().toLowerCase() || '';
+    const limit = Math.min(300, Math.max(1, Number(c.req.query('limit') ?? 150) || 150));
+    if (qCompany && !seesAll(a)) requireCompanyScope(a, qCompany);
+    const rows = await D.listAudit(db, { objectType: 'run', limit: Math.max(limit * 2, 200) });
+    const [allAgents, allCompanies, costRows] = await Promise.all([
+      db.query<{ id: string; display_name: string }>('SELECT id, display_name FROM agents').catch(() => []),
+      db.query<{ id: string; name: string }>('SELECT id, name FROM companies').catch(() => []),
+      db.query<{ run_id: string; rub_minor: number; model: string | null }>('SELECT run_id, coalesce(sum(rub_minor),0)::bigint AS rub_minor, max(model) AS model FROM cost_attributions WHERE run_id IS NOT NULL GROUP BY run_id').catch(() => []),
+    ]);
+    const agentNames = new Map(allAgents.map((x) => [x.id, x.display_name]));
+    const companyNames = new Map(allCompanies.map((x) => [x.id, x.name]));
+    const costsByRun = new Map(costRows.map((x) => [x.run_id, { rubMinor: Number(x.rub_minor), model: x.model }]));
     const seen = new Set<string>();
     const items = [];
     for (const r of rows) {
       if (r.action !== 'run.start' || !r.object_id || seen.has(r.object_id)) continue;
       if (!seesAll(a) && (!r.company_id || !(a.readable ?? [a.companyId]).includes(r.company_id))) continue;
+      if (qCompany && r.company_id !== qCompany) continue;
+      const aid = (r.payload as { agentId?: string }).agentId ?? null;
+      if (qAgent && aid !== qAgent) continue;
+      const started = new Date(r.occurred_at);
+      if (qFrom && !Number.isNaN(qFrom.getTime()) && started < qFrom) continue;
+      if (qTo && !Number.isNaN(qTo.getTime()) && started > qTo) continue;
+      const meta = metaFromPayload(r.payload);
+      if (qTask && meta.taskId !== qTask) continue;
       seen.add(r.object_id);
       const h = await deps.exec.run.get(r.object_id as never).catch(() => undefined);
+      const status = h?.status ?? 'unknown';
+      if (qStatus && status !== qStatus) continue;
       const events = h ? await deps.exec.run.events(r.object_id as never).catch(() => []) : [];
-      items.push({ runId: r.object_id, status: h?.status ?? 'unknown', companyId: r.company_id, agentId: (r.payload as { agentId?: string }).agentId ?? null, startedAt: r.occurred_at,
-        ...metaFromPayload(r.payload), outputText: runOutputText(events), events, usage: runUsage(events) });
+      const outputText = runOutputText(events);
+      const agentName = aid ? (agentNames.get(aid) ?? null) : null;
+      const companyName = r.company_id ? (companyNames.get(r.company_id) ?? null) : null;
+      if (qNeedle) {
+        const hay = [r.object_id, agentName, companyName, meta.prompt, outputText, status].filter(Boolean).join(' ').toLowerCase();
+        if (!hay.includes(qNeedle)) continue;
+      }
+      const trace = runTrace(events as unknown as Array<Record<string, unknown>>, started.toISOString());
+      const cost = costsByRun.get(r.object_id);
+      items.push({
+        runId: r.object_id, status, companyId: r.company_id, companyName, agentId: aid, agentName,
+        startedAt: r.occurred_at, finishedAt: trace.finishedAt, durationMs: trace.durationMs,
+        model: cost?.model ?? trace.model, costMinor: cost ? cost.rubMinor : null,
+        ...meta, outputText, events, usage: runUsage(events),
+      });
+      if (items.length >= limit) break;
     }
     return c.json({ items });
   });
@@ -1291,8 +1366,9 @@ export function registerUiRoutes(app: Hono<Env>, deps: Deps, now: () => Date): v
     const mock = deps.payments as unknown as { notification?: (id: string, status: string) => Record<string, unknown> };
     if (typeof mock.notification !== 'function') throw new DomainError('not_found', 404);
     const b = await body(c);
-    const inv = await D.one<{ provider_payment_id: string | null }>(db, 'SELECT provider_payment_id FROM payment_invoices WHERE id::text = $1', [str(b.invoiceId, 'invoiceId')]);
+    const inv = await D.one<{ provider_payment_id: string | null; company_id: string }>(db, 'SELECT provider_payment_id, company_id FROM payment_invoices WHERE id::text = $1', [str(b.invoiceId, 'invoiceId')]);
     if (!inv?.provider_payment_id) throw new DomainError('not_found', 404);
+    requireCompanyScope(c.get('actor'), inv.company_id);
     const n = mock.notification(inv.provider_payment_id, optStr(b.status) ?? 'CONFIRMED');
     const tampered = b.tamper === true ? { ...n, Amount: Number(n.Amount ?? 0) + 100 } : n;
     const res = await app.request('/api/v1/treasury/webhooks/tbank', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(tampered) });

@@ -106,3 +106,22 @@ export function RunLink({ runId, label }: { runId: string; label?: string }) {
     </a>
   );
 }
+
+export function TaskLink({ companyId, taskId, title, children }: { companyId: string; taskId: string; title?: string; children?: ReactNode }) {
+  const { navPath } = useApp();
+  const label = children ?? title ?? taskId.slice(0, 8);
+  const hash = `#/companies/${encodeURIComponent(companyId)}/tasks/${encodeURIComponent(taskId)}`;
+  return (
+    <a
+      href={hash}
+      className="entity-link"
+      data-testid={`task-link-${taskId}`}
+      onClick={(e) => {
+        e.preventDefault();
+        navPath('companies', companyId, 'tasks', taskId);
+      }}
+    >
+      {label}
+    </a>
+  );
+}

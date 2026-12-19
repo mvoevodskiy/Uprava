@@ -1,4 +1,5 @@
-import { AgentLink, CompanyLink } from '../components/EntityNav';
+import { AgentLink, CompanyLink, RunLink, TaskLink } from '../components/EntityNav';
+import { RunDetailCard, fmtDuration } from '../components/RunDetailCard';
 import { useEffect, useMemo, useState } from 'react';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { Grid } from '@astryxdesign/core/Grid';
@@ -16,20 +17,57 @@ import { ErrorBanner, PageHead, StatusBadge, canAudit, canManage, useAction, use
 
 export function AuditRuns() {
   const fmtDate = useFmtDate();
-  const { t, locale } = useI18n(); const { me, arg, nav } = useApp();
+  const { t, locale, money } = useI18n(); const { me, arg, route } = useApp(); const sub = route.sub;
   const auditView = canAudit(me); const manage = canManage(me);
   const audit = useLoad<{ items: any[] }>(auditView ? 'audit?limit=1000' : null);
-  const runs = useLoad<{ items: any[] }>(auditView ? 'runs' : null);
+  // Runs list filters are mirrored in the hash query (#/audit?agentId=…&companyId=…&status=…&taskId=…&from=…&to=…&q=…).
+  const legacyAgent = arg && arg !== 'run' ? arg : '';
+  const rf = {
+    agentId: route.query.agentId ?? legacyAgent,
+    companyId: route.query.companyId ?? '',
+    status: route.query.status ?? '',
+    taskId: route.query.taskId ?? '',
+    from: route.query.from ?? '',
+    to: route.query.to ?? '',
+    q: route.query.q ?? '',
+  };
+  const runsQuery = (() => {
+    const p = new URLSearchParams();
+    if (rf.agentId) p.set('agentId', rf.agentId);
+    if (rf.companyId) p.set('companyId', rf.companyId);
+    if (rf.status) p.set('status', rf.status);
+    if (rf.taskId) p.set('taskId', rf.taskId);
+    if (rf.from) p.set('from', new Date(rf.from + 'T00:00:00').toISOString());
+    if (rf.to) p.set('to', new Date(rf.to + 'T23:59:59.999').toISOString());
+    if (rf.q) p.set('q', rf.q);
+    p.set('limit', '300');
+    return p.toString();
+  })();
+  const runs = useLoad<{ items: any[] }>(auditView ? `runs?${runsQuery}` : null, [runsQuery]);
+  const allRuns = useLoad<{ items: any[] }>(auditView ? 'runs?limit=300' : null);
+  const filterQuery = (f: Record<string, string>) => {
+    const p = new URLSearchParams();
+    for (const k of ['agentId', 'companyId', 'status', 'taskId', 'from', 'to', 'q']) if (f[k]) p.set(k, f[k]!);
+    return p.toString();
+  };
+  const setRunFilter = (patch: Partial<typeof rf>) => {
+    const qs = filterQuery({ ...rf, ...patch } as Record<string, string>);
+    location.hash = '/audit' + (qs ? '?' + qs : '');
+  };
+  const runFiltersActive = Object.values(rf).some(Boolean);
+  const backToRuns = () => {
+    const qs = filterQuery(rf);
+    location.hash = '/audit' + (qs ? '?' + qs : '');
+    scrollTo(0, 0);
+  };
+  const detailRunId = arg === 'run' ? sub : '';
   const agents = useLoad<{ items: any[] }>('agents');
   const companies = useLoad<{ items: any[] }>(auditView ? 'companies?includeArchived=true' : null);
   // Deep link from the agents list: #/audit/<agentId> shows only that agent's runs.
-  const agentFilter = arg;
+  const agentFilter = rf.agentId;
   const inis = useLoad<{ items: any[] }>('initiatives');
   const [verify, setVerify] = useState<any>(null);
   const [f, setF] = useState({ agentId: '', prompt: '' });
-  const [run, setRun] = useState<any>(null);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [detail, setDetail] = useState<any>(null);
   const [aq, setAq] = useState('');
   const [objType, setObjType] = useState('');
   const [companyF, setCompanyF] = useState('');
@@ -86,11 +124,17 @@ export function AuditRuns() {
   useEffect(() => { setPageNo(0); }, [aq, objType, companyF, actorF]);
   const filtersActive = !!(aq || objType || companyF || actorF);
   const actorKinds = useMemo(() => [...new Set(auditItems.map((r) => String(r.actor_kind ?? '')).filter(Boolean))].sort(), [audit.data]);
-  const visibleRuns: any[] = (runs.data?.items ?? []).filter((r) => !agentFilter || r.agentId === agentFilter);
+  const visibleRuns: any[] = runs.data?.items ?? [];
   const act = useAction();
-  const openRun = async (id: string) => { if (selected === id) { setSelected(null); setDetail(null); return; } const d = await act.run(async () => api('GET', `runs/${id}`)); if (d) { setSelected(id); setDetail(d); } };
+  const openRun = (id: string) => {
+    const qs = filterQuery(rf);
+    location.hash = `/audit/run/${encodeURIComponent(id)}` + (qs ? '?' + qs : '');
+    scrollTo(0, 0);
+  };
   if (!auditView) return <Banner status="info" title={t('ui.settings.read_only')} />;
   const agent = agents.data?.items.find((a) => a.id === f.agentId);
+  const runStatusOptions = ['queued', 'running', 'finished', 'failed', 'cancelled'];
+  if (detailRunId) return <VStack gap={4}><RunDetailCard runId={detailRunId} onBack={backToRuns} /></VStack>;
   return <VStack gap={4}>
     <PageHead title={t('ui.audit.title')} subtitle={t('ui.audit.subtitle')} actions={<Button label={t('ui.audit.verify')} variant="primary" onClick={() => void act.run(async () => setVerify(await api('GET', 'audit/verify')))} data-testid="verify" />} />
     {verify && <Banner status={verify.ok ? 'success' : 'error'} title={verify.ok ? t('ui.audit.verified', { count: verify.count }) : t('ui.audit.broken', { id: verify.brokenAt })} description={verify.lastHash ? <Text type="code">{verify.lastHash}</Text> : undefined} />}
@@ -121,15 +165,27 @@ export function AuditRuns() {
     </HStack>
     <Grid columns={2} gap={4} className="g-2">
       <Card padding={5}><VStack gap={3}><HStack gap={2} vAlign="center" wrap="wrap"><Heading level={3}>{t('ui.runs.title')}</Heading>
-          {agentFilter && <><Badge label={t('ui.runs.filter_agent', { name: agents.data?.items.find((a) => a.id === agentFilter)?.display_name ?? agentFilter.slice(0, 8) })} /><Button label={t('ui.runs.filter_clear')} size="sm" variant="ghost" onClick={() => nav('audit')} data-testid="runs-filter-clear" /></>}
+          {agentFilter && <Badge label={`${t('ui.runs.filter_agent')}: ${agents.data?.items.find((a) => a.id === agentFilter)?.display_name ?? agentFilter.slice(0, 8)}`} data-testid="runs-agent-badge" />}
+        </HStack>
+        <HStack gap={2} vAlign="end" wrap="wrap" className="runs-filter-bar" data-testid="runs-filter-bar">
+          <TextInput label={t('ui.runs.filter_search')} value={rf.q} onChange={(v) => setRunFilter({ q: v })} hasClear placeholder={t('ui.runs.filter_search_ph')} htmlName="runs-search" width={240} data-testid="runs-filter-q" />
+          <Selector label={t('ui.runs.filter_agent')} value={rf.agentId} onChange={(v: string) => setRunFilter({ agentId: v })} options={[{ value: '', label: t('ui.runs.all_agents') }, ...agentItems.filter((a) => !rf.companyId || a.company_id === rf.companyId).map((a) => ({ value: a.id, label: a.display_name }))]} data-testid="runs-filter-agent" />
+          <Selector label={t('ui.runs.filter_company')} value={rf.companyId} onChange={(v: string) => setRunFilter({ companyId: v })} options={[{ value: '', label: t('ui.runs.all_companies') }, ...companyItems.map((c) => ({ value: c.id, label: c.name }))]} data-testid="runs-filter-company" />
+          <Selector label={t('ui.runs.filter_status')} value={rf.status} onChange={(v: string) => setRunFilter({ status: v })} options={[{ value: '', label: t('ui.runs.all_statuses') }, ...runStatusOptions.map((x) => ({ value: x, label: t('ui.status.' + x) }))]} data-testid="runs-filter-status" />
+          <TextInput label={t('ui.runs.filter_task')} value={rf.taskId} onChange={(v) => setRunFilter({ taskId: v.trim() })} hasClear htmlName="runs-task" width={200} data-testid="runs-filter-task" />
+          <label className="runs-date-filter"><Text type="supporting">{t('ui.runs.filter_from')}</Text><input type="date" value={rf.from} onChange={(e) => setRunFilter({ from: e.target.value })} data-testid="runs-filter-from" /></label>
+          <label className="runs-date-filter"><Text type="supporting">{t('ui.runs.filter_to')}</Text><input type="date" value={rf.to} onChange={(e) => setRunFilter({ to: e.target.value })} data-testid="runs-filter-to" /></label>
+          {runFiltersActive && <Button label={t('ui.runs.filter_reset')} size="sm" variant="ghost" onClick={() => setRunFilter({ agentId: '', companyId: '', status: '', taskId: '', from: '', to: '', q: '' })} data-testid="runs-filter-reset" />}
+          <Text type="supporting" data-testid="runs-filtered-count">{t('ui.runs.filtered_count', { shown: visibleRuns.length, total: allRuns.data?.items.length ?? visibleRuns.length })}</Text>
         </HStack>
         <ErrorBanner error={runs.error} />
         {runs.data && visibleRuns.length === 0 && <Text type="supporting">{t('ui.runs.empty')}</Text>}
-        {visibleRuns.map((r) => <HStack key={r.runId} hAlign="between" vAlign="center"><VStack gap={0}><Text type="code">{r.runId}</Text><Text type="supporting">{(() => { const ag = agents.data?.items.find((a) => a.id === r.agentId); return ag ? <AgentLink companyId={ag.company_id} agentId={ag.id} name={ag.display_name} /> : ''; })()} · {fmtDate(r.startedAt)}</Text>
+        {visibleRuns.map((r) => <HStack key={r.runId} hAlign="between" vAlign="center"><VStack gap={0}><RunLink runId={r.runId} /><Text type="supporting">{(() => { const ag = agents.data?.items.find((a) => a.id === r.agentId); return ag ? <AgentLink companyId={ag.company_id} agentId={ag.id} name={ag.display_name} /> : (r.agentName ?? ''); })()}{r.companyId && r.companyName ? <> · <CompanyLink id={r.companyId} name={r.companyName} /></> : null} · {fmtDate(r.startedAt)}{r.durationMs != null ? ` · ${fmtDuration(r.durationMs, t)}` : ''}{r.costMinor != null ? ` · ${money(Number(r.costMinor))}` : ''}</Text>
+            {r.taskId && r.companyId && <Text type="supporting">{t('ui.run_detail.task')}: <TaskLink companyId={r.companyId} taskId={r.taskId} /></Text>}
             <Text type="supporting">{skillLabel(r, t)}</Text>
             <RunWorkSummary run={r} t={t} />
             {r.prompt && <Text type="supporting">{t('ui.runs.prompt_label')}: {r.prompt}</Text>}
-            <Button label={selected === r.runId ? t('ui.runs.hide_details') : t('ui.runs.details')} size="sm" variant="ghost" onClick={() => void openRun(r.runId)} data-testid={`run-details-${r.runId}`} />
+            <Button label={t('ui.runs.open_card')} size="sm" variant="ghost" onClick={() => openRun(r.runId)} data-testid={`run-details-${r.runId}`} />
           </VStack><HStack gap={2} vAlign="center"><StatusBadge status={r.status} />{manage && (r.status === 'queued' || r.status === 'running') && <Button label={t('ui.runs.stop')} variant="destructive" onClick={() => void act.run(async () => { await api('POST', `runs/${r.runId}/cancel`, {}); runs.reload(); })} />}</HStack></HStack>)}
       </VStack></Card>
       {manage && <Card padding={5}><VStack gap={3}><Heading level={3}>{t('ui.runs.submit')}</Heading><Text type="supporting">{t('ui.runs.task_hint')}</Text>
@@ -138,41 +194,16 @@ export function AuditRuns() {
         <Button label={t('ui.runs.start')} variant="primary" onClick={() => void act.run(async () => {
           const ini = inis.data?.items.find((i) => i.company_id === agent?.company_id);
           const r = await api('POST', 'runs', { agentId: f.agentId, initiativeId: ini?.id, prompt: f.prompt });
-          const d = await api('GET', `runs/${r.runId}`); setRun(d); setSelected(r.runId); setDetail(d); runs.reload();
+          runs.reload(); allRuns.reload(); openRun(r.runId);
         })} />
-        {run && !selected && <RunDetails run={run} agents={agents.data?.items ?? []} />}
       </VStack></Card>}
     </Grid>
-    {selected && detail && <RunDetails run={detail} agents={agents.data?.items ?? []} onClose={() => { setSelected(null); setDetail(null); }} />}
   </VStack>;
 }
 
 function skillLabel(r: any, t: (k: string, p?: Record<string, unknown>) => string): string {
   if (!r.documentVersionId || r.documentVersionId === 'unassigned') return t('ui.runs.skill_unassigned');
   return t('ui.runs.skill_label', { title: r.skillTitle ?? r.documentVersionId, version: r.skillVersion ?? '—', id: String(r.documentVersionId).slice(0, 8) });
-}
-
-/** Selected run: original task, compiled skill version and the full readable agent answer. */
-function RunDetails({ run, agents, onClose }: { run: any; agents: any[]; onClose?: () => void }) {
-  const { t } = useI18n();
-  const agentName = agents.find((a) => a.id === run.agentId)?.display_name;
-  const events: any[] = run.events ?? [];
-  const output: string | null = run.outputText ?? (events.filter((e) => e.type === 'Transcript').map((e) => e.chunk).join('') || null);
-  return <Card padding={5} data-testid="run-details"><VStack gap={3}>
-    <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
-      <Heading level={3}>{t('ui.runs.details_title')}</Heading>
-      <HStack gap={2} vAlign="center"><StatusBadge status={run.status} />{onClose && <Button label={t('ui.common.close')} size="sm" variant="ghost" onClick={onClose} />}</HStack>
-    </HStack>
-    <Text type="code">{run.runId}</Text>
-    {agentName && <Text type="supporting">{t('ui.runs.agent')}: {agentName}</Text>}
-    <VStack gap={1}><Text type="label">{t('ui.runs.prompt_label')}</Text><pre className="run-output" data-testid="run-prompt">{run.prompt ?? '—'}</pre></VStack>
-    <Text type="supporting" data-testid="run-skill">{skillLabel(run, t)}</Text>
-    <VStack gap={1}><Text type="label">{t('ui.runs.output_label')}</Text>
-      {output ? <pre className="run-output" data-testid="run-output">{output}</pre> : <Text type="supporting">{t('ui.runs.output_empty')}</Text>}
-    </VStack>
-    <RunWorkSummary run={run} t={t} />
-    {events.length > 0 && <Text type="supporting">{t('ui.runs.events')}: {events.map((e: any) => e.type).join(' → ')}</Text>}
-  </VStack></Card>;
 }
 
 /** Tools used by a run (distinct names with call counts) and its token usage; visible to every role that may read runs. */

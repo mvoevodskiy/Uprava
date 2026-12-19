@@ -35,7 +35,7 @@ const DIRECTOR: Rule[] = [
   m(['POST'], /^\/api\/v1\/skills(\/.*)?$/),
   m(['POST'], /^\/api\/v1\/agents\/[^/]+\/skill$/),
   // Company management: chats with employees, artifact reviews, internal tasks.
-  m(['POST'], /^\/api\/v1\/companies\/[^/]+\/(agents\/[^/]+\/chat\/(messages|refresh)|artifacts\/review|tasks(\/[^/]+\/handoff)?)$/),
+  m(['POST'], /^\/api\/v1\/companies\/[^/]+\/(agents\/[^/]+\/chat\/(messages|refresh)|artifacts\/review|tasks(\/[^/]+\/(handoff|comments))?)$/),
   m(['PATCH'], /^\/api\/v1\/companies\/[^/]+\/tasks\/[^/]+$/),
   m(['GET'], /^\/api\/v1\/(audit(\/verify)?|runs(\/[^/]+)?|settings\/history|i18n\/audit)$/),
   m(['GET'], /^\/api\/v1\/repos\/[^/]+\/forge\/(deliveries|projects)$/),

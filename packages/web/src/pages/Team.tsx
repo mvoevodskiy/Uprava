@@ -18,12 +18,12 @@ const ROLES = ['owner', 'director', 'accountant', 'auditor'];
 const STATE_VARIANT: Record<string, 'neutral' | 'info' | 'success' | 'warning' | 'error'> = { pending: 'warning', accepted: 'success', revoked: 'neutral', expired: 'neutral', active: 'success', suspended: 'error' };
 
 export function Team() {
-  const { t } = useI18n(); const { me } = useApp();
+  const { t } = useI18n(); const { me, arg } = useApp();
   const [tick, setTick] = useState(0);
   if (!isOwnerRole(me)) return <Banner status="info" title={t('ui.team.owner_only')} />;
   return <VStack gap={4}>
     <PageHead title={t('ui.team.title')} subtitle={t('ui.team.subtitle')} />
-    <Members />
+    {arg ? <MemberDetail memberId={arg} /> : <Members />}
     <Grid columns={2} gap={4} className="g-2"><InviteForm onInvited={() => setTick((x) => x + 1)} /><MailStatus /></Grid>
     <Invitations tick={tick} />
   </VStack>;
@@ -41,14 +41,14 @@ function Members() {
     <HStack padding={5} paddingBlockEnd={2}><Heading level={3}>{t('ui.team.members')}</Heading></HStack>
     <ErrorBanner error={act.error ?? members.error} />
     {members.loading ? <Loading /> : <Table idKey="id" data={members.data?.items ?? []} columns={[
-      { key: 'n', header: t('ui.team.name'), width: proportional(1.3), renderCell: (m: any) => <VStack gap={0}><Text type="label">{m.displayName}</Text><Text type="supporting">{m.email ?? '—'}</Text></VStack> },
+      { key: 'n', header: t('ui.team.name'), width: proportional(1.3), renderCell: (m: any) => <VStack gap={0}><a className="entity-link" href={'#/team/' + m.id} data-testid={'member-link-' + m.id}>{m.displayName}</a><Text type="supporting">{m.email ?? '—'}</Text></VStack> },
       { key: 'r', header: t('ui.team.role'), width: pixel(190), renderCell: (m: any) => <Selector label={t('ui.team.role')} isLabelHidden value={m.role} isDisabled={act.busy} onChange={(v: string) => { if (v !== m.role) void patch(m.id, { role: v }); }} options={ROLES.map((r) => ({ value: r, label: t('ui.role.' + r) }))} data-testid={'member-role-' + m.id} /> },
       { key: 's', header: t('ui.team.status'), width: pixel(150), renderCell: (m: any) => <VStack gap={1}><Badge label={t('ui.team.status_' + m.status)} variant={STATE_VARIANT[m.status] ?? 'neutral'} />{m.companyScope?.length > 0 && <Text type="supporting">{m.companyScope.map(coName).join(', ')}</Text>}</VStack> },
       { key: 'l', header: t('ui.team.last_session'), width: pixel(190), renderCell: (m: any) => <VStack gap={0}><Text type="supporting">{m.lastSessionAt ? fmtDate(m.lastSessionAt) : '—'}</Text><Text type="supporting">{m.totpEnabled ? t('ui.team.totp_on') : t('ui.team.totp_off')}</Text></VStack> },
-      { key: 'x', header: '', width: pixel(230), renderCell: (m: any) => m.id === me.id ? <Text type="supporting">{t('ui.team.you')}</Text>
+      { key: 'x', header: '', width: pixel(300), renderCell: (m: any) => <HStack gap={1} vAlign="center" wrap="wrap"><Button label={t('ui.team.member_open')} size="sm" variant="ghost" onClick={() => { location.hash = '/team/' + m.id; scrollTo(0, 0); }} data-testid={'member-open-' + m.id} />{m.id === me.id ? <Text type="supporting">{t('ui.team.you')}</Text>
         : confirm === m.id ? <HStack gap={1}><Button label={t('ui.team.suspend_confirm')} size="sm" variant="destructive" isLoading={act.busy} onClick={() => void patch(m.id, { status: 'suspended' })} /><Button label={t('ui.common.cancel')} size="sm" variant="ghost" onClick={() => setConfirm(null)} /></HStack>
         : m.status === 'suspended' ? <Button label={t('ui.team.activate')} size="sm" variant="secondary" onClick={() => void patch(m.id, { status: 'active' })} />
-        : <Button label={t('ui.team.suspend')} size="sm" variant="secondary" onClick={() => setConfirm(m.id)} /> },
+        : <Button label={t('ui.team.suspend')} size="sm" variant="secondary" onClick={() => setConfirm(m.id)} />}</HStack> },
     ]} />}
   </VStack></Card>;
 }
@@ -120,4 +120,94 @@ function Invitations({ tick }: { tick: number }) {
         : <Button label={t('ui.team.revoke')} size="sm" variant="secondary" onClick={() => setConfirm(i.id)} /> },
     ]} />}
   </VStack></Card>;
+}
+
+const STATUS_VARIANT: Record<string, 'neutral' | 'success' | 'error'> = { active: 'success', suspended: 'error' };
+
+/** Team member card: role, status, holding-wide or selected-company scope, sessions and recent audit activity. */
+function MemberDetail({ memberId }: { memberId: string }) {
+  const { t } = useI18n(); const { me } = useApp(); const fmtDate = useFmtDate();
+  const member = useLoad<any>('team/members/' + memberId, [memberId]);
+  const companies = useLoad<{ items: any[] }>('companies?includeArchived=true');
+  const act = useAction();
+  const [draft, setDraft] = useState<{ role: string; status: string; mode: 'all' | 'selected'; scope: string[] } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const m = member.data;
+  useEffect(() => {
+    if (!m) return;
+    const scope: string[] = Array.isArray(m.companyScope) ? m.companyScope : [];
+    setDraft({ role: m.role, status: m.status ?? 'active', mode: scope.length ? 'selected' : 'all', scope });
+  }, [m?.id, m?.role, m?.status, JSON.stringify(m?.companyScope ?? null)]);
+  const back = () => { location.hash = '/team'; scrollTo(0, 0); };
+  if (member.loading) return <Loading />;
+  if (member.error || !m) return <VStack gap={3}><Button label={t('ui.team.member_close')} size="sm" variant="ghost" onClick={back} /><ErrorBanner error={member.error} /></VStack>;
+  if (!draft) return <Loading />;
+  const isOwnerMember = m.role === 'owner';
+  const savedScope: string[] = Array.isArray(m.companyScope) ? m.companyScope : [];
+  const nextScope = isOwnerMember || draft.mode === 'all' ? null : draft.scope;
+  const scopeChanged = JSON.stringify([...(nextScope ?? [])].sort()) !== JSON.stringify([...savedScope].sort());
+  const dirty = draft.role !== m.role || draft.status !== (m.status ?? 'active') || scopeChanged;
+  const scopeInvalid = !isOwnerMember && draft.mode === 'selected' && draft.scope.length === 0;
+  const coName = (id: string) => companies.data?.items.find((c) => c.id === id)?.name ?? id.slice(0, 8);
+  const save = () => act.run(async () => {
+    setNotice(null);
+    const body: Record<string, unknown> = { companyScope: nextScope };
+    if (draft.role !== m.role) body.role = draft.role;
+    if (draft.status !== (m.status ?? 'active')) body.status = draft.status;
+    await api('PATCH', 'team/members/' + memberId, body);
+    setNotice(t('ui.team.member_saved'));
+    member.reload();
+  });
+  const recent: any[] = m.recentAudit ?? [];
+  return <VStack gap={4} data-testid="team-member-card">
+    <HStack gap={2}><Button label={t('ui.team.member_close')} size="sm" variant="ghost" onClick={back} data-testid="member-card-back" /></HStack>
+    <Card padding={5}>
+      <HStack hAlign="between" vAlign="center" wrap="wrap" gap={3}>
+        <VStack gap={1}>
+          <Text type="supporting" data-i18n-key="ui.team.member_card_title">{t('ui.team.member_card_title')}</Text>
+          <HStack gap={2} vAlign="center" wrap="wrap"><Heading level={1}>{m.displayName}</Heading><Badge label={t('ui.role.' + m.role)} />
+            <Badge label={t('ui.team.status_' + (m.status ?? 'active'))} variant={STATUS_VARIANT[m.status] ?? 'neutral'} />{m.id === me.id && <Text type="supporting">{t('ui.team.you')}</Text>}</HStack>
+          <Text type="supporting">{m.email ?? '—'}</Text>
+        </VStack>
+      </HStack>
+    </Card>
+    {notice && <Banner status="success" title={notice} />}
+    <ErrorBanner error={act.error} />
+    <Grid columns={2} gap={4} className="g-2">
+      <Card padding={5}>
+        <VStack gap={3}>
+          <Heading level={3}>{t('ui.team.scope_title')}</Heading>
+          <Text type="supporting">{t('ui.team.scope_hint')}</Text>
+          <Selector label={t('ui.team.role')} value={draft.role} onChange={(v: string) => setDraft({ ...draft, role: v, ...(v === 'owner' ? { mode: 'all' as const } : {}) })} options={ROLES.map((r) => ({ value: r, label: t('ui.role.' + r) }))} data-testid="member-card-role" />
+          <Selector label={t('ui.team.status')} value={draft.status} isDisabled={m.id === me.id} onChange={(v: string) => setDraft({ ...draft, status: v })} options={['active', 'suspended'].map((x) => ({ value: x, label: t('ui.team.status_' + x) }))} data-testid="member-card-status" />
+          {isOwnerMember || draft.role === 'owner' ? <Banner status="info" title={t('ui.team.scope_owner_note')} /> : <>
+            <Selector label={t('ui.team.scope_title')} value={draft.mode} onChange={(v: string) => setDraft({ ...draft, mode: v === 'selected' ? 'selected' : 'all' })}
+              options={[{ value: 'all', label: t('ui.team.scope_all') }, { value: 'selected', label: t('ui.team.scope_selected') }]} data-testid="member-scope-mode" />
+            {draft.mode === 'selected' && <MultiSelector label={t('ui.team.companies')} value={draft.scope} onChange={(v: string[]) => setDraft({ ...draft, scope: v })}
+              options={(companies.data?.items ?? []).map((c) => ({ value: c.id, label: c.name }))} placeholder={t('ui.team.scope_selected')} data-testid="member-scope-companies" />}
+            {draft.mode === 'all' && <Text type="supporting">{t('ui.team.scope_all')}</Text>}
+          </>}
+          {savedScope.length > 0 && draft.mode === 'selected' && <HStack gap={1} wrap="wrap">{savedScope.map((id) => <Badge key={id} label={coName(id)} />)}</HStack>}
+          <HStack hAlign="end"><Button label={t('ui.team.member_save')} variant="primary" isLoading={act.busy} isDisabled={!dirty || scopeInvalid} onClick={() => void save()} data-testid="member-card-save" /></HStack>
+        </VStack>
+      </Card>
+      <Card padding={5}>
+        <VStack gap={3}>
+          <Heading level={3}>{t('ui.team.member_recent_actions')}</Heading>
+          <Grid columns={2} gap={2} className="g-2">
+            <VStack gap={0}><Text type="supporting">{t('ui.team.member_sessions')}</Text><Text type="label" data-testid="member-sessions">{Number(m.activeSessions ?? 0)}</Text></VStack>
+            <VStack gap={0}><Text type="supporting">{t('ui.team.last_session')}</Text><Text type="label">{m.lastSessionAt ? fmtDate(m.lastSessionAt) : '—'}</Text></VStack>
+            <VStack gap={0}><Text type="supporting">{t('ui.team.member_created')}</Text><Text type="label">{fmtDate(m.createdAt)}</Text></VStack>
+            <VStack gap={0}><Text type="supporting">{t('ui.team.member_totp')}</Text><Text type="label">{m.totpEnabled ? t('ui.team.member_totp_on') : t('ui.team.member_totp_off')}</Text></VStack>
+          </Grid>
+          {recent.length === 0 ? <Text type="supporting">{t('ui.team.member_no_actions')}</Text> : recent.map((r) => (
+            <HStack key={r.id} hAlign="between" vAlign="center" wrap="wrap" className="task-event-item">
+              <VStack gap={0}><Text type="label">{r.action}</Text><Text type="supporting">{r.object_type}{r.object_id ? ' · ' + String(r.object_id).slice(0, 12) : ''}{r.company_id ? ' · ' + coName(r.company_id) : ''}</Text></VStack>
+              <HStack gap={2} vAlign="center">{r.decision && <Badge label={t('ui.audit.decision.' + r.decision) === 'ui.audit.decision.' + r.decision ? r.decision : t('ui.audit.decision.' + r.decision)} />}<Text type="supporting">{fmtDate(r.occurred_at)}</Text></HStack>
+            </HStack>
+          ))}
+        </VStack>
+      </Card>
+    </Grid>
+  </VStack>;
 }
