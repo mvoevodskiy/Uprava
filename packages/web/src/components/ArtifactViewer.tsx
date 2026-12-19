@@ -35,6 +35,12 @@ export function ArtifactViewer({ companyId, agents, initialPath }: { companyId: 
     if (!selected && items.length > 0) setSelected(items[0].path);
   }, [initialPath, items.length]);
 
+  useEffect(() => {
+    setAssignedAgentId('');
+    setComment('');
+    setNotice(null);
+  }, [selected]);
+
   const submitReview = () => act.run(async () => {
     if (!selected) return;
     setNotice(null);

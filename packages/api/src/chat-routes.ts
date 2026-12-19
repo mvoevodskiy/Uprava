@@ -15,7 +15,7 @@ import {
   runnerWorkspaceTree, startAgentRun, waitForRun, type RunOutcome,
 } from './management-common';
 
-export const CHAT_WAIT_MS = 90_000;
+export const CHAT_WAIT_MS = 25_000;
 const MAX_MESSAGE_CHARS = 8_000;
 
 function agentView(a: D.AgentRow) {
@@ -48,11 +48,14 @@ async function buildCompanyContext(deps: Deps, company: D.CompanyRow, agent: D.A
   const tasks = await D.listCompanyTasks(db, company.id, { openOnly: true });
   const history = await D.listChatMessages(db, chatId, 13);
   const skill = await D.getAgentActiveSkill(db, agent.id);
+  const spendRows = await db.query<{ rub_minor: string; runs: string }>('SELECT coalesce(sum(rub_minor), 0)::text AS rub_minor, count(*)::text AS runs FROM cost_attributions WHERE company_id = $1', [company.id]).catch(() => []);
+  const spend = spendRows[0] ?? null;
   const L: string[] = [];
   L.push(`Ты — ${agent.display_name} (роль: ${agent.role_key}), сотрудник компании «${company.name}» в системе «Управа».`);
   L.push('С тобой в чате общается человек из управляющей команды (владелец или директор холдинга). Отвечай по-русски, конкретно и честно, опираясь на факты ниже. Если данных нет — так и скажи, не выдумывай. Если договорённость требует работы, зафиксируй её внутренней задачей (create_internal_task) или передай коллеге (handoff_task).');
   L.push('', '## Компания');
   L.push(`Название: ${company.name}; статус: ${co.status ?? (company.archived_at ? 'archived' : 'active')}; месячный бюджет: ${(num(company.monthly_budget_minor) / 100).toFixed(2)} ₽`);
+  if (spend) L.push(`Фактический расход на ИИ-модели (по данным казначейства): ${(num(spend.rub_minor) / 100).toFixed(2)} ₽ (учтено прогонов: ${num(spend.runs)})`);
   L.push(`Цель: ${co.goal?.trim() || 'не задана'}`);
   L.push(`Стратегия: ${co.strategy?.trim() || 'не задана'}`);
   L.push(`Адрес продукта: ${co.product_url?.trim() || 'не задан'}`);

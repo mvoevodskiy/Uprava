@@ -92,6 +92,7 @@ export function mapRunEvent(runId: ExecRunId, e: Record<string, any>): RunEvent 
   if (t.includes('cancel')) return { ...base, type: 'RunCancelled' };
   if (t.includes('fail') || t.includes('error') || t.includes('timed_out')) return { ...base, type: 'RunFailed', reason: String(e.message ?? p.reason ?? t), retryable: p.retryable === true };
   if (t.includes('succeed') || t.includes('finish') || t.includes('complete')) return { ...base, type: 'RunFinished', summary: String(e.message ?? p.summary ?? '') };
+  if (t === 'context_compacted' || t === 'llm_retry') return null;
   return { ...base, type: 'Transcript', chunk: String(e.message ?? p.text ?? '') };
 }
 
