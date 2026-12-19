@@ -193,6 +193,8 @@ interface ChatCompletionResponse {
     prompt_tokens?: number;
     completion_tokens?: number;
     total_tokens?: number;
+    prompt_tokens_details?: { cached_tokens?: number };
+    completion_tokens_details?: { reasoning_tokens?: number };
   };
   error?: { message?: string; type?: string };
 }
@@ -220,7 +222,9 @@ export interface RunCostReport {
   execAgentId: string;
   model: string;
   inputTokens: number;
+  cachedTokens?: number;
   outputTokens: number;
+  reasoningTokens?: number;
   usdMicros: number;
   costCents: number;
   status: 'finished' | 'failed' | 'cancelled';
@@ -462,7 +466,9 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
         toolCalls: LlmToolCall[];
         usedModel: string;
         promptTokens: number;
+        cachedTokens?: number;
         completionTokens: number;
+        reasoningTokens?: number;
         totalTokens: number;
         detail?: string;
         upstreamStatus?: number;
@@ -558,7 +564,9 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
           : normalizeDirectToolCalls(data.choices);
         const usedModel = data.model || model;
         const inTok = useProxy ? proxyData?.usage?.inputTokens : data.usage?.prompt_tokens;
+        const cacheTok = useProxy ? (proxyData?.usage as { cachedTokens?: number } | undefined)?.cachedTokens : data.usage?.prompt_tokens_details?.cached_tokens;
         const outTok = useProxy ? proxyData?.usage?.outputTokens : data.usage?.completion_tokens;
+        const reasonTok = useProxy ? (proxyData?.usage as { reasoningTokens?: number } | undefined)?.reasoningTokens : data.usage?.completion_tokens_details?.reasoning_tokens;
         const totTok = useProxy ? proxyData?.usage?.totalTokens : data.usage?.total_tokens;
         const approxIn = Math.ceil(messages.reduce((n, m) => n + (m.content?.length ?? 0), 0) / 4);
         const approxOut = Math.ceil((text.length + JSON.stringify(toolCalls).length) / 4);
@@ -573,13 +581,17 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
           toolCalls,
           usedModel,
           promptTokens,
+          cachedTokens: typeof cacheTok === 'number' ? cacheTok : 0,
           completionTokens,
+          reasoningTokens: typeof reasonTok === 'number' ? reasonTok : 0,
           totalTokens,
         };
       };
 
       let totalPromptTokens = 0;
+      let totalCachedTokens = 0;
       let totalCompletionTokens = 0;
+      let totalReasoningTokens = 0;
       let lastModel = model;
       let endStatus: RunCostReport['status'] = 'failed';
       const reportCost = async () => {
@@ -591,7 +603,8 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
         );
         const report: RunCostReport = {
           runId: run.id, execCompanyId: run.companyId, execAgentId: run.agentId, model: lastModel,
-          inputTokens: totalPromptTokens, outputTokens: totalCompletionTokens, usdMicros: cost.usdMicros, costCents: cost.costCents, status: endStatus,
+          inputTokens: totalPromptTokens, cachedTokens: totalCachedTokens, outputTokens: totalCompletionTokens, reasoningTokens: totalReasoningTokens,
+          usdMicros: cost.usdMicros, costCents: cost.costCents, status: endStatus,
         };
         try {
           if (opts.onRunCost) await opts.onRunCost(report);
@@ -658,7 +671,9 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
 
             lastModel = turn.usedModel;
             totalPromptTokens += turn.promptTokens;
+            totalCachedTokens += turn.cachedTokens ?? 0;
             totalCompletionTokens += turn.completionTokens;
+            totalReasoningTokens += turn.reasoningTokens ?? 0;
             totalAllTokens += turn.totalTokens;
 
             if (toolsActive && turn.toolCalls.length > 0) {

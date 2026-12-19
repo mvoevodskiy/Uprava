@@ -102,7 +102,7 @@ export interface CompletionResult {
   model: string;
   providerId: string;
   providerType: string;
-  usage: { inputTokens: number | null; outputTokens: number | null; totalTokens: number | null };
+  usage: { inputTokens: number | null; cachedTokens?: number | null; outputTokens: number | null; reasoningTokens?: number | null; totalTokens: number | null; providerCostMinor?: number | null };
 }
 
 const runtime = (deps: Deps): LlmRuntime => deps.llm ?? {};
@@ -540,9 +540,20 @@ function textFromResponseOutput(resp: any): string {
 function usageOf(u: any): CompletionResult['usage'] {
   if (!u || typeof u !== 'object') return { inputTokens: null, outputTokens: null, totalTokens: null };
   const i = u.input_tokens ?? u.prompt_tokens;
+  const c = u.prompt_tokens_details?.cached_tokens ?? u.input_tokens_details?.cached_tokens ?? u.cache_read_input_tokens ?? u.cached_tokens;
   const o = u.output_tokens ?? u.completion_tokens;
+  const r = u.completion_tokens_details?.reasoning_tokens ?? u.output_tokens_details?.reasoning_tokens ?? u.reasoning_tokens;
   const t = u.total_tokens ?? (typeof i === 'number' && typeof o === 'number' ? i + o : null);
-  return { inputTokens: typeof i === 'number' ? i : null, outputTokens: typeof o === 'number' ? o : null, totalTokens: typeof t === 'number' ? t : null };
+  const rawCostRub = typeof u.cost_rub === 'number' ? u.cost_rub : null;
+  const providerCostMinor = rawCostRub !== null && Number.isFinite(rawCostRub) && rawCostRub >= 0 ? Math.round(rawCostRub * 100) : null;
+  return {
+    inputTokens: typeof i === 'number' ? i : null,
+    outputTokens: typeof o === 'number' ? o : null,
+    totalTokens: typeof t === 'number' ? t : null,
+    ...(typeof c === 'number' ? { cachedTokens: c } : {}),
+    ...(typeof r === 'number' ? { reasoningTokens: r } : {}),
+    ...(providerCostMinor !== null ? { providerCostMinor } : {}),
+  };
 }
 
 async function codexResponses(deps: Deps, c: StoredCredentials, model: string, input: CompletionInput) {

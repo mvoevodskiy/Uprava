@@ -19,3 +19,4 @@ export * from './llm-subscriptions';
 export * from './role-documents';
 export * from './skill-library';
 export * from './company-management';
+export * from './kassa';

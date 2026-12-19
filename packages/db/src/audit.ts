@@ -22,12 +22,13 @@ export interface AuditRow {
 }
 
 const SECRET_KEYS = /pass(word)?|secret|token|totp|cookie|api[_-]?key|initdata/i;
+const TOKEN_COUNT_KEYS = /^(input|output|prompt|completion|cached|reasoning|total)_?tokens$/i;
 
-/** Drops secret-looking keys recursively before anything is written to audit [v0.4, 05]. */
+/** Drops secret-looking keys recursively before anything is written to audit [v0.4, 05], keeping numeric LLM token counters visible. */
 export function scrub(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(scrub);
   if (v && typeof v === 'object') {
-    return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, SECRET_KEYS.test(k) ? '[redacted]' : scrub(x)]));
+    return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, (!TOKEN_COUNT_KEYS.test(k) && SECRET_KEYS.test(k)) ? '[redacted]' : scrub(x)]));
   }
   return v;
 }

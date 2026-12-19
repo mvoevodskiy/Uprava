@@ -12,6 +12,7 @@ import { registerSkillRoutes } from './skill-routes';
 import { registerChatRoutes } from './chat-routes';
 import { registerArtifactRoutes } from './artifact-routes';
 import { registerTaskRoutes } from './task-routes';
+import { registerKassaRoutes } from './kassa-routes';
 import { instrumentOpa, logEvent, metricsAccessFromEnv, metricsFor, observabilityMiddleware, registerMetricsRoute, type MetricsAccess } from './metrics';
 
 const PUBLIC = [/^\/health$/, /^\/ready$/, /^\/api\/v1\/auth\/(login|telegram|invite\/accept|password-reset\/(request|confirm))$/, /^\/api\/v1\/treasury\/webhooks\/tbank$/, /^\/api\/v1\/forge\/webhooks\/[^/]+$/, /^\/api\/v1\/telegram\/webhook$/];
@@ -144,5 +145,6 @@ export function createApp(depsIn: Deps, opts: AppOptions = {}) {
   registerChatRoutes(app, deps);
   registerArtifactRoutes(app, deps);
   registerTaskRoutes(app, deps);
+  registerKassaRoutes(app, deps, now);
   return app;
 }
