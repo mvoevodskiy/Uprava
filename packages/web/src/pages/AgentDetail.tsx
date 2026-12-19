@@ -9,12 +9,14 @@ import { Button } from '@astryxdesign/core/Button';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { Selector } from '@astryxdesign/core/Selector';
+import { Switch } from '@astryxdesign/core/Switch';
 import { TabList, Tab } from '@astryxdesign/core/TabList';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import { ErrorBanner, Loading, StatusBadge, canManage, useAction, useApp, useFmtDate, useLoad } from '../ui';
-import { Breadcrumbs, RunLink } from '../components/EntityNav';
+import { Breadcrumbs, RunLink, TaskLink } from '../components/EntityNav';
 import { EmployeeChat } from '../components/EmployeeChat';
+import { AgentSchedule } from '../components/AgentSchedule';
 
 export function AgentDetail({ companyId, agentId }: { companyId: string; agentId: string }) {
   const { t } = useI18n();
@@ -162,7 +164,15 @@ export function AgentDetail({ companyId, agentId }: { companyId: string; agentId
         <Tab value="skill" label={t('ui.agent_detail.tab_skill')} />
         <Tab value="chat" label={t('ui.company_detail.tab_chat')} />
         <Tab value="tasks" label={t('ui.agent_detail.tab_tasks')} />
+        <Tab value="schedule" label={t('ui.agent_detail.tab_schedule')} />
       </TabList>
+
+      <HStack gap={2} wrap="wrap">
+        <a className="entity-link" href={`#/audit?agentId=${encodeURIComponent(agentId)}`} data-testid="agent-all-runs"
+          onClick={(e) => { e.preventDefault(); location.hash = `/audit?agentId=${encodeURIComponent(agentId)}`; scrollTo(0, 0); }}>{t('ui.runs.all_agent_runs')}</a>
+      </HStack>
+
+      {tab === 'schedule' && <AgentSchedule agentId={agentId} agentStatus={ag.status} manage={manage} />}
 
       {tab === 'profile' && (
         <Grid columns={2} gap={4} className="g-2">
@@ -257,7 +267,7 @@ export function AgentDetail({ companyId, agentId }: { companyId: string; agentId
                 <Text type="supporting">{t('ui.pipeline.empty')}</Text>
               ) : (tasks.data?.items ?? []).map((tk: any) => (
                 <HStack key={tk.id} hAlign="between" vAlign="center" className="task-event-item">
-                  <Text type="label">{tk.title}</Text>
+                  <TaskLink companyId={companyId} taskId={tk.id} title={tk.title} />
                   <HStack gap={1}><StatusBadge status={tk.stage} /><StatusBadge status={tk.status} /></HStack>
                 </HStack>
               ))}

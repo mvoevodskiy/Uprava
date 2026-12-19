@@ -22,7 +22,7 @@ export interface CompanyTaskRow {
 }
 export interface CompanyTaskEventRow {
   id: string; task_id: string; actor_kind: string; actor_id: string; event_type: string; from_stage: string | null; to_stage: string | null;
-  from_agent_id: string | null; to_agent_id: string | null; note: string; created_at: Date;
+  from_agent_id: string | null; to_agent_id: string | null; note: string; run_id?: string | null; created_at: Date;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -88,9 +88,9 @@ export const listTaskEvents = (q: Queryable, taskId: string) =>
 
 export interface TaskActor { kind: string; id: string }
 
-export async function appendTaskEvent(q: Queryable, e: { taskId: string; actor: TaskActor; eventType: string; fromStage?: string | null; toStage?: string | null; fromAgentId?: string | null; toAgentId?: string | null; note?: string }): Promise<CompanyTaskEventRow> {
-  return (await one<CompanyTaskEventRow>(q, `INSERT INTO company_task_events(task_id, actor_kind, actor_id, event_type, from_stage, to_stage, from_agent_id, to_agent_id, note)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`, [e.taskId, e.actor.kind, e.actor.id, e.eventType, e.fromStage ?? null, e.toStage ?? null, e.fromAgentId ?? null, e.toAgentId ?? null, e.note ?? '']))!;
+export async function appendTaskEvent(q: Queryable, e: { taskId: string; actor: TaskActor; eventType: string; fromStage?: string | null; toStage?: string | null; fromAgentId?: string | null; toAgentId?: string | null; note?: string; runId?: string | null }): Promise<CompanyTaskEventRow> {
+  return (await one<CompanyTaskEventRow>(q, `INSERT INTO company_task_events(task_id, actor_kind, actor_id, event_type, from_stage, to_stage, from_agent_id, to_agent_id, note, run_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`, [e.taskId, e.actor.kind, e.actor.id, e.eventType, e.fromStage ?? null, e.toStage ?? null, e.fromAgentId ?? null, e.toAgentId ?? null, e.note ?? '', e.runId ?? null]))!;
 }
 
 function checkStage(v: unknown): asserts v is TaskStage { if (!(TASK_STAGES as readonly unknown[]).includes(v)) throw new DomainError('validation', 422, { field: 'stage', allowed: TASK_STAGES }); }

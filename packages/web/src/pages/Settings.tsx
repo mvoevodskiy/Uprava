@@ -60,22 +60,35 @@ function SettingsTable({ focus, companyId }: { focus?: string; companyId?: strin
   const [res, setRes] = useState<any>(null);
   const act = useAction();
   const def = (k: string) => defs.data?.items.find((d) => d.key === k);
-  const rows = useMemo(() => (settings.data?.items ?? []).filter((s) => !companyId || def(s.key)?.scope === 'company')
-    .filter((s) => !cat || s.section === cat)
-    .filter((s) => !q || s.key.includes(q.toLowerCase()) || t(`ui.section.${s.section}`).toLowerCase().includes(q.toLowerCase())), [settings.data, defs.data, q, cat, companyId, t]);
+  /** Human-readable title / description from the dictionary; falls back to the raw key when a translation is missing. */
+  const titleOf = (k: string) => { const v = t(`settings.title.${k}`); return v === `settings.title.${k}` ? k : v; };
+  const descOf = (k: string) => { const v = t(`settings.desc.${k}`); return v === `settings.desc.${k}` ? '' : v; };
+  const unitOf = (k: string) => { const type = def(k)?.type; if (!type) return '—'; const v = t(`ui.settings.unit.${type}`); return v === `ui.settings.unit.${type}` ? type : v; };
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return (settings.data?.items ?? []).filter((s) => !companyId || def(s.key)?.scope === 'company')
+      .filter((s) => !cat || s.section === cat)
+      .filter((s) => !needle || [s.key, t(`ui.section.${s.section}`), titleOf(s.key), descOf(s.key)].some((v) => String(v).toLowerCase().includes(needle)));
+  }, [settings.data, defs.data, q, cat, companyId, t]);
   const sections = useMemo(() => [...new Set((settings.data?.items ?? []).filter((s) => !companyId || def(s.key)?.scope === 'company').map((s) => String(s.section)))].sort((a, b) => t(`ui.section.${a}`).localeCompare(t(`ui.section.${b}`))), [settings.data, defs.data, companyId, t]);
   const save = (key: string, value: unknown, reset = false) => act.run(async () => {
     const r = await api('PUT', `settings/${key}`, reset ? { reset: true, ...(companyId ? { scope: 'company', companyId } : {}) } : { value, ...(companyId ? { scope: 'company', companyId } : {}) });
     setRes(r); setEdit(null); settings.reload(); refreshCounts();
   });
   return <VStack gap={3}>
-    <HStack gap={3} vAlign="end" wrap="wrap"><TextInput label={t('ui.settings.search')} value={q} onChange={setQ} hasClear placeholder="confirm.totp" htmlName="settings-search" width={360} />
+    <HStack gap={3} vAlign="end" wrap="wrap"><TextInput label={t('ui.settings.search')} value={q} onChange={setQ} hasClear placeholder={t('ui.settings.search')} htmlName="settings-search" width={360} />
       <Selector label={t('ui.settings.category')} value={cat} onChange={(v: string) => setCat(v)} options={[{ value: '', label: t('ui.settings.category_all') }, ...sections.map((x) => ({ value: x, label: t(`ui.section.${x}`) }))]} data-testid="settings-category" /><Text type="supporting">{t('ui.settings.count', { count: rows.length })}</Text></HStack>
     {res?.status === 'card_required' && <Banner status="warning" title={t('ui.settings.card_required', { code: res.card.code })} description={t('ui.settings.card_required_hint')} endContent={<Button label={t('ui.common.open')} size="sm" variant="secondary" onClick={() => nav('decisions', res.card.id)} data-testid="open-setting-card" />} />}
     {res?.status === 'applied' && <Banner status="success" title={t('ui.settings.applied')} />}
     <ErrorBanner error={act.error ?? settings.error} />
     <Card padding={0}><Table idKey="key" data={rows} columns={[
-      { key: 'key', header: t('ui.settings.key'), width: proportional(1.4), renderCell: (s: any) => <VStack gap={0}><Text type="code">{s.key}</Text><Text type="supporting">{t(`ui.section.${s.section}`)}{def(s.key)?.scope === 'company' ? ` · ${t('ui.settings.per_company')}` : ''}</Text></VStack> },
+      { key: 'key', header: t('ui.settings.param_col'), width: proportional(2), renderCell: (s: any) => <VStack gap={0} data-testid={'setting-info-' + s.key}>
+        <Text type="label" data-i18n-key={`settings.title.${s.key}`}>{titleOf(s.key)}</Text>
+        {descOf(s.key) && <Text type="supporting" data-i18n-key={`settings.desc.${s.key}`}>{descOf(s.key)}</Text>}
+        <Text type="code" color="secondary">{s.key}</Text>
+        <Text type="supporting">{t(`ui.section.${s.section}`)}{def(s.key)?.scope === 'company' ? ` · ${t('ui.settings.per_company')}` : ''}</Text></VStack> },
+      { key: 'unit', header: t('ui.settings.unit_col'), width: pixel(100), renderCell: (s: any) => <Text type="supporting" data-testid={'setting-unit-' + s.key}>{unitOf(s.key)}</Text> },
+      { key: 'default', header: t('ui.settings.default_col'), width: pixel(130), renderCell: (s: any) => { const d = def(s.key)?.default; return <Text type="supporting" data-testid={'setting-default-' + s.key}>{d === null || d === undefined ? t('ui.settings.default_empty') : fmtSetting(d, def(s.key)?.type, i18n)}</Text>; } },
       { key: 'value', header: t('ui.settings.value'), width: proportional(1.4), renderCell: (s: any) => edit?.key === s.key
         ? <HStack gap={2} vAlign="end">{def(s.key)?.enumValues
             ? <Selector label={s.key} isLabelHidden value={edit!.text} onChange={(v: string) => setEdit({ key: s.key, text: v })} options={def(s.key).enumValues.map((e: string) => ({ value: e, label: e }))} />

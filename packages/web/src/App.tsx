@@ -26,6 +26,7 @@ import { Decisions } from './pages/Decisions';
 import { Companies } from './pages/Companies';
 import { CompanyDetail } from './pages/CompanyDetail';
 import { AgentDetail } from './pages/AgentDetail';
+import { TaskDetailCard } from './components/TaskDetailCard';
 import { Treasury } from './pages/Treasury';
 import { Bank } from './pages/Bank';
 import { Settings } from './pages/Settings';
@@ -119,6 +120,9 @@ export function Root() {
     const renderPage = () => {
       if (page === 'companies' && route.id && route.sub === 'agents' && route.subId) {
         return <AgentDetail key={`agent-${route.id}-${route.subId}`} companyId={route.id} agentId={route.subId} />;
+      }
+      if (page === 'companies' && route.id && route.sub === 'tasks' && route.subId) {
+        return <TaskDetailCard key={`task-${route.id}-${route.subId}`} companyId={route.id} taskId={route.subId} />;
       }
       if (page === 'companies' && route.id) {
         return <CompanyDetail key={`company-${route.id}`} companyId={route.id} initialTab={route.sub || undefined} />;

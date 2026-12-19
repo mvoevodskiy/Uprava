@@ -22,6 +22,7 @@ import { DomainError } from '@uprava/db';
 import type { Deps, Env } from './context';
 import { audit, body, optStr, str } from './routes';
 import { taskView } from './artifact-routes';
+import { metaFromPayload, runUsage } from './skill-routes';
 import {
   actorTaskKind, iso, loadCompany, num, requireManagerRole, requireRunnerBearer, startAgentRun,
 } from './management-common';
@@ -51,7 +52,7 @@ function eventView(e: D.CompanyTaskEventRow & { from_agent_name: string | null; 
   return {
     id: e.id, taskId: e.task_id, actorKind: e.actor_kind, actorId: e.actor_id, eventType: e.event_type,
     fromStage: e.from_stage, toStage: e.to_stage, fromAgentId: e.from_agent_id, toAgentId: e.to_agent_id,
-    fromAgentName: e.from_agent_name, toAgentName: e.to_agent_name, note: e.note, createdAt: iso(e.created_at),
+    fromAgentName: e.from_agent_name, toAgentName: e.to_agent_name, note: e.note, runId: e.run_id ?? null, createdAt: iso(e.created_at),
   };
 }
 
@@ -154,7 +155,58 @@ export function registerTaskRoutes(app: Hono<Env>, deps: Deps): void {
   app.get('/api/v1/companies/:cid/tasks/:tid', async (c) => {
     const co = await loadCompany(deps, c.get('actor'), c.req.param('cid'));
     const t = await taskWithNames(deps, co.id, c.req.param('tid'));
-    return c.json({ task: taskView(t), events: (await D.listTaskEvents(db, t.id)).map(eventView) });
+    const events = (await D.listTaskEvents(db, t.id)).map(eventView);
+    const taskAudit = await D.listAudit(db, { objectType: 'company_task', objectId: t.id, limit: 100 });
+    const runIds = new Set<string>();
+    for (const ev of events) { if (ev.runId) runIds.add(ev.runId); }
+    for (const row of taskAudit) {
+      const rid = (row.payload as { runId?: unknown } | null)?.runId;
+      if (typeof rid === 'string' && rid) runIds.add(rid);
+    }
+    const runAuditRows = await D.listAudit(db, { objectType: 'run', limit: 200 });
+    const agents = await D.listAgents(db, co.id);
+    const agentNames = new Map(agents.map((ag) => [ag.id, ag.display_name]));
+    const linkedRuns: Array<Record<string, unknown>> = [];
+    const seenRuns = new Set<string>();
+    for (const row of runAuditRows) {
+      if (row.action !== 'run.start' || !row.object_id || row.company_id !== co.id || seenRuns.has(row.object_id)) continue;
+      const meta = metaFromPayload(row.payload);
+      if (meta.taskId !== t.id && !runIds.has(row.object_id)) continue;
+      seenRuns.add(row.object_id);
+      const h = await deps.exec.run.get(row.object_id as never).catch(() => undefined);
+      const evs = h ? await deps.exec.run.events(row.object_id as never).catch(() => []) : [];
+      const aid = typeof (row.payload as { agentId?: unknown })?.agentId === 'string' ? String((row.payload as { agentId?: unknown }).agentId) : null;
+      linkedRuns.push({
+        runId: row.object_id,
+        status: h?.status ?? 'unknown',
+        agentId: aid,
+        agentName: aid ? (agentNames.get(aid) ?? null) : null,
+        startedAt: iso(row.occurred_at),
+        usage: runUsage(evs),
+        trigger: meta.trigger,
+      });
+    }
+    const auditEvents = taskAudit.map((r) => ({
+      id: r.id, action: r.action, actorKind: r.actor_kind, actorId: r.actor_id,
+      decision: r.decision, payload: r.payload, occurredAt: iso(r.occurred_at),
+    }));
+    return c.json({ task: taskView(t), events, runs: linkedRuns, auditEvents });
+  });
+
+  app.post('/api/v1/companies/:cid/tasks/:tid/comments', async (c) => {
+    const a = c.get('actor');
+    const co = await loadCompany(deps, a, c.req.param('cid'));
+    requireManagerRole(a);
+    const t = await D.getCompanyTask(db, co.id, c.req.param('tid'));
+    const b = await body(c);
+    const note = str(b.note, 'note').trim();
+    if (!note) throw new DomainError('validation', 422, { field: 'note' });
+    await D.appendTaskEvent(db, {
+      taskId: t.id, actor: { kind: actorTaskKind(a), id: a.id }, eventType: 'comment',
+      fromStage: t.stage, toStage: t.stage, fromAgentId: t.assigned_agent_id, toAgentId: t.assigned_agent_id, note,
+    });
+    await audit(db, a, 'company_task.comment', 'company_task', t.id, { companyId: co.id, payload: { note } });
+    return c.json({ task: taskView(await taskWithNames(deps, co.id, t.id)), events: (await D.listTaskEvents(db, t.id)).map(eventView) }, 201);
   });
 
   app.patch('/api/v1/companies/:cid/tasks/:tid', async (c) => {
