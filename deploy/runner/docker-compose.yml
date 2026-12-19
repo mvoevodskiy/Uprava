@@ -51,6 +51,7 @@ services:
       RUNNER_HOST: 0.0.0.0
       RUNNER_PORT: 3100
       RUNNER_API_TOKEN: "${RUNNER_API_TOKEN:?set RUNNER_API_TOKEN in .env}"
+      UPRAVA_API_URL: "${UPRAVA_API_URL:-}"
       RUNNER_WORK_DIR: /var/lib/uprava-runner/work
       RUNNER_STATE_FILE: /var/lib/uprava-runner/state/state.json
       RUNNER_SANDBOX_IMAGE: "${RUNNER_SANDBOX_IMAGE:-node:24-bookworm-slim}"
