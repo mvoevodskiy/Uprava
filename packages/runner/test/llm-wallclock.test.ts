@@ -114,12 +114,12 @@ describe('@uprava/runner LLM wall-clock limit and transient gateway retries', ()
     expect(llm.count()).toBe(3);
   });
 
-  it('gives up after two retries when the gateway keeps answering 504', async () => {
+  it('gives up after five retries when the gateway keeps answering 504', async () => {
     const { adapter, llm } = await setup((_n, res) => reply(res, 504, { error: 'gateway timeout' }));
     const run = await startRun(adapter, 'retry-504', 60);
     const h = await waitForTerminal(adapter, run.runId);
     expect(h.status).toBe('failed');
-    expect(llm.count()).toBe(3);
+    expect(llm.count()).toBe(6);
   });
 
   it('does not retry a permanent 400 error', async () => {

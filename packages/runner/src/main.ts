@@ -43,6 +43,7 @@ const executor = createLlmExecutor(
     proxy: llmProxy,
     outputUsdPer1M: env.RUNNER_LLM_OUTPUT_USD_PER_1M ? Number(env.RUNNER_LLM_OUTPUT_USD_PER_1M) : undefined,
     maxSteps: env.RUNNER_LLM_MAX_STEPS ? Number(env.RUNNER_LLM_MAX_STEPS) : 35,
+    transientRetries: env.RUNNER_LLM_TRANSIENT_RETRIES ? Number(env.RUNNER_LLM_TRANSIENT_RETRIES) : 5,
     internalApi,
     sandboxImage: env.RUNNER_SANDBOX_IMAGE ?? 'node:24-bookworm-slim',
   },
