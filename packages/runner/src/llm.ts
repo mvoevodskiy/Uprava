@@ -291,7 +291,7 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
   const inputUsdPer1M = cfg.inputUsdPer1M ?? 0.15;
   const outputUsdPer1M = cfg.outputUsdPer1M ?? 0.60;
   const defaultTimeoutMs = cfg.timeoutMs ?? 120_000;
-  const defaultMaxSteps = Math.max(1, Math.min(50, Math.floor(cfg.maxSteps ?? 12)));
+  const defaultMaxSteps = Math.max(1, Math.min(60, Math.floor(cfg.maxSteps ?? 35)));
   const sandboxImage = cfg.sandboxImage ?? 'node:24-bookworm-slim';
   const defaultEnableTools = cfg.enableTools ?? true;
   const internalApi = cfg.internalApi && cfg.internalApi.baseUrl && cfg.internalApi.token ? cfg.internalApi : undefined;
@@ -327,7 +327,7 @@ export function createLlmExecutor(cfg: LlmConfig, opts: LlmExecutorOptions = {})
         ? run.payload.prompt.trim()
         : JSON.stringify(run.payload);
       const maxSteps = typeof run.payload.maxSteps === 'number' && Number.isFinite(run.payload.maxSteps)
-        ? Math.max(1, Math.min(50, Math.floor(run.payload.maxSteps)))
+        ? Math.max(1, Math.min(60, Math.floor(run.payload.maxSteps)))
         : defaultMaxSteps;
       const toolsEnabled = defaultEnableTools && run.payload.disableTools !== true;
 

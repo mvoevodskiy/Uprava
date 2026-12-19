@@ -196,26 +196,26 @@ describe('internal tasks and handoff loop guard', () => {
     expect(t.json.items.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('designer creates a task, hands it off; handoffs stop at 8', async () => {
+  it('designer creates a task, hands it off; handoffs stop at 12', async () => {
     const execDesigner = (await D.getAgent(h.db, designer)).exec_agent_id!;
     const cr = await h.call('POST', `/api/v1/internal/companies/${(await D.getCompany(h.db, cid)).exec_company_id}/tasks`, { headers: bearer, body: { title: 'Внедрить новый дизайн', stage: 'development', actorExecAgentId: execDesigner, artifactPaths: ['design/mockup.md'] } });
     expect(cr.status).toBe(201);
     taskId = cr.json.task.id;
     expect(cr.json.task.createdById).toBe(designer);
     let count = 0;
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 12; i++) {
       const to = i % 2 === 0 ? dev : designer;
       const r = await h.call('POST', `/api/v1/internal/companies/${(await D.getCompany(h.db, cid)).exec_company_id}/tasks/${taskId}/handoff`, { headers: bearer, body: { toAgentId: to, stage: i % 2 === 0 ? 'development' : 'internal_qa', note: `передача ${i + 1}`, actorExecAgentId: execDesigner, wake: false } });
       expect(r.status).toBe(200);
       count = r.json.task.handoffCount;
     }
-    expect(count).toBe(8);
+    expect(count).toBe(12);
     const ninth = await h.call('POST', `/api/v1/internal/companies/${(await D.getCompany(h.db, cid)).exec_company_id}/tasks/${taskId}/handoff`, { headers: bearer, body: { toAgentId: dev, actorExecAgentId: execDesigner, wake: false } });
     expect(ninth.status).toBe(409);
     expect(ninth.json.error.code).toBe('task.handoff_limit');
     const ev = await h.call('GET', `/api/v1/companies/${cid}/tasks/${taskId}/events`, { token: tokens.auditor });
     expect(ev.status).toBe(200);
-    expect(ev.json.items.filter((e: any) => e.eventType === 'handoff').length).toBe(8);
+    expect(ev.json.items.filter((e: any) => e.eventType === 'handoff').length).toBe(12);
   });
 
   it('handoff wakes the target agent asynchronously', async () => {

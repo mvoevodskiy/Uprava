@@ -640,7 +640,14 @@ async function chatCompletions(deps: Deps, url: string, headers: Record<string, 
     const detail = sanitizeUpstreamDetail(err instanceof Error ? err.message : String(err));
     throw new DomainError('llm.upstream_unreachable', 502, { host: new URL(url).host, ...(detail ? { detail } : {}) });
   }
-  const text = await res.text();
+  let text: string;
+  try {
+    text = await res.text();
+  } catch (err) {
+    // Upstream closed the connection mid-body ("terminated") or the 180 s timeout fired while streaming the body.
+    const detail = sanitizeUpstreamDetail(err instanceof Error ? err.message : String(err));
+    throw new DomainError('llm.upstream_unreachable', 502, { host: new URL(url).host, ...(detail ? { detail } : {}) });
+  }
   let json: any;
   try { json = JSON.parse(text); } catch { json = undefined; }
   return { status: res.status, json, rawText: text };

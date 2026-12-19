@@ -10,7 +10,7 @@ export type TaskStage = (typeof TASK_STAGES)[number];
 export const TASK_STATUSES = ['open', 'in_progress', 'in_review', 'changes_requested', 'approved', 'blocked'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 /** Maximum number of handoffs of one task; protects the company from endless back-and-forth loops. */
-export const MAX_TASK_HANDOFFS = 8;
+export const MAX_TASK_HANDOFFS = 12;
 
 export interface CompanyChatRow { id: string; company_id: string; agent_id: string; title: string; created_by: string | null; created_at: Date; updated_at: Date }
 export interface ChatMessageRow { id: string; chat_id: string; sender_kind: 'person' | 'agent' | 'system'; sender_id: string; body: string; run_id: string | null; metadata: Record<string, unknown>; created_at: Date }
@@ -155,15 +155,18 @@ export async function updateCompanyTask(q: Queryable, companyId: string, taskId:
 export async function handoffCompanyTask(q: Queryable, companyId: string, taskId: string, h: { toAgentId: string; stage?: TaskStage; status?: TaskStatus; note?: string; artifactPaths?: string[] }, actor: TaskActor): Promise<CompanyTaskRow> {
   const cur = await getCompanyTask(q, companyId, taskId);
   if (cur.stage === 'done') throw new DomainError('task.done', 409, { id: taskId });
-  if (Number(cur.handoff_count) >= MAX_TASK_HANDOFFS) throw new DomainError('task.handoff_limit', 409, { id: taskId, handoffCount: Number(cur.handoff_count), maxHandoffs: MAX_TASK_HANDOFFS });
+  // A manager (owner/director) re-assigning the task to its current employee is a wake-up, not an agent-to-agent handoff:
+  // it neither counts towards nor is blocked by the loop guard.
+  const managerWakeup = actor.kind !== 'agent' && cur.assigned_agent_id === h.toAgentId;
+  if (!managerWakeup && Number(cur.handoff_count) >= MAX_TASK_HANDOFFS) throw new DomainError('task.handoff_limit', 409, { id: taskId, handoffCount: Number(cur.handoff_count), maxHandoffs: MAX_TASK_HANDOFFS });
   if (h.stage !== undefined) checkStage(h.stage);
   if (h.status !== undefined) checkStatus(h.status);
   await checkAssignee(q, companyId, h.toAgentId);
   const row = await guarded(one<CompanyTaskRow>(q, `UPDATE company_tasks SET assigned_agent_id = $3, stage = coalesce($4, stage), status = coalesce($5, status),
-      handoff_count = handoff_count + 1, artifact_paths = CASE WHEN $6::boolean THEN $7::text[] ELSE artifact_paths END,
+      handoff_count = handoff_count + ${managerWakeup ? 0 : 1}, artifact_paths = CASE WHEN $6::boolean THEN $7::text[] ELSE artifact_paths END,
       review_notes = CASE WHEN $8::text IS NULL OR $8 = '' THEN review_notes ELSE $8 END
      WHERE id = $1 AND company_id = $2 AND handoff_count < $9 RETURNING *`,
-  [taskId, companyId, h.toAgentId, h.stage ?? null, h.status ?? null, h.artifactPaths !== undefined, h.artifactPaths ?? [], h.note ?? null, MAX_TASK_HANDOFFS]));
+  [taskId, companyId, h.toAgentId, h.stage ?? null, h.status ?? null, h.artifactPaths !== undefined, h.artifactPaths ?? [], h.note ?? null, managerWakeup ? 1_000_000 : MAX_TASK_HANDOFFS]));
   if (!row) throw new DomainError('task.handoff_limit', 409, { id: taskId, maxHandoffs: MAX_TASK_HANDOFFS });
   await appendTaskEvent(q, { taskId, actor, eventType: 'handoff', fromStage: cur.stage, toStage: row.stage, fromAgentId: cur.assigned_agent_id, toAgentId: row.assigned_agent_id, note: h.note ?? '' });
   return row;
