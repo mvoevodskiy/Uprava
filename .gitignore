@@ -18,3 +18,4 @@ deploy/observe/secrets/*
 # per-site Prometheus node targets (e.g. new runner VMs) live only on .214; the example is tracked
 deploy/observe/prometheus/targets/*.yml
 !deploy/observe/prometheus/targets/*.yml.example
+*.tsbuildinfo
